@@ -44,7 +44,7 @@ type TabButtonProps = TabTriggerSlotProps & {
 };
 
 export function TabButton({ children, icon: Icon, isFocused, ...props }: TabButtonProps) {
-  const color = isFocused ? '#FFFFFF' : '#163C32';
+  const color = '#163C32';
   return (
     <Pressable
       accessibilityLabel={typeof children === 'string' ? children : undefined}
@@ -104,18 +104,18 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   tabButtonSelected: {
-    ...Depth.surface,
-    backgroundColor: '#163C32',
+    backgroundColor: '#E6F1ED',
     borderWidth: 0,
   },
   tabButtonContent: {
     alignItems: 'center',
-    flexDirection: 'row',
-    gap: Spacing.two,
+    flexDirection: 'column',
+    gap: 2,
     justifyContent: 'center',
-    minHeight: 48,
-    paddingHorizontal: Spacing.two,
+    minHeight: 56,
+    paddingHorizontal: Spacing.one,
+    paddingVertical: Spacing.one,
   },
-  tabLabel: { fontSize: 14, fontWeight: '700', lineHeight: 18 },
+  tabLabel: { fontSize: 12, fontWeight: '700', lineHeight: 16 },
   pressed: { opacity: 0.65 },
 });

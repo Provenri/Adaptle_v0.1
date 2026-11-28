@@ -1,6 +1,6 @@
 import { Share } from 'react-native';
 
-const WEB_APP_URL = 'https://adaptle.expo.app';
+const WEB_APP_URL = 'https://adaptle.app';
 const APP_SCHEME = 'adaptle';
 
 export function normalizeIsbn13(value: string): string | null {

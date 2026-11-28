@@ -155,11 +155,12 @@ components:
 
 - Exactly four tabs: `Play`, `Library`, `Find`, and `Profile`.
 - Tabs sit inside one elevated white floating capsule with a subtle warm-gray border and 8px inner padding.
-- Each tab is a 48px-minimum pill with an 8px icon gap.
-- Selected tab: `#163C32` with white icon/text.
+- Each tab is a 56px-minimum pill with the icon above its 12px label and a 2px gap.
+- Selected tab: soft mint `#E6F1ED` with forest `#163C32` icon/text and no elevation.
 - Unselected tab: transparent within the white capsule with `#163C32` icon/text.
 - Capsule shadow uses forest `#173E32`, 0.16 opacity, 4px vertical offset, 12px radius, and Android elevation 8.
 - `Find a Book` is a dedicated catalog page that reuses the Add Book search, filters, surprise, scan, and result layout.
+- The Find search field does not autofocus; the software keyboard opens only after the user taps it.
 - Adding a book from `Find a Book` keeps the user on the catalog page.
 - Surprise and scan actions are icon-only 56px floating circles above the tab bar: wrapped gift in terracotta and barcode in teal.
 
@@ -192,6 +193,7 @@ components:
 - Search is hidden by default and appears as a muted parchment 14px-radius field when the header magnifier is pressed.
 - Add Book belongs to the `Find` tab's catalog page, not the Library header or empty state.
 - Book cards use warm parchment, 18px corners, 16px padding, a 92px typographic cover, status pill, and optional teal Play adaptation action.
+- Leave a small gap between the Library header and its four shelf filter pills.
 - Contact, Privacy Policy, and Impressum live on the Profile tab instead of the Library footer.
 
 ## Typographic cover themes

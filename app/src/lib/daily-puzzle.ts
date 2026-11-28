@@ -87,6 +87,14 @@ export class PuzzleUnavailableError extends Error {
   }
 }
 
+export function shouldResolvePracticeAdaptation(error: unknown): boolean {
+  return (
+    error instanceof PuzzleUnavailableError &&
+    (error.message.includes('does not have a playable screen adaptation') ||
+      error.message.includes('adaptation is not ready for premise practice'))
+  );
+}
+
 export type AdaptationPractice = {
   details: DailyRoundDetails;
   choices: GameChoice[];
@@ -98,11 +106,13 @@ export async function fetchAdaptationPractice(
   title?: string,
   author?: string,
   tmdbId?: number,
-  resolvedTarget?: BookCandidate
+  resolvedTarget?: BookCandidate,
+  signal?: AbortSignal
 ): Promise<AdaptationPractice> {
   const supabase = getSupabaseClient();
   if (!supabase) throw new PuzzleUnavailableError('Adaptle is not connected to Supabase yet.');
   await initializeAnonymousSession();
+  const requestSignal = signal ?? new AbortController().signal;
 
   const select =
     'isbn13,book_title,author,genre,cover_theme,publication_year,tmdb_id,movie_title,release_year,director,movie_poster_path,lead_characters,lead_actors,setting_hint,character_hint,story_premise,premise_short,premise_decoys,premise_keywords';
@@ -110,6 +120,7 @@ export async function fetchAdaptationPractice(
     .from('catalog_items')
     .select(select)
     .eq('isbn13', isbn13)
+    .abortSignal(requestSignal)
     .maybeSingle();
   if (targetError) throw targetError;
   if (!target && resolvedTarget) {
@@ -121,6 +132,7 @@ export async function fetchAdaptationPractice(
       .select(select)
       .eq('tmdb_id', tmdbId)
       .limit(1)
+      .abortSignal(requestSignal)
       .maybeSingle();
     if (byTmdb.error) throw byTmdb.error;
     target = byTmdb.data;
@@ -133,6 +145,7 @@ export async function fetchAdaptationPractice(
       .ilike('author', `%${normalizeCatalogLabel(author).split(/\s+/).at(-1) ?? ''}%`)
       .not('tmdb_id', 'is', null)
       .limit(1)
+      .abortSignal(requestSignal)
       .maybeSingle();
     if (fallback.error) throw fallback.error;
     target = fallback.data;
@@ -152,7 +165,8 @@ export async function fetchAdaptationPractice(
     .not('tmdb_id', 'is', null)
     .not('premise_short', 'is', null)
     .not('premise_keywords', 'is', null)
-    .limit(30);
+    .limit(30)
+    .abortSignal(requestSignal);
   if (decoyError) throw decoyError;
   const validDecoys = (decoyRows as CatalogRow[]).filter(hasPremiseChoice);
   if (validDecoys.length < 2)
@@ -168,7 +182,7 @@ export async function fetchAdaptationPractice(
   };
 }
 
-export async function fetchDailyPuzzle(): Promise<ProductionDailyPuzzle> {
+export async function fetchDailyPuzzle(signal?: AbortSignal): Promise<ProductionDailyPuzzle> {
   const supabase = getSupabaseClient();
   if (!supabase) {
     throw new PuzzleUnavailableError('Adaptle is not connected to Supabase yet.');
@@ -176,14 +190,20 @@ export async function fetchDailyPuzzle(): Promise<ProductionDailyPuzzle> {
 
   await initializeAnonymousSession();
   const puzzleDate = currentPuzzleDate();
-  const { data: rows, error: booksError } = await supabase
-    .from('catalog_items')
-    .select(
-      'isbn13,book_title,author,genre,cover_theme,publication_year,tmdb_id,movie_title,release_year,director,movie_poster_path,lead_characters,lead_actors,setting_hint,character_hint,story_premise,premise_short,premise_decoys,premise_keywords'
-    )
-    .eq('scheduled_date', puzzleDate)
-    .order('isbn13', { ascending: true });
-  if (booksError) throw booksError;
+  const request = supabase.rpc('get_daily_puzzle', { puzzle_date: puzzleDate });
+  if (signal) request.abortSignal(signal);
+  const { data: payload, error } = await request;
+  if (error) throw error;
+  if (!payload || typeof payload !== 'object') {
+    throw new PuzzleUnavailableError("Today's puzzle is not ready yet.");
+  }
+
+  const batched = payload as {
+    books?: unknown;
+    thread?: unknown;
+    bonusRows?: unknown;
+  };
+  const rows = Array.isArray(batched.books) ? batched.books : null;
   if (!rows || rows.length !== 5) {
     throw new PuzzleUnavailableError(
       `Today's puzzle is not ready yet. Expected 5 published books but found ${rows?.length ?? 0}.`
@@ -193,42 +213,15 @@ export async function fetchDailyPuzzle(): Promise<ProductionDailyPuzzle> {
   const books = rows as CatalogRow[];
   validateBooks(books);
 
-  let { data: thread, error: threadError } = await supabase
-    .from('common_thread_pairs')
-    .select(
-      'pair_mode,item_a_isbn13,item_b_isbn13,connection_category,connection_detail,decoy_1_category,decoy_1_detail,decoy_2_category,decoy_2_detail'
-    )
-    .eq('scheduled_date', puzzleDate)
-    .maybeSingle();
-  if (threadError) throw threadError;
-  if (!thread) {
-    const fallback = await supabase
-      .from('common_thread_pairs')
-      .select(
-        'pair_mode,item_a_isbn13,item_b_isbn13,connection_category,connection_detail,decoy_1_category,decoy_1_detail,decoy_2_category,decoy_2_detail'
-      )
-      .lte('scheduled_date', puzzleDate)
-      .order('scheduled_date', { ascending: false })
-      .limit(1)
-      .maybeSingle();
-    if (fallback.error) throw fallback.error;
-    thread = fallback.data;
-  }
+  const thread = batched.thread as ThreadRow | null;
   if (!thread) {
     throw new PuzzleUnavailableError(
       "Today's five books are published, but its common-thread bonus is not ready yet."
     );
   }
 
-  const threadRow = thread as ThreadRow;
-  const bonusIsbns = [threadRow.item_a_isbn13, threadRow.item_b_isbn13];
-  const { data: bonusRows, error: bonusError } = await supabase
-    .from('catalog_items')
-    .select(
-      'isbn13,book_title,author,genre,cover_theme,publication_year,tmdb_id,movie_title,release_year,director,movie_poster_path,lead_characters,lead_actors,setting_hint,character_hint,story_premise,premise_short,premise_decoys,premise_keywords'
-    )
-    .in('isbn13', bonusIsbns);
-  if (bonusError) throw bonusError;
+  const threadRow = thread;
+  const bonusRows = Array.isArray(batched.bonusRows) ? batched.bonusRows : null;
   if (!bonusRows || bonusRows.length !== 2) {
     throw new PuzzleUnavailableError("Today's common-thread works are not available yet.");
   }

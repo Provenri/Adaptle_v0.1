@@ -9,9 +9,9 @@ import { useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
+  FlatList,
   Modal,
   Pressable,
-  ScrollView,
   StyleSheet,
   TextInput,
   View,
@@ -33,13 +33,13 @@ import {
   type ShelfStatus,
 } from '@/data/library-data';
 import { getSurpriseBook, searchBookCatalog } from '@/lib/supabase';
-import { useLibrary } from '@/providers/app-data-provider';
+import { useLibraryData } from '@/providers/app-data-provider';
 import { AdaptationPractice } from '@/components/adaptation-practice';
 
 type ShelfFilter = ShelfStatus | 'ALL';
 
 export default function LibraryScreen() {
-  const { books, isLibraryLoading, libraryError, removeBook, updateStatus } = useLibrary();
+  const { books, isLibraryLoading, libraryError, removeBook, updateStatus } = useLibraryData();
   const [filter, setFilter] = useState<ShelfFilter>('ALL');
   const [query, setQuery] = useState('');
   const [searchOpen, setSearchOpen] = useState(false);
@@ -69,10 +69,45 @@ export default function LibraryScreen() {
   return (
     <ThemedView style={styles.root}>
       <SafeAreaView style={styles.safeArea}>
-        <ScrollView
+        <FlatList
           contentContainerStyle={styles.content}
           keyboardShouldPersistTaps="handled"
-          showsVerticalScrollIndicator={false}>
+          showsVerticalScrollIndicator={false}
+          data={visibleBooks}
+          keyExtractor={(book) => book.isbn13}
+          renderItem={({ item: book }) => (
+            <LibraryBookCard
+              book={book}
+              onStatusChange={(status) => updateStatus(book.isbn13, status)}
+              onRemove={() =>
+                Alert.alert(
+                  'Remove from library?',
+                  `Remove “${book.title}” from your shelf? You can add it again later.`,
+                  [
+                    { text: 'Cancel', style: 'cancel' },
+                    {
+                      text: 'Remove',
+                      style: 'destructive',
+                      onPress: () => removeBook(book.isbn13),
+                    },
+                  ]
+                )
+              }
+              onPractice={
+                hasPlayableAdaptation(book)
+                  ? () =>
+                      setPracticeBook({
+                        isbn13: book.isbn13,
+                        title: book.title,
+                        author: book.author,
+                        tmdbId: book.tmdbId,
+                      })
+                  : undefined
+              }
+            />
+          )}
+          ListHeaderComponent={
+            <>
           <View style={styles.headingRow}>
             <View style={styles.brandRow}>
               <View style={styles.headerLogoSlot}>
@@ -155,45 +190,18 @@ export default function LibraryScreen() {
                 {libraryError}
               </ThemedText>
             </View>
-          ) : visibleBooks.length > 0 ? (
-            <View style={styles.bookList}>
-              {visibleBooks.map((book) => (
-                <LibraryBookCard
-                  book={book}
-                  key={book.isbn13}
-                  onStatusChange={(status) => updateStatus(book.isbn13, status)}
-                  onRemove={() =>
-                    Alert.alert(
-                      'Remove from library?',
-                      `Remove “${book.title}” from your shelf? You can add it again later.`,
-                      [
-                        { text: 'Cancel', style: 'cancel' },
-                        {
-                          text: 'Remove',
-                          style: 'destructive',
-                          onPress: () => removeBook(book.isbn13),
-                        },
-                      ]
-                    )
-                  }
-                  onPractice={
-                    hasPlayableAdaptation(book)
-                      ? () =>
-                          setPracticeBook({
-                            isbn13: book.isbn13,
-                            title: book.title,
-                            author: book.author,
-                            tmdbId: book.tmdbId,
-                          })
-                      : undefined
-                  }
-                />
-              ))}
-            </View>
-          ) : (
-            <EmptyShelf query={query} />
-          )}
-        </ScrollView>
+          ) : null}
+            </>
+          }
+          ListEmptyComponent={
+            isLibraryLoading && books.length === 0
+              ? undefined
+              : libraryError && books.length === 0
+                ? undefined
+                : <EmptyShelf query={query} />
+          }
+          ItemSeparatorComponent={() => <View style={{ height: 12 }} />}
+        />
 
         <Modal
           animationType="slide"
@@ -401,15 +409,15 @@ export function AddBookContent({
   const [submittedQuery, setSubmittedQuery] = useState('');
   const [surpriseBook, setSurpriseBook] = useState<BookCandidate | null>(null);
   const [isSurprising, setIsSurprising] = useState(false);
-  const [searchVersion, setSearchVersion] = useState(0);
   const [scanning, setScanning] = useState(false);
   const [adaptationsOnly, setAdaptationsOnly] = useState(false);
   const [popularOnly, setPopularOnly] = useState(false);
   const [scanError, setScanError] = useState<string | null>(null);
   const [permission, requestPermission] = useCameraPermissions();
   const searchQuery = useQuery({
-    queryKey: ['book-search', submittedQuery, adaptationsOnly, popularOnly, searchVersion],
-    queryFn: () => searchBookCatalog(submittedQuery, adaptationsOnly, popularOnly),
+    queryKey: ['book-search', submittedQuery, adaptationsOnly, popularOnly],
+    queryFn: ({ signal }) =>
+      searchBookCatalog(submittedQuery, adaptationsOnly, popularOnly, signal),
     enabled: submittedQuery.length >= 2,
     staleTime: 5 * 60 * 1000,
   });
@@ -431,8 +439,11 @@ export function AddBookContent({
   const submitSearch = () => {
     if (query.trim().length < 2) return;
     setSurpriseBook(null);
+    if (query.trim() === submittedQuery) {
+      void searchQuery.refetch();
+      return;
+    }
     setSubmittedQuery(query.trim());
-    setSearchVersion((version) => version + 1);
   };
 
   const showSurpriseBook = async () => {
@@ -509,7 +520,6 @@ export function AddBookContent({
               <View style={styles.searchRow}>
                 <TextInput
                   accessibilityLabel="Search book catalog"
-                  autoFocus
                   onChangeText={setQuery}
                   placeholder="Title, author, or ISBN…"
                   placeholderTextColor="#60646C"
@@ -576,29 +586,41 @@ export function AddBookContent({
                   {scanError}
                 </ThemedText>
               ) : null}
-              <ScrollView contentContainerStyle={styles.results}>
-                {searchQuery.isFetching ? (
-                  <View style={styles.loadingRow}>
-                    <ActivityIndicator color="#117579" size="small" />
-                    <ThemedText type="small" themeColor="textSecondary">
-                      Searching the catalog…
-                    </ThemedText>
-                  </View>
-                ) : null}
-                {searchQuery.isError ? (
-                  <ThemedText accessibilityRole="alert" type="small" style={styles.errorText}>
-                    {searchQuery.error instanceof Error
-                      ? searchQuery.error.message
-                      : 'Book search failed.'}
+              {searchQuery.isFetching ? (
+                <View style={styles.loadingRow}>
+                  <ActivityIndicator color="#117579" size="small" />
+                  <ThemedText type="small" themeColor="textSecondary">
+                    Searching the catalog…
                   </ThemedText>
-                ) : null}
-                {results.map((candidate) => {
+                </View>
+              ) : null}
+              {searchQuery.isError ? (
+                <ThemedText accessibilityRole="alert" type="small" style={styles.errorText}>
+                  {searchQuery.error instanceof Error
+                    ? searchQuery.error.message
+                    : 'Book search failed.'}
+                </ThemedText>
+              ) : null}
+              <FlatList
+                contentContainerStyle={styles.results}
+                data={results}
+                keyExtractor={(candidate) => candidate.isbn13}
+                keyboardShouldPersistTaps="handled"
+                ListEmptyComponent={
+                  !searchQuery.isFetching &&
+                  !searchQuery.isError &&
+                  submittedQuery.length >= 2 ? (
+                    <ThemedText type="small" themeColor="textSecondary" style={styles.centered}>
+                      No books found. Check the title, author, or ISBN.
+                    </ThemedText>
+                  ) : undefined
+                }
+                renderItem={({ item: candidate }) => {
                   const added = isBookAdded(candidate);
                   return (
                     <Pressable
                       accessibilityRole="button"
                       accessibilityState={{ disabled: added }}
-                      key={candidate.isbn13}
                       onPress={() => {
                         if (!added) onAdd(candidate);
                       }}
@@ -632,16 +654,8 @@ export function AddBookContent({
                       </ThemedText>
                     </Pressable>
                   );
-                })}
-                {!searchQuery.isFetching &&
-                !searchQuery.isError &&
-                submittedQuery.length >= 2 &&
-                results.length === 0 ? (
-                  <ThemedText type="small" themeColor="textSecondary" style={styles.centered}>
-                    No books found. Check the title, author, or ISBN.
-                  </ThemedText>
-                ) : null}
-              </ScrollView>
+                }}
+              />
               <View style={styles.floatingActions}>
                 <Pressable
                   accessibilityLabel="Surprise me"
@@ -720,7 +734,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     flexDirection: 'row',
     gap: Spacing.two,
-    marginTop: -Spacing.one,
+    marginTop: Spacing.one,
   },
   filterItem: {
     alignItems: 'center',

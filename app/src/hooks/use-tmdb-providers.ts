@@ -5,7 +5,7 @@ import { fetchTmdbProviders } from '@/lib/supabase';
 export function useTmdbProviders(tmdbId: number | null | undefined) {
   return useQuery({
     queryKey: ['tmdb-providers-global', tmdbId],
-    queryFn: () => fetchTmdbProviders(tmdbId!),
+    queryFn: ({ signal }) => fetchTmdbProviders(tmdbId!, signal),
     enabled: typeof tmdbId === 'number' && tmdbId > 0,
     staleTime: 12 * 60 * 60 * 1000,
     gcTime: 7 * 24 * 60 * 60 * 1000,

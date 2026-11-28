@@ -32,6 +32,7 @@ Verify:
 - Sample the daily and library-practice choices across several genres and verify all three premises are similarly specific, close in length/style, and not obvious cross-genre outliers.
 - Confirm the second-pass decoy review has no known synonymous-answer cases in today's five rounds; reject and regenerate any ambiguous pair before release.
 - Today's `common_thread_pairs` row exists and references published books.
+- Apply and verify `20261128180000_add_daily_puzzle_rpc.sql` on the target Supabase project before deploying a client that calls `get_daily_puzzle`; verify an authenticated call returns today's five books and bonus pair.
 - Every future scheduled day has exactly five playable books, a 3 recent / 2 older mix, and exactly one eligible Common Thread; use `hybrid-schedule` and `generate-schedule-threads` before any schedule apply.
 - Anonymous authentication is enabled.
 - `booksearch-proxy` and `tmdb-proxy` are active.
@@ -52,17 +53,17 @@ The EAS production environment must contain only:
 - `EXPO_PUBLIC_SUPABASE_ANON_KEY`
 - `EXPO_PUBLIC_IMPRESSUM_OPERATOR_NAME` (required before publishing `/impressum`)
 - `EXPO_PUBLIC_IMPRESSUM_POSTAL_ADDRESS` (required before publishing `/impressum`)
-- Public `EXPO_PUBLIC_IMPRESSUM_EMAIL` (defaults to `adaptle.app@gmail.com`)
+- Public `EXPO_PUBLIC_IMPRESSUM_EMAIL` (defaults to `contact@adaptle.app`)
 - Optional `EXPO_PUBLIC_IMPRESSUM_DIRECT_CONTACT`
 - Optional `EXPO_PUBLIC_IMPRESSUM_ENTITY_DETAILS`
 - Optional `EXPO_PUBLIC_IMPRESSUM_RESPONSIBLE_PERSON`
 
 ## Public privacy policy
 
-- Production policy URL: `https://adaptle.expo.app/privacy`
+- Production policy URL: `https://adaptle.app/privacy`
 - Hosted through Expo Router Web on EAS Hosting.
 - The `/privacy` route is standalone and must not render inside the Play/My Library tab navigator.
-- Before Play Console submission, verify the URL returns HTTP 200, stays on `/privacy` after hydration, and displays `adaptle.privacy@gmail.com`.
+- Before Play Console submission, verify the URL returns HTTP 200, stays on `/privacy` after hydration, and displays `contact@adaptle.app`.
 - Redeploy after policy-content changes:
 
 ```bash
@@ -80,7 +81,7 @@ npx eas-cli@latest build --profile production --platform android
 
 ## Public Impressum
 
-- Production URL: `https://adaptle.expo.app/impressum`
+- Production URL: `https://adaptle.app/impressum`
 - The `/impressum` route must remain outside the Play/My Library tab navigator.
 - Required preview values are `EXPO_PUBLIC_IMPRESSUM_OPERATOR_NAME`,
   `EXPO_PUBLIC_IMPRESSUM_POSTAL_ADDRESS`, and the public contact email. The built-in

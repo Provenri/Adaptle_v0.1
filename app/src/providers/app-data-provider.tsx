@@ -1,11 +1,21 @@
 import { QueryClientProvider, useQuery } from '@tanstack/react-query';
-import { type ReactNode, createContext, useContext, useEffect, useMemo, useState } from 'react';
+import {
+  type ReactNode,
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import { AppState } from 'react-native';
 
 import { type BookCandidate, type LibraryBook, type ShelfStatus } from '@/data/library-data';
 import { fetchDailyPuzzle, type ProductionDailyPuzzle } from '@/lib/daily-puzzle';
 import {
   clearOfflineMutations,
+  createSyncRunner,
   enqueueOfflineMutation,
   flushOfflineMutations,
   getOfflineMutations,
@@ -29,8 +39,6 @@ type LibraryContextValue = {
   books: LibraryBook[];
   libraryError: string | null;
   isLibraryLoading: boolean;
-  scores: DailyScore[];
-  currentStreak: number;
   saveBook: (
     candidate: Omit<
       BookCandidate,
@@ -43,11 +51,17 @@ type LibraryContextValue = {
   ) => void;
   updateStatus: (isbn13: string, status: ShelfStatus) => void;
   removeBook: (isbn13: string) => void;
+};
+
+type ScoresContextValue = {
+  scores: DailyScore[];
+  currentStreak: number;
   saveScore: (score: DailyScore) => void;
   resetTodayScore: (puzzleDate: string) => Promise<void>;
 };
 
 const LibraryContext = createContext<LibraryContextValue | null>(null);
+const ScoresContext = createContext<ScoresContextValue | null>(null);
 
 export function AppDataProvider({ children }: { children: ReactNode }) {
   return (
@@ -68,7 +82,8 @@ function LibraryProvider({ children }: { children: ReactNode }) {
   const [scores, setScores] = useState<DailyScore[]>(
     () => localStorage.get<DailyScore[]>(SCORES_KEY) ?? []
   );
-  const [syncVersion, setSyncVersion] = useState(0);
+  const syncTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const syncRef = useRef<() => void>(() => undefined);
 
   useEffect(() => {
     localStorage.set(LIBRARY_KEY, books);
@@ -84,7 +99,7 @@ function LibraryProvider({ children }: { children: ReactNode }) {
     });
     void queryClient.prefetchQuery({
       queryKey: ['daily-puzzle', 'today'],
-      queryFn: fetchDailyPuzzle,
+      queryFn: ({ signal }) => fetchDailyPuzzle(signal),
     });
 
     return unsubscribe;
@@ -93,10 +108,8 @@ function LibraryProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (process.env.NODE_ENV === 'test' || !getSupabaseClient()) return;
 
-    let syncing = false;
+    let disposed = false;
     const sync = async () => {
-      if (syncing) return;
-      syncing = true;
       try {
         await initializeAnonymousSession();
         await flushOfflineMutations(syncOfflineMutation);
@@ -104,40 +117,58 @@ function LibraryProvider({ children }: { children: ReactNode }) {
           fetchDailyScores(),
           fetchUserLibrary(),
         ]);
+        if (disposed) return;
         setScores((localScores) => mergeDailyScores(localScores, remoteScores));
         setBooks((localLibrary) =>
           overlayPendingLibraryMutations(mergeRemoteLibrary(remoteLibrary, localLibrary))
         );
         setLibraryError(null);
       } catch (error) {
-        setLibraryError(error instanceof Error ? error.message : 'Unable to sync your library.');
+        if (!disposed) {
+          setLibraryError(error instanceof Error ? error.message : 'Unable to sync your library.');
+        }
         console.warn('Unable to sync Adaptle local data; queued changes remain pending.', error);
       } finally {
-        setIsLibraryLoading(false);
-        syncing = false;
+        if (!disposed) setIsLibraryLoading(false);
       }
     };
+    const runner = createSyncRunner(sync);
+    syncRef.current = runner.request;
     const subscription = AppState.addEventListener('change', (nextState) => {
-      if (nextState === 'active') void sync();
+      if (nextState === 'active') syncRef.current();
     });
-    void sync();
-    return () => subscription.remove();
-  }, [syncVersion]);
+    syncRef.current();
+    return () => {
+      disposed = true;
+      runner.stop();
+      syncRef.current = () => undefined;
+      subscription.remove();
+      if (syncTimeoutRef.current) clearTimeout(syncTimeoutRef.current);
+      syncTimeoutRef.current = null;
+    };
+  }, []);
 
-  const value = useMemo<LibraryContextValue>(
+  const scheduleSync = useCallback(() => {
+    if (process.env.NODE_ENV === 'test') return;
+    if (syncTimeoutRef.current) clearTimeout(syncTimeoutRef.current);
+    syncTimeoutRef.current = setTimeout(() => {
+      syncTimeoutRef.current = null;
+      syncRef.current();
+    }, 500);
+  }, []);
+
+  const libraryValue = useMemo<LibraryContextValue>(
     () => ({
       books,
       libraryError,
       isLibraryLoading,
-      scores,
-      currentStreak: calculateStreak(scores),
       saveBook: (candidate, status = 'TO_BE_READ') => {
         setBooks((current) => upsertBookAtFront(current, candidate, status));
         enqueueOfflineMutation({
           type: 'library-upsert',
           payload: { ...candidate, status },
         });
-        setSyncVersion((version) => version + 1);
+        scheduleSync();
       },
       updateStatus: (isbn13, status) => {
         setBooks((current) => updateBookStatus(current, isbn13, status));
@@ -147,7 +178,7 @@ function LibraryProvider({ children }: { children: ReactNode }) {
             type: 'library-status-update',
             payload: { isbn13, status },
           });
-          setSyncVersion((version) => version + 1);
+          scheduleSync();
         }
       },
       removeBook: (isbn13) => {
@@ -156,8 +187,16 @@ function LibraryProvider({ children }: { children: ReactNode }) {
           type: 'library-delete',
           payload: { isbn13 },
         });
-        setSyncVersion((version) => version + 1);
+        scheduleSync();
       },
+    }),
+    [books, isLibraryLoading, libraryError, scheduleSync]
+  );
+
+  const scoresValue = useMemo<ScoresContextValue>(
+    () => ({
+      scores,
+      currentStreak: calculateStreak(scores),
       saveScore: (score) => {
         setScores((current) => mergeDailyScores(current, [score]));
         enqueueOfflineMutation({
@@ -168,7 +207,7 @@ function LibraryProvider({ children }: { children: ReactNode }) {
             roundBreakdown: score.roundBreakdown,
           },
         });
-        setSyncVersion((version) => version + 1);
+        scheduleSync();
       },
       resetTodayScore: async (puzzleDate) => {
         if (!__DEV__) return;
@@ -183,10 +222,14 @@ function LibraryProvider({ children }: { children: ReactNode }) {
         pending.forEach((mutation) => enqueueOfflineMutation(mutation));
       },
     }),
-    [books, isLibraryLoading, libraryError, scores]
+    [scores, scheduleSync]
   );
 
-  return <LibraryContext.Provider value={value}>{children}</LibraryContext.Provider>;
+  return (
+    <LibraryContext.Provider value={libraryValue}>
+      <ScoresContext.Provider value={scoresValue}>{children}</ScoresContext.Provider>
+    </LibraryContext.Provider>
+  );
 }
 
 export function mergeRemoteLibrary(remote: LibraryBook[], local: LibraryBook[]): LibraryBook[] {
@@ -335,16 +378,26 @@ function overlayPendingLibraryMutations(remote: LibraryBook[]): LibraryBook[] {
   return result.sort((a, b) => (b.savedAt ?? 0) - (a.savedAt ?? 0));
 }
 
-export function useLibrary(): LibraryContextValue {
+export function useLibrary(): LibraryContextValue & ScoresContextValue {
+  return { ...useLibraryData(), ...useScores() };
+}
+
+export function useLibraryData(): LibraryContextValue {
   const context = useContext(LibraryContext);
-  if (!context) throw new Error('useLibrary must be used inside AppDataProvider');
+  if (!context) throw new Error('useLibraryData must be used inside AppDataProvider');
+  return context;
+}
+
+export function useScores(): ScoresContextValue {
+  const context = useContext(ScoresContext);
+  if (!context) throw new Error('useScores must be used inside AppDataProvider');
   return context;
 }
 
 export function useDailyPuzzle() {
   return useQuery<ProductionDailyPuzzle>({
     queryKey: ['daily-puzzle', 'today'],
-    queryFn: fetchDailyPuzzle,
+    queryFn: ({ signal }) => fetchDailyPuzzle(signal),
     staleTime: 10 * 60 * 1000,
   });
 }

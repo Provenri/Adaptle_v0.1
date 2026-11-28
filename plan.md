@@ -123,7 +123,7 @@ Repository layout:
 ### Public privacy policy
 
 - Host the Expo Router `/privacy` route publicly through EAS Hosting.
-- Production URL: `https://adaptle.expo.app/privacy`.
+- Production URL: `https://adaptle.app/privacy`.
 - Keep `/privacy` outside the Play/My Library tab navigator so browser hydration does not redirect it to `/`.
 - Verify the public route remains on `/privacy`, returns HTTP 200, and exposes the current contact email before each Play Console submission.
 - Redeploy after policy or disclosure changes.

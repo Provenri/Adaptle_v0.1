@@ -8,7 +8,7 @@ import { StoryPremise } from './story-premise';
 import { ThemedText } from './themed-text';
 
 import { Depth, Spacing } from '@/constants/theme';
-import { fetchAdaptationPractice } from '@/lib/daily-puzzle';
+import { fetchAdaptationPractice, shouldResolvePracticeAdaptation } from '@/lib/daily-puzzle';
 import { resolvePracticeAdaptation } from '@/lib/supabase';
 import { getRoundPotential } from '@/lib/game-engine';
 import { sharePracticeChallenge } from '@/lib/practice-sharing';
@@ -28,18 +28,20 @@ export function AdaptationPractice({
 }) {
   const query = useQuery({
     queryKey: ['adaptation-practice', isbn13, title, author, tmdbId],
-    queryFn: async () => {
+    queryFn: async ({ signal }) => {
       try {
-        return await fetchAdaptationPractice(isbn13, title, author, tmdbId);
-      } catch {
-        const resolved = await resolvePracticeAdaptation(isbn13, title, author);
+        return await fetchAdaptationPractice(isbn13, title, author, tmdbId, undefined, signal);
+      } catch (error) {
+        if (!shouldResolvePracticeAdaptation(error)) throw error;
+        const resolved = await resolvePracticeAdaptation(isbn13, title, author, signal);
         if (!resolved) throw new Error('This book does not have a playable screen adaptation.');
         return fetchAdaptationPractice(
           resolved.isbn13,
           resolved.title,
           resolved.author,
           resolved.tmdbId,
-          resolved
+          resolved,
+          signal
         );
       }
     },

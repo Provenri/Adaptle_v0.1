@@ -10,7 +10,7 @@ export type LegalConfig = {
 export const LEGAL_CONFIG: LegalConfig = {
   operatorName: process.env.EXPO_PUBLIC_IMPRESSUM_OPERATOR_NAME?.trim() ?? '',
   postalAddress: process.env.EXPO_PUBLIC_IMPRESSUM_POSTAL_ADDRESS?.trim() ?? '',
-  contactEmail: process.env.EXPO_PUBLIC_IMPRESSUM_EMAIL?.trim() || 'adaptle.app@gmail.com',
+  contactEmail: process.env.EXPO_PUBLIC_IMPRESSUM_EMAIL?.trim() || 'contact@adaptle.app',
   directContact: process.env.EXPO_PUBLIC_IMPRESSUM_DIRECT_CONTACT?.trim() ?? '',
   entityDetails: process.env.EXPO_PUBLIC_IMPRESSUM_ENTITY_DETAILS?.trim() ?? '',
   responsiblePerson: process.env.EXPO_PUBLIC_IMPRESSUM_RESPONSIBLE_PERSON?.trim() ?? '',

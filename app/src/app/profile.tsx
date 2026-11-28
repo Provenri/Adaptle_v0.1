@@ -4,7 +4,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { OpenBookArchAppIcon } from '@/components/OpenBookArchAppIcon';
 import { ThemedText } from '@/components/themed-text';
-import { ThemedView } from '@/components/themed-view';
+import { PageTransition } from '@/components/page-transition';
 import { BottomTabInset, Depth, MaxContentWidth, Spacing } from '@/constants/theme';
 
 const PROFILE_LINKS = [
@@ -17,7 +17,7 @@ export default function ProfileScreen() {
   const router = useRouter();
 
   return (
-    <ThemedView style={styles.root}>
+    <PageTransition style={styles.root}>
       <SafeAreaView style={styles.safeArea}>
         <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
           <View style={styles.headingRow}>
@@ -68,7 +68,7 @@ export default function ProfileScreen() {
           </View>
         </ScrollView>
       </SafeAreaView>
-    </ThemedView>
+    </PageTransition>
   );
 }
 

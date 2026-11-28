@@ -34,7 +34,7 @@ describe('practice sharing', () => {
       tmdbId: 78,
     });
     expect(text).toContain('Can you identify the one-line premise');
-    expect(text).toContain('https://adaptle.expo.app/practice?isbn=9780345404473');
+    expect(text).toContain('https://adaptle.app/practice?isbn=9780345404473');
     expect(text).not.toContain('humanity');
     expect(text).not.toContain('engineered fugitives');
   });

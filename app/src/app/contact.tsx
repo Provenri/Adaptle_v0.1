@@ -1,4 +1,4 @@
-import { Link, useRouter } from 'expo-router';
+import { Link } from 'expo-router';
 import { useState } from 'react';
 import {
   Alert,
@@ -12,19 +12,15 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ThemedText } from '@/components/themed-text';
-import { ThemedView } from '@/components/themed-view';
+import { PageTransition } from '@/components/page-transition';
 import { BottomTabInset, Depth, MaxContentWidth, Spacing } from '@/constants/theme';
 import { CONTACT_CATEGORIES, type ContactCategory } from '@/lib/contact';
 import { LEGAL_CONFIG } from '@/lib/legal';
 import { submitContactRequest } from '@/lib/supabase';
+import { useStandaloneBack } from '@/hooks/use-standalone-back';
 
 export default function ContactScreen() {
-  const router = useRouter();
-  return (
-    <ContactContent
-      onBack={() => (router.canGoBack() ? router.back() : router.replace('/library'))}
-    />
-  );
+  return <ContactContent onBack={useStandaloneBack()} />;
 }
 
 export function ContactContent({ onBack }: { onBack: () => void }) {
@@ -85,7 +81,7 @@ export function ContactContent({ onBack }: { onBack: () => void }) {
   };
 
   return (
-    <ThemedView style={styles.root}>
+    <PageTransition style={styles.root}>
       <SafeAreaView style={styles.safeArea}>
         <ScrollView
           contentContainerStyle={styles.content}
@@ -215,7 +211,7 @@ export function ContactContent({ onBack }: { onBack: () => void }) {
           )}
         </ScrollView>
       </SafeAreaView>
-    </ThemedView>
+    </PageTransition>
   );
 }
 

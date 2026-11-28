@@ -1,26 +1,22 @@
-import { Link, useRouter } from 'expo-router';
+import { Link } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Linking, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ThemedText } from '@/components/themed-text';
+import { PageTransition } from '@/components/page-transition';
 import { ThemedView } from '@/components/themed-view';
 import { OpenBookArchAppIcon } from '@/components/OpenBookArchAppIcon';
 import { BottomTabInset, Depth, MaxContentWidth, Spacing } from '@/constants/theme';
 import { getSupabaseClient, initializeAnonymousSession } from '@/lib/supabase';
 import { LEGAL_CONFIG } from '@/lib/legal';
+import { useStandaloneBack } from '@/hooks/use-standalone-back';
 
 const CONTACT_EMAIL = LEGAL_CONFIG.contactEmail;
 const EFFECTIVE_DATE = '21 November 2026';
 
 export default function PrivacyPolicyScreen() {
-  const router = useRouter();
-
-  return (
-    <PrivacyPolicyContent
-      onBack={() => (router.canGoBack() ? router.back() : router.replace('/library'))}
-    />
-  );
+  return <PrivacyPolicyContent onBack={useStandaloneBack()} />;
 }
 
 export function PrivacyPolicyContent({ onBack }: { onBack: () => void }) {
@@ -47,7 +43,7 @@ export function PrivacyPolicyContent({ onBack }: { onBack: () => void }) {
   };
 
   return (
-    <ThemedView style={styles.root}>
+    <PageTransition style={styles.root}>
       <SafeAreaView style={styles.safeArea}>
         <ScrollView
           contentContainerStyle={styles.content}
@@ -233,7 +229,7 @@ export function PrivacyPolicyContent({ onBack }: { onBack: () => void }) {
           </PolicySection>
         </ScrollView>
       </SafeAreaView>
-    </ThemedView>
+    </PageTransition>
   );
 }
 

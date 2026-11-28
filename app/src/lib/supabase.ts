@@ -3,6 +3,7 @@ import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { mmkvSupabaseStorage } from './local-storage';
 import type { OfflineMutation } from './offline-queue';
 import { PermanentMutationError } from './offline-queue';
+import { fetchJson } from './http';
 import type { DailyScore } from './scores';
 import type { BookCandidate, LibraryBook } from '@/data/library-data';
 import type { ContactSubmission } from './contact';
@@ -296,7 +297,7 @@ export type TmdbProviders = {
   providers: TmdbProvider[];
 };
 
-export async function fetchTmdbProviders(tmdbId: number): Promise<TmdbProviders> {
+export async function fetchTmdbProviders(tmdbId: number, signal?: AbortSignal): Promise<TmdbProviders> {
   const supabase = getSupabaseClient();
   if (!supabase) throw new Error('Supabase is not configured');
   await initializeAnonymousSession();
@@ -310,29 +311,40 @@ export async function fetchTmdbProviders(tmdbId: number): Promise<TmdbProviders>
 
   const baseUrl = process.env.EXPO_PUBLIC_SUPABASE_URL;
   if (!baseUrl) throw new Error('Supabase URL is not configured');
-  const response = await fetch(
+  const { response, payload } = await fetchJson(
     `${baseUrl}/functions/v1/tmdb-proxy?action=providers&tmdb_id=${tmdbId}`,
     {
+      signal,
       headers: {
         Authorization: `Bearer ${session.access_token}`,
         apikey: process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY ?? '',
       },
     }
   );
-  const payload = await response.json();
   if (!response.ok) {
     throw new Error(
-      typeof payload.error === 'string' ? payload.error : 'Streaming provider lookup failed'
+      typeof (payload as { error?: unknown })?.error === 'string'
+        ? ((payload as { error: string }).error)
+        : 'Streaming provider lookup failed'
     );
   }
-  if (Array.isArray(payload.providers)) {
+  if (
+    typeof payload === 'object' &&
+    payload !== null &&
+    Array.isArray((payload as { providers?: unknown }).providers)
+  ) {
     return payload as TmdbProviders;
   }
 
+  const legacyPayload = payload as {
+    flatrate?: unknown;
+    rent?: unknown;
+    buy?: unknown;
+  };
   const legacyProviders = [
-    ...(Array.isArray(payload.flatrate) ? payload.flatrate : []),
-    ...(Array.isArray(payload.rent) ? payload.rent : []),
-    ...(Array.isArray(payload.buy) ? payload.buy : []),
+    ...(Array.isArray(legacyPayload.flatrate) ? legacyPayload.flatrate : []),
+    ...(Array.isArray(legacyPayload.rent) ? legacyPayload.rent : []),
+    ...(Array.isArray(legacyPayload.buy) ? legacyPayload.buy : []),
   ] as TmdbProvider[];
 
   return {
@@ -350,7 +362,8 @@ export async function fetchTmdbProviders(tmdbId: number): Promise<TmdbProviders>
 export async function searchBookCatalog(
   query: string,
   adaptationsOnly = false,
-  popularOnly = false
+  popularOnly = false,
+  signal?: AbortSignal
 ): Promise<BookCandidate[]> {
   const normalized = query.trim();
   if (normalized.length < 2) return [];
@@ -362,7 +375,8 @@ export async function searchBookCatalog(
       ? `isbn=${encodeURIComponent(isbn13)}`
       : `q=${encodeURIComponent(normalized)}`;
   const payload = await invokeBookSearch(
-    `?action=${action}&${parameter}&adaptations_only=${adaptationsOnly ? 'true' : 'false'}&popular_only=${popularOnly ? 'true' : 'false'}`
+    `?action=${action}&${parameter}&adaptations_only=${adaptationsOnly ? 'true' : 'false'}&popular_only=${popularOnly ? 'true' : 'false'}`,
+    signal
   );
   return payload.items;
 }
@@ -375,7 +389,8 @@ export async function getSurpriseBook(): Promise<BookCandidate | null> {
 export async function resolvePracticeAdaptation(
   isbn13: string,
   title: string,
-  author: string
+  author: string,
+  signal?: AbortSignal
 ): Promise<BookCandidate | null> {
   const params = new URLSearchParams({
     action: 'resolve-adaptation',
@@ -383,7 +398,7 @@ export async function resolvePracticeAdaptation(
     title,
     author,
   });
-  const payload = await invokeBookSearch(`?${params.toString()}`);
+  const payload = await invokeBookSearch(`?${params.toString()}`, signal);
   return payload.items[0] ?? null;
 }
 
@@ -401,7 +416,7 @@ export async function submitContactRequest(
   const baseUrl = process.env.EXPO_PUBLIC_SUPABASE_URL;
   if (!baseUrl) throw new Error('Supabase URL is not configured');
   const user = await supabase.auth.getUser();
-  const response = await fetch(`${baseUrl}/functions/v1/contact-proxy`, {
+  const { response, payload } = await fetchJson(`${baseUrl}/functions/v1/contact-proxy`, {
     method: 'POST',
     headers: {
       Authorization: `Bearer ${session.access_token}`,
@@ -410,16 +425,19 @@ export async function submitContactRequest(
     },
     body: JSON.stringify({ ...submission, anonymousUserId: user.data.user?.id }),
   });
-  const payload = await response.json();
   if (!response.ok) {
+    const errorPayload = payload as { error?: unknown };
     throw new Error(
-      typeof payload.error === 'string' ? payload.error : 'Message could not be sent'
+      typeof errorPayload.error === 'string' ? errorPayload.error : 'Message could not be sent'
     );
   }
   return payload as { requestId: string; notificationStatus: string };
 }
 
-async function invokeBookSearch(queryString: string): Promise<{ items: BookCandidate[] }> {
+async function invokeBookSearch(
+  queryString: string,
+  signal?: AbortSignal
+): Promise<{ items: BookCandidate[] }> {
   const supabase = getSupabaseClient();
   if (!supabase) throw new Error('Supabase is not configured');
   await initializeAnonymousSession();
@@ -433,16 +451,20 @@ async function invokeBookSearch(queryString: string): Promise<{ items: BookCandi
 
   const baseUrl = process.env.EXPO_PUBLIC_SUPABASE_URL;
   if (!baseUrl) throw new Error('Supabase URL is not configured');
-  const response = await fetch(`${baseUrl}/functions/v1/booksearch-proxy${queryString}`, {
-    headers: {
-      Authorization: `Bearer ${session.access_token}`,
-      apikey: process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY ?? '',
-    },
-  });
-  const payload = await response.json();
+  const { response, payload } = await fetchJson(
+    `${baseUrl}/functions/v1/booksearch-proxy${queryString}`,
+    {
+      signal,
+      headers: {
+        Authorization: `Bearer ${session.access_token}`,
+        apikey: process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY ?? '',
+      },
+    }
+  );
   if (!response.ok) {
+    const errorPayload = payload as { error?: unknown };
     throw new Error(
-      typeof payload.error === 'string' ? payload.error : 'Book catalog search failed'
+      typeof errorPayload.error === 'string' ? errorPayload.error : 'Book catalog search failed'
     );
   }
   return payload as { items: BookCandidate[] };

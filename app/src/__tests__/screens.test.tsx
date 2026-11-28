@@ -1,6 +1,6 @@
 import type { ReactElement } from 'react';
-import { Alert } from 'react-native';
-import { fireEvent, render } from '@testing-library/react-native';
+import { Alert, Linking } from 'react-native';
+import { fireEvent, render, waitFor } from '@testing-library/react-native';
 
 import PlayScreen from '@/app/index';
 import LibraryScreen from '@/app/library';
@@ -13,11 +13,14 @@ import SharedPracticeScreen from '@/app/practice';
 import { bonusBooks, demoPuzzle, demoRoundDetails } from '@/test-fixtures/demo-puzzle';
 import type { ProductionDailyPuzzle } from '@/lib/daily-puzzle';
 import * as dailyPuzzleModule from '@/lib/daily-puzzle';
+import * as supabaseModule from '@/lib/supabase';
 import { queryClient } from '@/lib/query-client';
 import { createScoreShareText } from '@/lib/score-sharing';
 import { AppDataProvider } from '@/providers/app-data-provider';
 
 const mockReplace = jest.fn();
+const mockBack = jest.fn();
+let mockCanGoBack = false;
 
 jest.mock('@/lib/local-storage', () => {
   const today = new Intl.DateTimeFormat('en-CA', {
@@ -76,8 +79,8 @@ jest.mock('expo-router', () => ({
   Link: ({ children }: { children: React.ReactNode }) => children,
   useLocalSearchParams: () => ({}),
   useRouter: () => ({
-    canGoBack: () => false,
-    back: () => undefined,
+    canGoBack: () => mockCanGoBack,
+    back: mockBack,
     replace: mockReplace,
   }),
 }));
@@ -96,7 +99,7 @@ jest.mock('@/lib/supabase', () => ({
       { name: 'Apple TV', logoPath: null, regionCount: 38 },
     ],
   }),
-  searchBookCatalog: async () => [
+  searchBookCatalog: jest.fn(async () => [
     {
       isbn13: '9780385547345',
       title: 'Project Hail Mary',
@@ -108,7 +111,7 @@ jest.mock('@/lib/supabase', () => ({
       subjects: ['Science fiction', 'Space'],
       source: 'openlibrary_manual',
     },
-  ],
+  ]),
   getSurpriseBook: async () => ({
     isbn13: '9780441172719',
     title: 'Dune',
@@ -165,7 +168,7 @@ describe('tab screens', () => {
     const screen = await renderScreen(<FindScreen />);
 
     expect(screen.getByText('Find a Book')).toBeTruthy();
-    expect(screen.getByLabelText('Search book catalog')).toBeTruthy();
+    expect(screen.getByLabelText('Search book catalog').props.autoFocus).not.toBe(true);
     expect(screen.queryByRole('button', { name: 'Close Add Book' })).toBeNull();
   });
 
@@ -341,19 +344,41 @@ describe('tab screens', () => {
   });
 
   it('filters the library to books with adaptations', async () => {
+    const search = jest.mocked(supabaseModule.searchBookCatalog);
+    search.mockClear();
     const screen = await renderScreen(<FindScreen />);
     await fireEvent.changeText(screen.getByLabelText('Search book catalog'), 'Dune');
     await fireEvent.press(screen.getByRole('button', { name: 'Search' }));
+    await waitFor(() => expect(search).toHaveBeenCalledWith('Dune', false, false, expect.anything()));
+    const enrichedBook = {
+      isbn13: '9780441172719',
+      title: 'Dune adaptation',
+      author: 'Frank Herbert',
+      genre: 'Science fiction',
+      coverTheme: 'fantasy_plum' as const,
+      numberOfPages: null,
+      publicationYear: 1965,
+      subjects: [],
+      source: 'openlibrary_manual' as const,
+      hasAdaptation: true,
+      isPopular: true,
+    };
+    search.mockResolvedValueOnce([enrichedBook]);
     await fireEvent.press(
       screen.getByRole('switch', { name: 'Show search results with screen adaptations only' })
     );
+    await waitFor(() => expect(search).toHaveBeenCalledWith('Dune', true, false, expect.anything()));
+    expect(await screen.findByText('Dune adaptation')).toBeTruthy();
 
     expect(
       screen.getByRole('switch', { name: 'Show search results with screen adaptations only' }).props
         .accessibilityState
     ).toEqual({ checked: true });
 
+    search.mockResolvedValueOnce([enrichedBook]);
     await fireEvent.press(screen.getByRole('switch', { name: 'Show popular books only' }));
+    await waitFor(() => expect(search).toHaveBeenCalledWith('Dune', true, true, expect.anything()));
+    expect(await screen.findByText('Dune adaptation')).toBeTruthy();
     expect(
       screen.getByRole('switch', { name: 'Show popular books only' }).props.accessibilityState
     ).toEqual({ checked: true });
@@ -386,11 +411,16 @@ describe('tab screens', () => {
   });
 
   it('shows the public privacy policy and deletion contact', async () => {
+    const openUrl = jest.spyOn(Linking, 'openURL').mockResolvedValue(undefined);
     const screen = await render(<PrivacyPolicyScreen />, { wrapper: AppDataProvider });
 
     expect(screen.getByText('Privacy Policy')).toBeTruthy();
-    expect(screen.getAllByText(/adaptle\.app@gmail\.com/).length).toBeGreaterThan(0);
-    expect(screen.getByRole('button', { name: 'Request data deletion' })).toBeTruthy();
+    expect(screen.getAllByText(/contact@adaptle\.app/).length).toBeGreaterThan(0);
+    fireEvent.press(screen.getByRole('button', { name: 'Request data deletion' }));
+    expect(openUrl).toHaveBeenCalledWith(
+      expect.stringContaining('mailto:contact@adaptle.app?subject=Adaptle%20data%20deletion%20request')
+    );
+    openUrl.mockRestore();
   });
 
   it('shows contact and warns while the Impressum is incomplete', async () => {
@@ -411,7 +441,7 @@ describe('tab screens', () => {
           operatorName: 'Enri Prodani',
           postalAddress:
             'c/o POSTFLEX PFX-452-849\nEmsdettener Straße 10\n48268 Greven\nDeutschland',
-          contactEmail: 'adaptle.app@gmail.com',
+          contactEmail: 'contact@adaptle.app',
           directContact: '',
           entityDetails: '',
           responsiblePerson: '',
@@ -423,11 +453,30 @@ describe('tab screens', () => {
 
     expect(screen.getByText('Enri Prodani')).toBeTruthy();
     expect(screen.getByText(/c\/o POSTFLEX PFX-452-849/)).toBeTruthy();
-    expect(screen.getAllByText(/adaptle\.app@gmail\.com/).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/contact@adaptle\.app/).length).toBeGreaterThan(0);
     expect(screen.getByText('Kontaktformular (direkter Kontakt)')).toBeTruthy();
     expect(screen.queryByText('Legal details configuration incomplete')).toBeNull();
     expect(screen.queryByText('Weitere Angaben')).toBeNull();
     expect(screen.queryByText('Verantwortlich für den Inhalt')).toBeNull();
+  });
+
+  it.each([
+    ['Contact', ContactScreen],
+    ['Privacy Policy', PrivacyPolicyScreen],
+    ['Impressum', ImpressumScreen],
+  ])('returns %s to Profile', async (_name, Screen) => {
+    const screen = await render(<Screen />, { wrapper: AppDataProvider });
+    fireEvent.press(screen.getByRole('button', { name: '← Back' }));
+    expect(mockReplace).toHaveBeenCalledTimes(1);
+    expect(mockReplace).toHaveBeenCalledWith('/profile');
+  });
+
+  it('uses stack history before replacing Profile', async () => {
+    mockCanGoBack = true;
+    const screen = await render(<ContactScreen />, { wrapper: AppDataProvider });
+    fireEvent.press(screen.getByRole('button', { name: '← Back' }));
+    expect(mockBack).toHaveBeenCalledTimes(1);
+    expect(mockReplace).not.toHaveBeenCalled();
   });
 
   it('keeps direct shared practice links on a focused completion screen', async () => {
@@ -444,7 +493,10 @@ describe('score sharing', () => {
   });
 });
 
-afterEach(() => {
+afterEach(async () => {
+  await queryClient.cancelQueries();
   queryClient.clear();
   mockReplace.mockClear();
+  mockBack.mockClear();
+  mockCanGoBack = false;
 });

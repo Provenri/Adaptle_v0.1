@@ -37,13 +37,13 @@ import {
 } from '@/lib/score-sharing';
 import { createDailyScore, currentPuzzleDate } from '@/lib/scores';
 import { localStorage } from '@/lib/local-storage';
-import { useDailyPuzzle, useLibrary } from '@/providers/app-data-provider';
+import { useDailyPuzzle, useLibraryData, useScores } from '@/providers/app-data-provider';
 
 type ShelfStatus = 'TO_BE_READ' | 'READING' | 'FINISHED';
 
 export default function PlayScreen() {
   const puzzleQuery = useDailyPuzzle();
-  const { currentStreak, scores } = useLibrary();
+  const { currentStreak, scores } = useScores();
   const today = currentPuzzleDate();
   const previousLandingDate = localStorage.get<string>('play-landing-seen');
   const [showLanding, setShowLanding] = useState(previousLandingDate !== today);
@@ -163,8 +163,8 @@ function DailyGame({
   const [state, dispatch] = useReducer(gameReducer, enginePuzzle, createGameState);
   const [savedThisSession, setSavedThisSession] = useState<Record<string, true>>({});
   const [streakDetailsOpen, setStreakDetailsOpen] = useState(false);
-  const { books, currentStreak, saveScore, saveBook, updateStatus, scores, resetTodayScore } =
-    useLibrary();
+  const { books, saveBook, updateStatus } = useLibraryData();
+  const { currentStreak, scores, saveScore, resetTodayScore } = useScores();
   const round = enginePuzzle.rounds[state.roundIndex];
   const details = dailyPuzzle.roundDetails[round.id];
   const lastResult = state.results.at(-1);

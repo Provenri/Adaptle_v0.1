@@ -16,14 +16,8 @@ export default function TabLayout() {
   return (
     <AppDataProvider>
       <ThemeProvider value={colorScheme === 'dark' ? DarkTheme : DefaultTheme}>
-        {isStandaloneRoute ? (
-          <Slot />
-        ) : (
-          <>
-            <AnimatedSplashOverlay />
-            <AppTabs />
-          </>
-        )}
+        <AnimatedSplashOverlay />
+        {isStandaloneRoute ? <Slot /> : <AppTabs />}
       </ThemeProvider>
     </AppDataProvider>
   );

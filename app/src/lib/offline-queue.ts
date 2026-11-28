@@ -27,6 +27,41 @@ export class PermanentMutationError extends Error {
   }
 }
 
+export function createSyncRunner(sync: () => Promise<void>): {
+  request: () => void;
+  stop: () => void;
+} {
+  let running = false;
+  let requested = false;
+  let stopped = false;
+
+  const run = async () => {
+    running = true;
+    try {
+      do {
+        requested = false;
+        await sync();
+      } while (requested && !stopped);
+    } catch (error) {
+      console.warn('Unable to run queued sync.', error);
+    } finally {
+      running = false;
+    }
+  };
+
+  return {
+    request: () => {
+      if (stopped) return;
+      requested = true;
+      if (!running) void run();
+    },
+    stop: () => {
+      stopped = true;
+      requested = false;
+    },
+  };
+}
+
 export function getOfflineMutations(): OfflineMutation[] {
   const stored = localStorage.get<OfflineMutation[]>(QUEUE_KEY) ?? [];
   const migrated = stored.map((mutation): OfflineMutation =>
@@ -74,25 +109,29 @@ export function enqueueOfflineMutation(
 
 export async function flushOfflineMutations(handler: OfflineMutationHandler): Promise<number> {
   const queue = getOfflineMutations();
-  const pending: OfflineMutation[] = [];
   let synced = 0;
 
   for (const mutation of queue) {
+    const snapshot = JSON.stringify(mutation);
+    if (!getOfflineMutations().some((entry) => JSON.stringify(entry) === snapshot)) continue;
     try {
       await handler(mutation);
       synced += 1;
     } catch (error) {
       if (error instanceof PermanentMutationError) {
         console.warn(`Discarding invalid offline mutation "${mutation.id}".`, error);
-        continue;
+      } else {
+        console.warn(`Offline mutation "${mutation.id}" will be retried.`, error);
+        break;
       }
-      console.warn(`Offline mutation "${mutation.id}" will be retried.`, error);
-      pending.push(mutation, ...queue.slice(queue.indexOf(mutation) + 1));
-      break;
     }
+    const current = getOfflineMutations();
+    localStorage.set(
+      QUEUE_KEY,
+      current.filter((entry) => JSON.stringify(entry) !== snapshot)
+    );
   }
 
-  localStorage.set(QUEUE_KEY, pending);
   return synced;
 }
 

@@ -5,11 +5,11 @@ import {
   SHELF_LABELS,
   type BookCandidate,
 } from '@/data/library-data';
-import { useLibrary } from '@/providers/app-data-provider';
+import { useLibraryData } from '@/providers/app-data-provider';
 import { AddBookContent } from './library';
 
 export default function FindScreen() {
-  const { books, removeBook, saveBook } = useLibrary();
+  const { books, removeBook, saveBook } = useLibraryData();
 
   const addBook = (candidate: BookCandidate) => {
     const existing = findExistingLibraryMatch(books, candidate);

@@ -1,6 +1,7 @@
 import {
   PermanentMutationError,
   clearOfflineMutations,
+  createSyncRunner,
   enqueueOfflineMutation,
   flushOfflineMutations,
   getOfflineMutations,
@@ -22,6 +23,95 @@ beforeEach(() => {
 });
 
 describe('offline mutation queue', () => {
+  it('preserves new and changed writes queued while a flush is in progress', async () => {
+    enqueueOfflineMutation({
+      id: 'save',
+      type: 'library-upsert',
+      payload: { isbn13: '9780000000001', status: 'TO_BE_READ' },
+    });
+    await flushOfflineMutations(async () => {
+      enqueueOfflineMutation({
+        id: 'status',
+        type: 'library-status-update',
+        payload: { isbn13: '9780000000001', status: 'FINISHED' },
+      });
+      enqueueOfflineMutation({
+        id: 'another',
+        type: 'library-delete',
+        payload: { isbn13: '9780000000002' },
+      });
+    });
+    expect(getOfflineMutations()).toEqual([
+      expect.objectContaining({
+        type: 'library-upsert',
+        payload: expect.objectContaining({ status: 'FINISHED' }),
+      }),
+      expect.objectContaining({ id: 'another' }),
+    ]);
+  });
+
+  it('does not send a stale snapshot that was replaced during an earlier write', async () => {
+    enqueueOfflineMutation({
+      id: 'first',
+      type: 'library-delete',
+      payload: { isbn13: '9780000000001' },
+    });
+    enqueueOfflineMutation({
+      id: 'second',
+      type: 'library-delete',
+      payload: { isbn13: '9780000000002' },
+    });
+    const handler = jest.fn(async (mutation) => {
+      if (mutation.id === 'first') {
+        enqueueOfflineMutation({
+          id: 'replacement',
+          type: 'library-delete',
+          payload: { isbn13: '9780000000002' },
+        });
+      }
+    });
+    await flushOfflineMutations(handler);
+    expect(handler.mock.calls.map(([mutation]) => mutation.id)).toEqual(['first']);
+    expect(getOfflineMutations().map((mutation) => mutation.id)).toEqual(['replacement']);
+  });
+
+  it('retains writes added during a failed flush', async () => {
+    enqueueOfflineMutation({
+      id: 'first',
+      type: 'library-delete',
+      payload: { isbn13: '9780000000001' },
+    });
+    await flushOfflineMutations(async () => {
+      enqueueOfflineMutation({
+        id: 'second',
+        type: 'library-delete',
+        payload: { isbn13: '9780000000002' },
+      });
+      throw new Error('offline');
+    });
+    expect(getOfflineMutations().map((mutation) => mutation.id)).toEqual(['first', 'second']);
+  });
+
+  it('coalesces requests during an active sync into a follow-up run', async () => {
+    let release!: () => void;
+    const first = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const sync = jest.fn().mockImplementationOnce(() => first).mockResolvedValue(undefined);
+    const runner = createSyncRunner(sync);
+    runner.request();
+    runner.request();
+    runner.request();
+    expect(sync).toHaveBeenCalledTimes(1);
+    release();
+    await first;
+    await Promise.resolve();
+    expect(sync).toHaveBeenCalledTimes(2);
+    runner.stop();
+    runner.request();
+    expect(sync).toHaveBeenCalledTimes(2);
+  });
+
   it('keeps failed work and everything after it for an ordered retry', async () => {
     enqueueOfflineMutation({
       id: 'first',

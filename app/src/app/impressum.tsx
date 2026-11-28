@@ -1,19 +1,15 @@
-import { Link, useRouter, type Href } from 'expo-router';
+import { Link, type Href } from 'expo-router';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ThemedText } from '@/components/themed-text';
-import { ThemedView } from '@/components/themed-view';
+import { PageTransition } from '@/components/page-transition';
 import { BottomTabInset, Depth, MaxContentWidth, Spacing } from '@/constants/theme';
 import { isImpressumComplete, LEGAL_CONFIG, type LegalConfig } from '@/lib/legal';
+import { useStandaloneBack } from '@/hooks/use-standalone-back';
 
 export default function ImpressumScreen() {
-  const router = useRouter();
-  return (
-    <ImpressumContent
-      onBack={() => (router.canGoBack() ? router.back() : router.replace('/library'))}
-    />
-  );
+  return <ImpressumContent onBack={useStandaloneBack()} />;
 }
 
 export function ImpressumContent({
@@ -25,7 +21,7 @@ export function ImpressumContent({
 }) {
   const complete = isImpressumComplete(config);
   return (
-    <ThemedView style={styles.root}>
+    <PageTransition style={styles.root}>
       <SafeAreaView style={styles.safeArea}>
         <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
           <Pressable accessibilityRole="button" onPress={onBack} style={styles.backButton}>
@@ -98,7 +94,7 @@ export function ImpressumContent({
           </LegalSection>
         </ScrollView>
       </SafeAreaView>
-    </ThemedView>
+    </PageTransition>
   );
 }
 

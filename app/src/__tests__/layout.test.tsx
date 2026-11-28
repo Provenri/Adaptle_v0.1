@@ -1,0 +1,55 @@
+import { render } from '@testing-library/react-native';
+import type { ReactNode } from 'react';
+
+import TabLayout from '@/app/_layout';
+
+let mockPathname = '/profile';
+let mockSplashMounts = 0;
+
+jest.mock('expo-router', () => ({
+  DarkTheme: {},
+  DefaultTheme: {},
+  Slot: () => null,
+  ThemeProvider: ({ children }: { children: ReactNode }) => children,
+  usePathname: () => mockPathname,
+}));
+
+jest.mock('expo-splash-screen', () => ({
+  preventAutoHideAsync: jest.fn(),
+}));
+
+jest.mock('@/components/animated-icon', () => {
+  const { useEffect } = jest.requireActual<typeof import('react')>('react');
+  return {
+    AnimatedSplashOverlay: () => {
+      useEffect(() => {
+        mockSplashMounts += 1;
+      }, []);
+      return null;
+    },
+  };
+});
+
+jest.mock('@/components/app-tabs', () => () => null);
+jest.mock('@/providers/app-data-provider', () => ({
+  AppDataProvider: ({ children }: { children: ReactNode }) => children,
+}));
+
+describe('app layout', () => {
+  afterEach(() => {
+    mockPathname = '/profile';
+    mockSplashMounts = 0;
+  });
+
+  it('does not replay the splash when entering or leaving a standalone route', async () => {
+    const screen = await render(<TabLayout />);
+    expect(mockSplashMounts).toBe(1);
+
+    mockPathname = '/contact';
+    await screen.rerender(<TabLayout />);
+    mockPathname = '/profile';
+    await screen.rerender(<TabLayout />);
+
+    expect(mockSplashMounts).toBe(1);
+  });
+});

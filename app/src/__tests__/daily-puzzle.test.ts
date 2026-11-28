@@ -1,6 +1,7 @@
 import {
   PuzzleUnavailableError,
   buildDailyPuzzle,
+  shouldResolvePracticeAdaptation,
   type CatalogRow,
   type ThreadRow,
 } from '@/lib/daily-puzzle';
@@ -51,6 +52,22 @@ const thread: ThreadRow = {
 };
 
 describe('production daily puzzle mapping', () => {
+  it('only resolves practice fallbacks for adaptation lookup failures', () => {
+    expect(
+      shouldResolvePracticeAdaptation(
+        new PuzzleUnavailableError('This book does not have a playable screen adaptation.')
+      )
+    ).toBe(true);
+    expect(
+      shouldResolvePracticeAdaptation(
+        new PuzzleUnavailableError('This adaptation is not ready for premise practice yet.')
+      )
+    ).toBe(true);
+    expect(
+      shouldResolvePracticeAdaptation(new PuzzleUnavailableError('Practice choices are not ready yet.'))
+    ).toBe(false);
+  });
+
   it('builds five rounds and a deterministic three-choice bonus', () => {
     const first = buildDailyPuzzle('2026-11-20', books, thread, books.slice(0, 2));
     const second = buildDailyPuzzle('2026-11-20', books, thread, books.slice(0, 2));
