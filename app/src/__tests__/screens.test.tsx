@@ -403,6 +403,14 @@ describe('tab screens', () => {
     expect(await screen.findByText('Dune')).toBeTruthy();
   });
 
+  it('supports dismissing a transient search result without adding it', async () => {
+    const screen = await renderScreen(<FindScreen />);
+    await fireEvent.changeText(screen.getByLabelText('Search book catalog'), 'Project Hail Mary');
+    await fireEvent.press(screen.getByRole('button', { name: 'Search' }));
+    expect(await screen.findByText('Project Hail Mary')).toBeTruthy();
+    expect(screen.getByText('Dismiss')).toBeTruthy();
+  });
+
   it('removes a saved book after confirmation', async () => {
     const alert = jest.spyOn(Alert, 'alert').mockImplementation((_title, _message, buttons) => {
       buttons?.find((button) => button.text === 'Remove')?.onPress?.();

@@ -9,8 +9,10 @@ import { useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
+  Animated,
   FlatList,
   Modal,
+  PanResponder,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -417,7 +419,8 @@ export function AddBookContent({
 }) {
   const [query, setQuery] = useState('');
   const [submittedQuery, setSubmittedQuery] = useState('');
-  const [surpriseBook, setSurpriseBook] = useState<BookCandidate | null>(null);
+  const [transientResult, setTransientResult] = useState<BookCandidate | null>(null);
+  const [dismissedResults, setDismissedResults] = useState<Set<string>>(() => new Set());
   const [isSurprising, setIsSurprising] = useState(false);
   const [scanning, setScanning] = useState(false);
   const [popularWindow, setPopularWindow] = useState<'all' | 'week'>('all');
@@ -429,7 +432,9 @@ export function AddBookContent({
     enabled: submittedQuery.length >= 2,
     staleTime: 5 * 60 * 1000,
   });
-  const results = (surpriseBook ? [surpriseBook] : (searchQuery.data ?? [])).filter(
+  const results = (transientResult ? [transientResult] : (searchQuery.data ?? []))
+    .filter((candidate) => !dismissedResults.has(candidate.isbn13))
+    .filter(
       (candidate, index, all) => all.findIndex((item) => item.isbn13 === candidate.isbn13) === index
     );
   const popularQuery = useQuery({
@@ -452,7 +457,8 @@ export function AddBookContent({
 
   const submitSearch = () => {
     if (query.trim().length < 2) return;
-    setSurpriseBook(null);
+    setTransientResult(null);
+    setDismissedResults(new Set());
     if (query.trim() === submittedQuery) {
       void searchQuery.refetch();
       return;
@@ -466,7 +472,7 @@ export function AddBookContent({
     try {
       const candidate = await getSurpriseBook();
       if (candidate) {
-        setSurpriseBook(candidate);
+        setTransientResult(candidate);
         setSubmittedQuery('');
       } else {
         setScanError('No surprise adaptation is available right now.');
@@ -485,7 +491,8 @@ export function AddBookContent({
     try {
       const candidates = await searchBookCatalog(isbn13);
       if (candidates[0]) {
-        onAdd(candidates[0]);
+        setTransientResult(candidates[0]);
+        setSubmittedQuery('');
       } else {
         setScanError('No book was found for that ISBN.');
       }
@@ -620,10 +627,14 @@ export function AddBookContent({
                 {results.map((candidate) => {
                   const added = isBookAdded(candidate);
                   return (
-                    <Pressable
+                    <SwipeableResult
+                      onDismiss={() =>
+                        setDismissedResults((current) => new Set(current).add(candidate.isbn13))
+                      }
+                      key={candidate.isbn13}>
+                      <Pressable
                       accessibilityRole="button"
                       accessibilityState={{ disabled: added }}
-                      key={candidate.isbn13}
                       onPress={() => {
                         if (!added) onAdd(candidate);
                       }}
@@ -655,7 +666,8 @@ export function AddBookContent({
                         style={[styles.addResult, added && styles.addResultAdded]}>
                         {added ? 'Added' : '+ Add'}
                       </ThemedText>
-                    </Pressable>
+                      </Pressable>
+                    </SwipeableResult>
                   );
                 })}
               </View>
@@ -780,6 +792,73 @@ function PopularBookCard({
         </ThemedText>
                 </Pressable>
               </View>
+  );
+}
+
+function SwipeableResult({
+  children,
+  onDismiss,
+}: {
+  children: React.ReactNode;
+  onDismiss: () => void;
+}) {
+  const [translateX] = useState(() => new Animated.Value(0));
+  const opacity = translateX.interpolate({
+    inputRange: [-180, 0],
+    outputRange: [0.35, 1],
+    extrapolate: 'clamp',
+  });
+  const dismissProgress = translateX.interpolate({
+    inputRange: [-100, 0],
+    outputRange: [1, 0],
+    extrapolate: 'clamp',
+  });
+  const [panResponder] = useState(() =>
+    PanResponder.create({
+      onMoveShouldSetPanResponder: (_event, gesture) =>
+        gesture.dx < -8 && Math.abs(gesture.dx) > Math.abs(gesture.dy),
+      onPanResponderMove: (_event, gesture) => {
+        translateX.setValue(Math.min(0, gesture.dx));
+      },
+      onPanResponderRelease: (_event, gesture) => {
+        if (gesture.dx < -90 || gesture.vx < -0.55) {
+          Animated.timing(translateX, {
+            duration: 120,
+            toValue: -420,
+            useNativeDriver: true,
+          }).start(({ finished }) => {
+            if (finished) onDismiss();
+          });
+          return;
+        }
+        Animated.spring(translateX, {
+          speed: 24,
+          toValue: 0,
+          useNativeDriver: true,
+        }).start();
+      },
+      onPanResponderTerminate: () => {
+        Animated.spring(translateX, {
+          toValue: 0,
+          useNativeDriver: true,
+        }).start();
+      },
+    })
+  );
+
+  return (
+    <View style={styles.swipeableResult}>
+      <Animated.View style={[styles.dismissTarget, { opacity: dismissProgress }]}>
+        <ThemedText type="smallBold" style={styles.dismissText}>
+          Dismiss
+        </ThemedText>
+      </Animated.View>
+      <Animated.View
+        {...panResponder.panHandlers}
+        style={[styles.swipeableResultContent, { opacity, transform: [{ translateX }] }]}>
+        {children}
+      </Animated.View>
+    </View>
   );
 }
 
@@ -1059,6 +1138,20 @@ const styles = StyleSheet.create({
   },
   discoveryActionText: { color: '#FFFFFF' },
   results: { gap: Spacing.three },
+  swipeableResult: { overflow: 'hidden' },
+  swipeableResultContent: { backgroundColor: '#FFFFFF' },
+  dismissTarget: {
+    alignItems: 'flex-end',
+    backgroundColor: '#A84732',
+    bottom: 0,
+    justifyContent: 'center',
+    left: 0,
+    paddingHorizontal: Spacing.four,
+    position: 'absolute',
+    right: 0,
+    top: 0,
+  },
+  dismissText: { color: '#FFFFFF' },
   resultCard: {
     ...Depth.surface,
     alignItems: 'center',
