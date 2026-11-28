@@ -90,6 +90,7 @@ jest.mock('@/lib/supabase', () => ({
   initializeAnonymousSession: async () => undefined,
   syncOfflineMutation: async () => undefined,
   fetchDailyScores: async () => [],
+  fetchPracticeScores: async () => [],
   deleteDailyScore: async () => undefined,
   fetchUserLibrary: async () => [],
   fetchTmdbProviders: async () => ({
@@ -112,6 +113,23 @@ jest.mock('@/lib/supabase', () => ({
       source: 'openlibrary_manual',
     },
   ]),
+  fetchPopularBooks: async () => [
+    {
+      isbn13: '9780441172719',
+      title: 'Dune',
+      author: 'Frank Herbert',
+      genre: 'Science fiction',
+      coverTheme: 'fantasy_plum',
+      numberOfPages: null,
+      publicationYear: 1965,
+      subjects: [],
+      source: 'openlibrary_manual',
+      hasAdaptation: true,
+      tmdbId: 438631,
+      rankingSource: 'curated',
+      readerCount: null,
+    },
+  ],
   getSurpriseBook: async () => ({
     isbn13: '9780441172719',
     title: 'Dune',
@@ -124,6 +142,13 @@ jest.mock('@/lib/supabase', () => ({
     source: 'openlibrary_manual',
     hasAdaptation: true,
     tmdbId: 438631,
+  }),
+}));
+
+jest.mock('@/lib/guest-identity', () => ({
+  getGuestIdentity: async () => ({
+    alias: 'Atticus 550',
+    userId: '00000000-0000-4000-8000-000000000001',
   }),
 }));
 
@@ -283,11 +308,14 @@ describe('tab screens', () => {
     expect(screen.getByRole('button', { name: /Play adaptation/ })).toBeTruthy();
   });
 
-  it('shows disabled user access and legal links on Profile', async () => {
+  it('shows the guest identity and legal links on Profile', async () => {
     const screen = await renderScreen(<ProfileScreen />);
-    expect(screen.getByRole('button', { name: 'User' }).props.accessibilityState).toMatchObject({
-      disabled: true,
-    });
+    expect(await screen.findByText('Atticus 550')).toBeTruthy();
+    expect(await screen.findByText('00000000-0000-4000-8000-000000000001')).toBeTruthy();
+    expect(screen.getByText('GUEST')).toBeTruthy();
+    expect(screen.getByText('Total points')).toBeTruthy();
+    expect(screen.getByText('Puzzles completed')).toBeTruthy();
+    expect(screen.getByText('Day streak')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Contact' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Privacy Policy' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Impressum' })).toBeTruthy();
@@ -343,50 +371,33 @@ describe('tab screens', () => {
     expect(mockReplace).not.toHaveBeenCalled();
   });
 
-  it('filters the library to books with adaptations', async () => {
+  it('searches the catalog without result filters', async () => {
     const search = jest.mocked(supabaseModule.searchBookCatalog);
     search.mockClear();
     const screen = await renderScreen(<FindScreen />);
     await fireEvent.changeText(screen.getByLabelText('Search book catalog'), 'Dune');
     await fireEvent.press(screen.getByRole('button', { name: 'Search' }));
-    await waitFor(() => expect(search).toHaveBeenCalledWith('Dune', false, false, expect.anything()));
-    const enrichedBook = {
-      isbn13: '9780441172719',
-      title: 'Dune adaptation',
-      author: 'Frank Herbert',
-      genre: 'Science fiction',
-      coverTheme: 'fantasy_plum' as const,
-      numberOfPages: null,
-      publicationYear: 1965,
-      subjects: [],
-      source: 'openlibrary_manual' as const,
-      hasAdaptation: true,
-      isPopular: true,
-    };
-    search.mockResolvedValueOnce([enrichedBook]);
-    await fireEvent.press(
-      screen.getByRole('switch', { name: 'Show search results with screen adaptations only' })
+    await waitFor(() =>
+      expect(search).toHaveBeenCalledWith('Dune', false, false, expect.anything())
     );
-    await waitFor(() => expect(search).toHaveBeenCalledWith('Dune', true, false, expect.anything()));
-    expect(await screen.findByText('Dune adaptation')).toBeTruthy();
+    expect(screen.queryByRole('switch')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Surprise me' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Scan barcode' })).toBeTruthy();
+  });
 
-    expect(
-      screen.getByRole('switch', { name: 'Show search results with screen adaptations only' }).props
-        .accessibilityState
-    ).toEqual({ checked: true });
+  it('adds a popular book from the compact recommendation row', async () => {
+    const screen = await renderScreen(<FindScreen />);
+    expect(await screen.findByText('Recommended to get started')).toBeTruthy();
+    expect(screen.getByText('Frank Herbert')).toBeTruthy();
+    expect(screen.getByText('1965')).toBeTruthy();
+    expect(screen.getByText('Adaptle pick')).toBeTruthy();
 
-    search.mockResolvedValueOnce([enrichedBook]);
-    await fireEvent.press(screen.getByRole('switch', { name: 'Show popular books only' }));
-    await waitFor(() => expect(search).toHaveBeenCalledWith('Dune', true, true, expect.anything()));
-    expect(await screen.findByText('Dune adaptation')).toBeTruthy();
-    expect(
-      screen.getByRole('switch', { name: 'Show popular books only' }).props.accessibilityState
-    ).toEqual({ checked: true });
+    await fireEvent.press(screen.getByRole('button', { name: '+ Add' }));
+    expect(await screen.findByText('Added')).toBeTruthy();
   });
 
   it('shows a surprise adaptation candidate without search input', async () => {
     const screen = await renderScreen(<FindScreen />);
-    await fireEvent.press(screen.getByRole('switch', { name: 'Show popular books only' }));
     await fireEvent.press(screen.getByRole('button', { name: /Surprise me/ }));
 
     expect(await screen.findByText('Dune')).toBeTruthy();
@@ -418,7 +429,9 @@ describe('tab screens', () => {
     expect(screen.getAllByText(/contact@adaptle\.app/).length).toBeGreaterThan(0);
     fireEvent.press(screen.getByRole('button', { name: 'Request data deletion' }));
     expect(openUrl).toHaveBeenCalledWith(
-      expect.stringContaining('mailto:contact@adaptle.app?subject=Adaptle%20data%20deletion%20request')
+      expect.stringContaining(
+        'mailto:contact@adaptle.app?subject=Adaptle%20data%20deletion%20request'
+      )
     );
     openUrl.mockRestore();
   });

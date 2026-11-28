@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { Image } from 'expo-image';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
 import { PremiseQuestion } from './premise-question';
@@ -12,6 +12,7 @@ import { fetchAdaptationPractice, shouldResolvePracticeAdaptation } from '@/lib/
 import { resolvePracticeAdaptation } from '@/lib/supabase';
 import { getRoundPotential } from '@/lib/game-engine';
 import { sharePracticeChallenge } from '@/lib/practice-sharing';
+import { useScores } from '@/providers/app-data-provider';
 
 export function AdaptationPractice({
   isbn13,
@@ -49,6 +50,20 @@ export function AdaptationPractice({
   const [hintsUsed, setHintsUsed] = useState(0);
   const [selected, setSelected] = useState<string | null>(null);
   const [shareError, setShareError] = useState<string | null>(null);
+  const { savePracticeScore } = useScores();
+  const scoreSaved = useRef(false);
+
+  useEffect(() => {
+    if (!selected || !query.data || scoreSaved.current) return;
+    scoreSaved.current = true;
+    savePracticeScore({
+      id: `${query.data.details.isbn13}-${Date.now()}-${Math.random().toString(36).slice(2)}`,
+      isbn13: query.data.details.isbn13,
+      points:
+        selected === query.data.correctChoiceId ? getRoundPotential(hintsUsed) : 0,
+      completedAt: new Date().toISOString(),
+    });
+  }, [hintsUsed, query.data, savePracticeScore, selected]);
 
   if (query.isPending) {
     return <PracticeStatus text="Preparing adaptation practice…" onClose={onClose} />;

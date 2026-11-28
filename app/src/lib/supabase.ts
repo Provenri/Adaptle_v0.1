@@ -5,6 +5,7 @@ import type { OfflineMutation } from './offline-queue';
 import { PermanentMutationError } from './offline-queue';
 import { fetchJson } from './http';
 import type { DailyScore } from './scores';
+import type { PracticeScore } from './practice-scores';
 import type { BookCandidate, LibraryBook } from '@/data/library-data';
 import type { ContactSubmission } from './contact';
 
@@ -183,6 +184,21 @@ export async function syncOfflineMutation(mutation: OfflineMutation): Promise<vo
     return;
   }
 
+  if (mutation.type === 'practice-score-upsert') {
+    const { error } = await supabase.from('practice_scores').upsert(
+      {
+        id: mutation.id,
+        user_id: user.id,
+        isbn13: requiredString(mutation.payload.isbn13, 'isbn13'),
+        points: requiredNumber(mutation.payload.points, 'points'),
+        completed_at: requiredString(mutation.payload.completedAt, 'completedAt'),
+      },
+      { onConflict: 'id' }
+    );
+    if (error) throw error;
+    return;
+  }
+
   const { error: scoreError } = await supabase.from('daily_scores').upsert(
     {
       user_id: user.id,
@@ -212,6 +228,22 @@ export async function fetchDailyScores(): Promise<DailyScore[]> {
     roundBreakdown: Array.isArray(row.round_breakdown)
       ? row.round_breakdown.filter((value): value is number => typeof value === 'number')
       : [],
+    completedAt: row.completed_at,
+  }));
+}
+
+export async function fetchPracticeScores(): Promise<PracticeScore[]> {
+  const supabase = getSupabaseClient();
+  if (!supabase) return [];
+  const { data, error } = await supabase
+    .from('practice_scores')
+    .select('id,isbn13,points,completed_at')
+    .order('completed_at', { ascending: false });
+  if (error) throw error;
+  return (data ?? []).map((row) => ({
+    id: row.id,
+    isbn13: row.isbn13,
+    points: row.points,
     completedAt: row.completed_at,
   }));
 }
@@ -292,12 +324,92 @@ export type TmdbProvider = {
   regionCount: number;
 };
 
+export type PopularBook = BookCandidate & {
+  rankingSource: 'organic' | 'curated';
+  readerCount: number | null;
+};
+
+type PopularBookRow = {
+  isbn13: string;
+  book_title: string;
+  author: string;
+  publication_year: number | null;
+  genre: string | null;
+  cover_theme: BookCandidate['coverTheme'];
+  tmdb_id: number | null;
+  movie_title: string | null;
+  release_year: number | null;
+  director: string | null;
+  movie_poster_path: string | null;
+  lead_actors: unknown;
+  lead_characters: unknown;
+  setting_hint: string | null;
+  character_hint: string | null;
+  story_premise: string | null;
+  premise_short: string | null;
+  premise_decoys: unknown;
+  premise_keywords: unknown;
+  source: string;
+  reader_count: number | null;
+};
+
+export async function fetchPopularBooks(
+  periodDays: number | null,
+  signal?: AbortSignal
+): Promise<PopularBook[]> {
+  const supabase = getSupabaseClient();
+  if (!supabase) return [];
+  await initializeAnonymousSession();
+  const request = supabase.rpc('get_popular_books', {
+    p_period_days: periodDays,
+    p_limit: 10,
+  });
+  if (signal) request.abortSignal(signal);
+  const { data, error } = await request;
+  if (error) throw error;
+
+  return ((data ?? []) as PopularBookRow[]).map((row) => ({
+    isbn13: row.isbn13,
+    title: row.book_title,
+    author: row.author,
+    publicationYear: row.publication_year,
+    genre: row.genre,
+    coverTheme: row.cover_theme,
+    numberOfPages: null,
+    subjects: [],
+    source: 'openlibrary_manual',
+    hasAdaptation: Boolean(row.tmdb_id && row.movie_title),
+    tmdbId: row.tmdb_id ?? undefined,
+    movieTitle: row.movie_title ?? undefined,
+    releaseYear: row.release_year,
+    director: row.director,
+    moviePosterPath: row.movie_poster_path,
+    leadActors: Array.isArray(row.lead_actors) ? row.lead_actors : undefined,
+    leadCharacters: Array.isArray(row.lead_characters) ? row.lead_characters : undefined,
+    settingHint: row.setting_hint ?? undefined,
+    characterHint: row.character_hint ?? undefined,
+    storyPremise: row.story_premise ?? undefined,
+    premiseShort: row.premise_short ?? undefined,
+    premiseDecoys: Array.isArray(row.premise_decoys)
+      ? row.premise_decoys.filter((value): value is string => typeof value === 'string')
+      : undefined,
+    premiseKeywords: Array.isArray(row.premise_keywords)
+      ? row.premise_keywords.filter((value): value is string => typeof value === 'string')
+      : undefined,
+    rankingSource: row.source === 'organic' ? 'organic' : 'curated',
+    readerCount: typeof row.reader_count === 'number' ? row.reader_count : null,
+  }));
+}
+
 export type TmdbProviders = {
   region: 'GLOBAL';
   providers: TmdbProvider[];
 };
 
-export async function fetchTmdbProviders(tmdbId: number, signal?: AbortSignal): Promise<TmdbProviders> {
+export async function fetchTmdbProviders(
+  tmdbId: number,
+  signal?: AbortSignal
+): Promise<TmdbProviders> {
   const supabase = getSupabaseClient();
   if (!supabase) throw new Error('Supabase is not configured');
   await initializeAnonymousSession();
@@ -324,7 +436,7 @@ export async function fetchTmdbProviders(tmdbId: number, signal?: AbortSignal): 
   if (!response.ok) {
     throw new Error(
       typeof (payload as { error?: unknown })?.error === 'string'
-        ? ((payload as { error: string }).error)
+        ? (payload as { error: string }).error
         : 'Streaming provider lookup failed'
     );
   }

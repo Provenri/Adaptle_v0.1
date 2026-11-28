@@ -33,6 +33,8 @@ Verify:
 - Confirm the second-pass decoy review has no known synonymous-answer cases in today's five rounds; reject and regenerate any ambiguous pair before release.
 - Today's `common_thread_pairs` row exists and references published books.
 - Apply and verify `20261128180000_add_daily_puzzle_rpc.sql` on the target Supabase project before deploying a client that calls `get_daily_puzzle`; verify an authenticated call returns today's five books and bonus pair.
+- Apply and verify `20261128210000_add_popular_books.sql` before deploying the Popular on Adaptle recommendation row; verify curated fallback and authenticated aggregate ranking.
+- Apply and verify `20261128220000_add_practice_scores.sql` before deploying practice points in Profile totals; verify RLS for personal practice history.
 - Every future scheduled day has exactly five playable books, a 3 recent / 2 older mix, and exactly one eligible Common Thread; use `hybrid-schedule` and `generate-schedule-threads` before any schedule apply.
 - Anonymous authentication is enabled.
 - `booksearch-proxy` and `tmdb-proxy` are active.

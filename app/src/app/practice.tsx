@@ -8,7 +8,13 @@ import { AdaptationPractice } from '@/components/adaptation-practice';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { Depth, Spacing } from '@/constants/theme';
-import { normalizeIsbn13, practiceDeepLink, practiceWebUrl } from '@/lib/practice-sharing';
+import {
+  appStoreFallbackUrl,
+  fullAppDeepLink,
+  normalizeIsbn13,
+  practiceDeepLink,
+  practiceWebUrl,
+} from '@/lib/practice-sharing';
 
 export default function SharedPracticeScreen() {
   const router = useRouter();
@@ -26,6 +32,7 @@ export default function SharedPracticeScreen() {
       ? Number(params.tmdbId)
       : undefined;
   const [closed, setClosed] = useState(false);
+  const [openAppError, setOpenAppError] = useState<string | null>(null);
 
   const close = () => {
     if (Platform.OS !== 'web' && router.canGoBack()) {
@@ -34,8 +41,30 @@ export default function SharedPracticeScreen() {
     }
     setClosed(true);
   };
-  const openFullApp = () => {
-    if (Platform.OS === 'web') router.replace('/');
+  const openFullApp = async () => {
+    setOpenAppError(null);
+    if (Platform.OS === 'web') {
+      router.replace('/');
+      return;
+    }
+    if (router.canGoBack()) {
+      router.back();
+      return;
+    }
+    try {
+      await Linking.openURL(fullAppDeepLink());
+    } catch {
+      const storeUrl = appStoreFallbackUrl();
+      if (storeUrl) {
+        try {
+          await Linking.openURL(storeUrl);
+          return;
+        } catch {
+          // Show a persistent recovery message below.
+        }
+      }
+      setOpenAppError('Adaptle could not be opened. Search for Adaptle in your app store.');
+    }
   };
   const shareAgain = async () => {
     if (!isbn13) return;
@@ -80,30 +109,39 @@ export default function SharedPracticeScreen() {
                 Challenge someone else, replay this adaptation, or explicitly open the full Adaptle
                 app.
               </ThemedText>
-              <Pressable
-                accessibilityRole="button"
-                onPress={() => void shareAgain()}
-                style={styles.primaryButton}>
-                <ThemedText type="smallBold" style={styles.lightText}>
-                  Share this practice
+              <View style={styles.completionActions}>
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={() => void shareAgain()}
+                  style={styles.primaryButton}>
+                  <ThemedText type="smallBold" style={styles.lightText}>
+                    Share this practice
+                  </ThemedText>
+                </Pressable>
+                <View style={styles.secondaryActions}>
+                  <Pressable
+                    accessibilityRole="button"
+                    onPress={() => setClosed(false)}
+                    style={styles.secondaryButton}>
+                    <ThemedText type="smallBold" style={styles.openAppText}>
+                      Play again
+                    </ThemedText>
+                  </Pressable>
+                  <Pressable
+                    accessibilityRole="button"
+                    onPress={() => void openFullApp()}
+                    style={styles.secondaryButton}>
+                    <ThemedText type="smallBold" style={styles.openAppText}>
+                      {Platform.OS === 'web' ? 'Open full Adaptle' : 'Continue in Adaptle'}
+                    </ThemedText>
+                  </Pressable>
+                </View>
+              </View>
+              {openAppError ? (
+                <ThemedText accessibilityRole="alert" style={styles.errorText} type="small">
+                  {openAppError}
                 </ThemedText>
-              </Pressable>
-              <Pressable
-                accessibilityRole="button"
-                onPress={() => setClosed(false)}
-                style={styles.openAppButton}>
-                <ThemedText type="smallBold" style={styles.openAppText}>
-                  Play again
-                </ThemedText>
-              </Pressable>
-              <Pressable
-                accessibilityRole="button"
-                onPress={openFullApp}
-                style={styles.openAppButton}>
-                <ThemedText type="smallBold" style={styles.openAppText}>
-                  Open full Adaptle
-                </ThemedText>
-              </Pressable>
+              ) : null}
             </View>
           ) : isbn13 ? (
             <ScrollView
@@ -175,15 +213,32 @@ const styles = StyleSheet.create({
     paddingVertical: Spacing.two,
   },
   openAppText: { color: '#173E32' },
+  completionActions: { gap: Spacing.two, maxWidth: 480, width: '100%' },
+  secondaryActions: { flexDirection: 'row', gap: Spacing.two },
+  secondaryButton: {
+    ...Depth.surface,
+    alignItems: 'center',
+    borderColor: '#173E32',
+    borderRadius: 999,
+    borderWidth: 1,
+    flex: 1,
+    justifyContent: 'center',
+    minHeight: 48,
+    paddingHorizontal: Spacing.two,
+    paddingVertical: Spacing.two,
+  },
   primaryButton: {
     ...Depth.raised,
     alignItems: 'center',
     backgroundColor: '#173E32',
     borderRadius: 999,
+    justifyContent: 'center',
+    minHeight: 48,
     paddingHorizontal: Spacing.four,
     paddingVertical: Spacing.three,
   },
   lightText: { color: '#FFFFFF' },
+  errorText: { color: '#A84732', textAlign: 'center' },
   centered: { textAlign: 'center' },
   invalid: {
     alignItems: 'center',

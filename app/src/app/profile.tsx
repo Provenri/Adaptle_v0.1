@@ -1,4 +1,5 @@
 import { useRouter, type Href } from 'expo-router';
+import { useEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -6,6 +7,8 @@ import { OpenBookArchAppIcon } from '@/components/OpenBookArchAppIcon';
 import { ThemedText } from '@/components/themed-text';
 import { PageTransition } from '@/components/page-transition';
 import { BottomTabInset, Depth, MaxContentWidth, Spacing } from '@/constants/theme';
+import { getGuestIdentity, type GuestIdentity } from '@/lib/guest-identity';
+import { useScores } from '@/providers/app-data-provider';
 
 const PROFILE_LINKS = [
   { label: 'Contact', href: '/contact' },
@@ -15,6 +18,18 @@ const PROFILE_LINKS = [
 
 export default function ProfileScreen() {
   const router = useRouter();
+  const [identity, setIdentity] = useState<GuestIdentity | null>(null);
+  const [identityError, setIdentityError] = useState(false);
+  const { currentStreak, practiceScores, scores } = useScores();
+  const accumulatedPoints =
+    scores.reduce((total, score) => total + score.totalPoints, 0) +
+    practiceScores.reduce((total, score) => total + score.points, 0);
+
+  useEffect(() => {
+    void getGuestIdentity()
+      .then(setIdentity)
+      .catch(() => setIdentityError(true));
+  }, []);
 
   return (
     <PageTransition style={styles.root}>
@@ -31,23 +46,55 @@ export default function ProfileScreen() {
             </View>
           </View>
 
-          <Pressable
-            accessibilityHint="User profiles are not available yet."
-            accessibilityLabel="User"
-            accessibilityRole="button"
-            accessibilityState={{ disabled: true }}
-            disabled
-            style={styles.disabledRow}>
-            <ThemedText type="smallBold" themeColor="textSecondary">
-              User
+          <View style={styles.identityCard}>
+            <View style={styles.guestRow}>
+              <View style={styles.guestBadge}>
+                <ThemedText type="smallBold" style={styles.guestBadgeText}>
+                  GUEST
+                </ThemedText>
+              </View>
+              <ThemedText type="default" style={styles.alias}>
+                {identity?.alias ?? 'Choosing your alias…'}
+              </ThemedText>
+            </View>
+            <ThemedText type="small" themeColor="textSecondary" style={styles.statLabel}>
+              Your book-inspired alias stays on this device.
             </ThemedText>
-            <ThemedText type="smallBold" themeColor="textSecondary">
-              Soon
-            </ThemedText>
-          </Pressable>
-          <ThemedText type="small" themeColor="textSecondary" style={styles.userHint}>
-            Account features are coming soon.
-          </ThemedText>
+            <View style={styles.statsRow}>
+              <View style={styles.stat}>
+                <ThemedText type="subtitle" style={styles.statValue}>
+                  {accumulatedPoints}
+                </ThemedText>
+                <ThemedText type="small" themeColor="textSecondary" style={styles.statLabel}>
+                  Total points
+                </ThemedText>
+              </View>
+              <View style={styles.stat}>
+                <ThemedText type="subtitle" style={styles.statValue}>
+                  {scores.length}
+                </ThemedText>
+                <ThemedText type="small" themeColor="textSecondary" style={styles.statLabel}>
+                  Puzzles completed
+                </ThemedText>
+              </View>
+              <View style={styles.stat}>
+                <ThemedText type="subtitle" style={styles.statValue}>
+                  {currentStreak}
+                </ThemedText>
+                <ThemedText type="small" themeColor="textSecondary">
+                  Day streak
+                </ThemedText>
+              </View>
+            </View>
+            <View style={styles.userIdBlock}>
+              <ThemedText type="smallBold" themeColor="textSecondary">
+                Supabase user ID
+              </ThemedText>
+              <ThemedText selectable type="code" style={styles.userId}>
+                {identity?.userId ?? (identityError ? 'Unavailable' : 'Loading…')}
+              </ThemedText>
+            </View>
+          </View>
 
           <View style={styles.links}>
             {PROFILE_LINKS.map((item) => (
@@ -94,16 +141,38 @@ const styles = StyleSheet.create({
     fontWeight: 800,
     lineHeight: 32,
   },
-  disabledRow: {
-    alignItems: 'center',
+  identityCard: {
     backgroundColor: '#F4EEE6',
-    borderRadius: 14,
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    opacity: 0.65,
+    borderRadius: 18,
+    gap: Spacing.two,
     padding: Spacing.three,
   },
-  userHint: { paddingHorizontal: Spacing.two },
+  guestRow: { alignItems: 'center', flexDirection: 'row', gap: Spacing.two },
+  guestBadge: {
+    backgroundColor: '#E6F1ED',
+    borderRadius: 999,
+    paddingHorizontal: Spacing.two,
+    paddingVertical: Spacing.one,
+  },
+  guestBadgeText: { color: '#163C32', letterSpacing: 0.6 },
+  alias: { color: '#173E32', flex: 1, fontWeight: '700' },
+  statsRow: { flexDirection: 'row', gap: Spacing.two },
+  stat: {
+    alignItems: 'center',
+    backgroundColor: '#F8F4EE',
+    borderRadius: 14,
+    flex: 1,
+    padding: Spacing.two,
+  },
+  statValue: { color: '#163C32', fontSize: 24, lineHeight: 32, textAlign: 'center' },
+  statLabel: { textAlign: 'center' },
+  userIdBlock: {
+    borderTopColor: '#E0D8CF',
+    borderTopWidth: 1,
+    gap: Spacing.one,
+    paddingTop: Spacing.two,
+  },
+  userId: { color: '#163C32', flexShrink: 1 },
   links: {
     ...Depth.raised,
     backgroundColor: '#F8F4EE',

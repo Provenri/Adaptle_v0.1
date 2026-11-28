@@ -12,6 +12,7 @@ import {
   FlatList,
   Modal,
   Pressable,
+  ScrollView,
   StyleSheet,
   TextInput,
   View,
@@ -32,7 +33,12 @@ import {
   type LibraryBook,
   type ShelfStatus,
 } from '@/data/library-data';
-import { getSurpriseBook, searchBookCatalog } from '@/lib/supabase';
+import {
+  fetchPopularBooks,
+  getSurpriseBook,
+  searchBookCatalog,
+  type PopularBook,
+} from '@/lib/supabase';
 import { useLibraryData } from '@/providers/app-data-provider';
 import { AdaptationPractice } from '@/components/adaptation-practice';
 
@@ -119,14 +125,19 @@ export default function LibraryScreen() {
             </View>
             <View style={styles.headingAction}>
               <Pressable
-                accessibilityLabel={searchOpen ? 'Close search my library' : 'Search my library'}
+                    accessibilityLabel={
+                      searchOpen ? 'Close search my library' : 'Search my library'
+                    }
                 accessibilityRole="button"
                 accessibilityState={{ expanded: searchOpen }}
                 onPress={() => {
                   setSearchOpen((open) => !open);
                   if (searchOpen) setQuery('');
                 }}
-                style={({ pressed }) => [styles.librarySearchButton, pressed && styles.pressed]}>
+                    style={({ pressed }) => [
+                      styles.librarySearchButton,
+                      pressed && styles.pressed,
+                    ]}>
                 <TabFindIcon color="#163C32" size={28} />
               </Pressable>
             </View>
@@ -194,11 +205,10 @@ export default function LibraryScreen() {
             </>
           }
           ListEmptyComponent={
-            isLibraryLoading && books.length === 0
-              ? undefined
-              : libraryError && books.length === 0
-                ? undefined
-                : <EmptyShelf query={query} />
+            isLibraryLoading && books.length === 0 ? undefined : libraryError &&
+              books.length === 0 ? undefined : (
+              <EmptyShelf query={query} />
+            )
           }
           ItemSeparatorComponent={() => <View style={{ height: 12 }} />}
         />
@@ -410,23 +420,27 @@ export function AddBookContent({
   const [surpriseBook, setSurpriseBook] = useState<BookCandidate | null>(null);
   const [isSurprising, setIsSurprising] = useState(false);
   const [scanning, setScanning] = useState(false);
-  const [adaptationsOnly, setAdaptationsOnly] = useState(false);
-  const [popularOnly, setPopularOnly] = useState(false);
+  const [popularWindow, setPopularWindow] = useState<'all' | 'week'>('all');
   const [scanError, setScanError] = useState<string | null>(null);
   const [permission, requestPermission] = useCameraPermissions();
   const searchQuery = useQuery({
-    queryKey: ['book-search', submittedQuery, adaptationsOnly, popularOnly],
-    queryFn: ({ signal }) =>
-      searchBookCatalog(submittedQuery, adaptationsOnly, popularOnly, signal),
+    queryKey: ['book-search', submittedQuery],
+    queryFn: ({ signal }) => searchBookCatalog(submittedQuery, false, false, signal),
     enabled: submittedQuery.length >= 2,
     staleTime: 5 * 60 * 1000,
   });
-  const results = (surpriseBook ? [surpriseBook] : (searchQuery.data ?? []))
-    .filter((candidate) => Boolean(surpriseBook) || !adaptationsOnly || candidate.hasAdaptation)
-    .filter((candidate) => Boolean(surpriseBook) || !popularOnly || candidate.isPopular)
-    .filter(
+  const results = (surpriseBook ? [surpriseBook] : (searchQuery.data ?? [])).filter(
       (candidate, index, all) => all.findIndex((item) => item.isbn13 === candidate.isbn13) === index
     );
+  const popularQuery = useQuery({
+    queryKey: ['popular-books', popularWindow],
+    queryFn: ({ signal }) => fetchPopularBooks(popularWindow === 'week' ? 7 : null, signal),
+    staleTime: 15 * 60 * 1000,
+  });
+  const popularBooks = popularQuery.data ?? [];
+  const popularTitle = popularBooks.some((book) => book.rankingSource === 'organic')
+    ? 'Popular on Adaptle'
+    : 'Recommended to get started';
 
   const startScanning = async () => {
     setScanError(null);
@@ -505,7 +519,10 @@ export function AddBookContent({
               </View>
             </View>
         ) : (
-            <View style={styles.modalContent}>
+            <ScrollView
+              contentContainerStyle={styles.modalContent}
+              keyboardShouldPersistTaps="handled"
+              showsVerticalScrollIndicator={false}>
               <View style={styles.headingRow}>
                 <View style={styles.brandRow}>
                   <View style={styles.headerLogoSlot}>
@@ -542,40 +559,30 @@ export function AddBookContent({
                   </ThemedText>
                 </Pressable>
               </View>
-              <View style={styles.searchFilters}>
+            <View style={styles.discoveryActions}>
                 <Pressable
-                  accessibilityRole="switch"
-                  accessibilityState={{ checked: adaptationsOnly }}
-                  accessibilityLabel="Show search results with screen adaptations only"
-                  onPress={() => {
-                    setSurpriseBook(null);
-                    setAdaptationsOnly((current) => !current);
-                  }}
-                  style={({ pressed }) => [styles.adaptationToggle, pressed && styles.pressed]}>
-                  <ThemedText type="smallBold" style={styles.adaptationToggleText}>
-                    Adaptations only
+                accessibilityRole="button"
+                onPress={startScanning}
+                style={({ pressed }) => [styles.scanButton, pressed && styles.pressed]}>
+                <BarcodeIcon color="#FFFFFF" size={22} />
+                <ThemedText type="smallBold" style={styles.discoveryActionText}>
+                  Scan barcode
                   </ThemedText>
-                  <View style={[styles.toggleTrack, adaptationsOnly && styles.toggleTrackActive]}>
-                  <View style={[styles.toggleThumb, adaptationsOnly && styles.toggleThumbActive]} />
-                  </View>
                 </Pressable>
                 <Pressable
-                  accessibilityRole="switch"
-                  accessibilityState={{ checked: popularOnly }}
-                  accessibilityLabel="Show popular books only"
-                  onPress={() => {
-                    setSurpriseBook(null);
-                    setPopularOnly((current) => !current);
-                  }}
-                  style={({ pressed }) => [styles.adaptationToggle, pressed && styles.pressed]}>
-                  <ThemedText type="smallBold" style={styles.adaptationToggleText}>
-                    Popular only
+                accessibilityRole="button"
+                onPress={() => void showSurpriseBook()}
+                style={({ pressed }) => [styles.surpriseButton, pressed && styles.pressed]}>
+                {isSurprising ? (
+                  <ActivityIndicator color="#FFFFFF" size="small" />
+                ) : (
+                  <GiftIcon color="#FFFFFF" size={22} />
+                )}
+                <ThemedText type="smallBold" style={styles.discoveryActionText}>
+                  Surprise me
                   </ThemedText>
-                  <View style={[styles.toggleTrack, popularOnly && styles.toggleTrackActive]}>
-                    <View style={[styles.toggleThumb, popularOnly && styles.toggleThumbActive]} />
+              </Pressable>
                   </View>
-                </Pressable>
-              </View>
               {permission?.granted === false && (
                 <ThemedText type="small" style={styles.permissionText}>
                   Camera permission is required to scan. You can still search above.
@@ -601,26 +608,22 @@ export function AddBookContent({
                     : 'Book search failed.'}
                 </ThemedText>
               ) : null}
-              <FlatList
-                contentContainerStyle={styles.results}
-                data={results}
-                keyExtractor={(candidate) => candidate.isbn13}
-                keyboardShouldPersistTaps="handled"
-                ListEmptyComponent={
-                  !searchQuery.isFetching &&
-                  !searchQuery.isError &&
-                  submittedQuery.length >= 2 ? (
-                    <ThemedText type="small" themeColor="textSecondary" style={styles.centered}>
-                      No books found. Check the title, author, or ISBN.
-                    </ThemedText>
-                  ) : undefined
-                }
-                renderItem={({ item: candidate }) => {
+              <View style={styles.results}>
+                {!searchQuery.isFetching &&
+                !searchQuery.isError &&
+                submittedQuery.length >= 2 &&
+                results.length === 0 ? (
+                  <ThemedText type="small" themeColor="textSecondary" style={styles.centered}>
+                    No books found. Check the title, author, or ISBN.
+                  </ThemedText>
+                ) : null}
+                {results.map((candidate) => {
                   const added = isBookAdded(candidate);
                   return (
                     <Pressable
                       accessibilityRole="button"
                       accessibilityState={{ disabled: added }}
+                      key={candidate.isbn13}
                       onPress={() => {
                         if (!added) onAdd(candidate);
                       }}
@@ -654,32 +657,129 @@ export function AddBookContent({
                       </ThemedText>
                     </Pressable>
                   );
-                }}
-              />
-              <View style={styles.floatingActions}>
-                <Pressable
-                  accessibilityLabel="Surprise me"
-                  accessibilityRole="button"
-                  onPress={() => void showSurpriseBook()}
-                  style={({ pressed }) => [styles.surpriseButton, pressed && styles.pressed]}>
-                  {isSurprising ? (
-                    <ActivityIndicator color="#FFFFFF" size="small" />
-                  ) : (
-                    <GiftIcon color="#FFFFFF" size={26} />
-                  )}
-                </Pressable>
-                <Pressable
-                  accessibilityLabel="Scan ISBN barcode"
-                  accessibilityRole="button"
-                  onPress={startScanning}
-                  style={({ pressed }) => [styles.scanButton, pressed && styles.pressed]}>
-                  <BarcodeIcon color="#FFFFFF" size={26} />
-                </Pressable>
+                })}
               </View>
-            </View>
-        )}
+              <View style={styles.popularSection}>
+                <View style={styles.popularHeadingRow}>
+                  <ThemedText type="default" style={styles.popularHeading}>
+                    {popularTitle}
+                  </ThemedText>
+                  <View style={styles.popularWindowControl}>
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityState={{ selected: popularWindow === 'all' }}
+                      onPress={() => setPopularWindow('all')}
+                      style={[
+                        styles.popularWindowButton,
+                        popularWindow === 'all' && styles.popularWindowButtonSelected,
+                      ]}>
+                      <ThemedText
+                        type="smallBold"
+                        style={
+                          popularWindow === 'all'
+                            ? styles.popularWindowTextSelected
+                            : styles.popularWindowText
+                        }>
+                        All time
+                      </ThemedText>
+                    </Pressable>
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityState={{ selected: popularWindow === 'week' }}
+                      onPress={() => setPopularWindow('week')}
+                      style={[
+                        styles.popularWindowButton,
+                        popularWindow === 'week' && styles.popularWindowButtonSelected,
+                      ]}>
+                      <ThemedText
+                        type="smallBold"
+                        style={
+                          popularWindow === 'week'
+                            ? styles.popularWindowTextSelected
+                            : styles.popularWindowText
+                        }>
+                        This week
+                      </ThemedText>
+                    </Pressable>
+                  </View>
+                </View>
+                {popularQuery.isPending ? (
+                  <ActivityIndicator color="#117579" size="small" />
+                ) : popularQuery.isError ? (
+                  <ThemedText accessibilityRole="alert" type="small" style={styles.errorText}>
+                    {popularQuery.error instanceof Error
+                      ? popularQuery.error.message
+                      : 'Recommendations are unavailable.'}
+                  </ThemedText>
+                ) : (
+                  <FlatList
+                    horizontal
+                    data={popularBooks}
+                    keyExtractor={(book) => book.isbn13}
+                    showsHorizontalScrollIndicator={false}
+                    contentContainerStyle={styles.popularList}
+                    renderItem={({ item: book }) => (
+                      <PopularBookCard
+                        added={isBookAdded(book)}
+                        book={book}
+                        onAdd={() => onAdd(book)}
+                      />
+                    )}
+                  />
+                )}
+              </View>
+            </ScrollView>
+                  )}
       </SafeAreaView>
     </ThemedView>
+  );
+}
+
+function PopularBookCard({
+  book,
+  added,
+  onAdd,
+}: {
+  book: PopularBook;
+  added: boolean;
+  onAdd: () => void;
+}) {
+  return (
+    <View style={styles.popularCard} testID={`popular-book-${book.isbn13}`}>
+      <TypographicCover
+        author={book.author}
+        coverTheme={book.coverTheme}
+        genre={book.genre}
+        title={book.title}
+        width={104}
+      />
+      <ThemedText numberOfLines={1} type="smallBold" style={styles.popularAuthor}>
+        {book.author}
+      </ThemedText>
+      <ThemedText type="small" themeColor="textSecondary">
+        {book.publicationYear ?? 'Year unknown'}
+      </ThemedText>
+      <ThemedText type="small" themeColor="textSecondary" style={styles.popularCount}>
+        {book.readerCount
+          ? `${book.readerCount} ${book.readerCount === 1 ? 'reader' : 'readers'}`
+          : 'Adaptle pick'}
+      </ThemedText>
+                <Pressable
+                  accessibilityRole="button"
+        accessibilityState={{ disabled: added }}
+        onPress={added ? undefined : onAdd}
+        style={({ pressed }) => [
+          styles.popularAddButton,
+          added && styles.popularAddButtonAdded,
+          pressed && !added && styles.pressed,
+        ]}>
+        <ThemedText
+          type="smallBold"
+          style={added ? styles.popularAddTextAdded : styles.popularAddText}>
+          {added ? 'Added' : '+ Add'}
+        </ThemedText>
+                </Pressable>
+              </View>
   );
 }
 
@@ -741,42 +841,53 @@ const styles = StyleSheet.create({
     flex: 1,
     gap: Spacing.one,
   },
-  adaptationToggle: {
+  discoveryActions: { flexDirection: 'row', gap: Spacing.two },
+  popularSection: { gap: Spacing.two },
+  popularHeadingRow: {
     alignItems: 'center',
-    alignSelf: 'flex-start',
     flexDirection: 'row',
     gap: Spacing.two,
+    justifyContent: 'space-between',
+  },
+  popularHeading: { color: '#173E32', flex: 1, fontWeight: '700' },
+  popularWindowControl: {
+    backgroundColor: '#F4EEE6',
+    borderRadius: 999,
+    flexDirection: 'row',
+    padding: 2,
+  },
+  popularWindowButton: {
+    borderRadius: 999,
+    paddingHorizontal: Spacing.two,
     paddingVertical: Spacing.one,
   },
-  searchFilters: {
+  popularWindowButtonSelected: { backgroundColor: '#E6F1ED' },
+  popularWindowText: { color: '#60646C', fontSize: 12, lineHeight: 16 },
+  popularWindowTextSelected: { color: '#163C32', fontSize: 12, lineHeight: 16 },
+  popularList: { gap: Spacing.two },
+  popularCard: {
+    alignItems: 'stretch',
+    backgroundColor: '#F8F4EE',
+    borderRadius: 14,
+    gap: Spacing.one,
+    padding: Spacing.two,
+    width: 120,
+  },
+  popularAuthor: { color: '#173E32', marginTop: Spacing.one },
+  popularCount: { fontSize: 12, lineHeight: 16 },
+  popularAddButton: {
     alignItems: 'center',
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: Spacing.three,
-  },
-  adaptationToggleText: {
-    color: '#173E32',
-  },
-  toggleTrack: {
-    backgroundColor: '#C8CECB',
+    backgroundColor: '#163C32',
     borderRadius: 999,
-    height: 24,
+    minHeight: 36,
     justifyContent: 'center',
-    padding: 2,
-    width: 42,
+    marginTop: Spacing.one,
+    paddingHorizontal: Spacing.two,
+    paddingVertical: Spacing.one,
   },
-  toggleTrackActive: {
-    backgroundColor: '#173E32',
-  },
-  toggleThumb: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: 999,
-    height: 20,
-    width: 20,
-  },
-  toggleThumbActive: {
-    alignSelf: 'flex-end',
-  },
+  popularAddButtonAdded: { backgroundColor: '#E6F1ED' },
+  popularAddText: { color: '#FFFFFF' },
+  popularAddTextAdded: { color: '#163C32' },
   filterButton: {
     ...Depth.surface,
     alignItems: 'center',
@@ -892,7 +1003,6 @@ const styles = StyleSheet.create({
   modalRoot: { flex: 1 },
   modalSafeArea: { flex: 1 },
   modalContent: {
-    flex: 1,
     gap: Spacing.three,
     padding: Spacing.four,
     paddingBottom: BottomTabInset + Spacing.three,
@@ -926,30 +1036,29 @@ const styles = StyleSheet.create({
     padding: Spacing.three,
   },
   scanButton: {
-    ...Depth.floating,
     alignItems: 'center',
     backgroundColor: '#117579',
     borderRadius: 999,
+    flex: 1,
+    flexDirection: 'row',
+    gap: Spacing.two,
     height: 56,
     justifyContent: 'center',
-    width: 56,
+    paddingHorizontal: Spacing.three,
   },
   surpriseButton: {
-    ...Depth.floating,
     alignItems: 'center',
     backgroundColor: '#A84732',
     borderRadius: 999,
+    flex: 1,
+    flexDirection: 'row',
+    gap: Spacing.two,
     height: 56,
     justifyContent: 'center',
-    width: 56,
+    paddingHorizontal: Spacing.three,
   },
-  floatingActions: {
-    bottom: BottomTabInset + Spacing.three,
-    gap: Spacing.two,
-    position: 'absolute',
-    right: Spacing.three,
-  },
-  results: { gap: Spacing.three, paddingBottom: 152 },
+  discoveryActionText: { color: '#FFFFFF' },
+  results: { gap: Spacing.three },
   resultCard: {
     ...Depth.surface,
     alignItems: 'center',

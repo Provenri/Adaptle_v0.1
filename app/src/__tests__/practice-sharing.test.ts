@@ -1,5 +1,7 @@
 import {
+  appStoreFallbackUrl,
   createPracticeShareText,
+  fullAppDeepLink,
   normalizeIsbn13,
   practiceDeepLink,
   practiceWebUrl,
@@ -42,5 +44,11 @@ describe('practice sharing', () => {
   it('normalizes ISBN-13 separators and rejects other identifiers', () => {
     expect(normalizeIsbn13('978-0-3454-0447-3')).toBe('9780345404473');
     expect(normalizeIsbn13('0345404475')).toBeNull();
+  });
+
+  it('provides a full-app deep link and Android store fallback', () => {
+    expect(fullAppDeepLink()).toBe('adaptle:///');
+    const fallback = appStoreFallbackUrl();
+    if (fallback) expect(fallback).toContain('com.provenri.adaptle');
   });
 });

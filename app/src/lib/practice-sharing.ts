@@ -1,7 +1,9 @@
-import { Share } from 'react-native';
+import { Platform, Share } from 'react-native';
 
 const WEB_APP_URL = 'https://adaptle.app';
 const APP_SCHEME = 'adaptle';
+const ANDROID_PACKAGE = 'com.provenri.adaptle';
+const ANDROID_STORE_URL = `https://play.google.com/store/apps/details?id=${ANDROID_PACKAGE}`;
 
 export function normalizeIsbn13(value: string): string | null {
   const digits = value.replace(/[^0-9]/g, '');
@@ -29,6 +31,14 @@ export function practiceDeepLink(
 ): string {
   const webUrl = new URL(practiceWebUrl(isbn13, title, author, tmdbId));
   return `${APP_SCHEME}://practice${webUrl.search}`;
+}
+
+export function fullAppDeepLink(): string {
+  return `${APP_SCHEME}:///`;
+}
+
+export function appStoreFallbackUrl(): string | null {
+  return Platform.OS === 'android' ? ANDROID_STORE_URL : null;
 }
 
 export function createPracticeShareText(input: {

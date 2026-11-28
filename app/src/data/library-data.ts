@@ -27,7 +27,7 @@ export type LibraryBook = {
 
 export type BookCandidate = Omit<
   LibraryBook,
-  'status' | 'movieTitle' | 'movieYear' | 'tmdbId' | 'moviePosterPath'
+  'status' | 'publicationYear' | 'movieTitle' | 'movieYear' | 'tmdbId' | 'moviePosterPath'
 > & {
   hasAdaptation?: boolean;
   tmdbId?: number;

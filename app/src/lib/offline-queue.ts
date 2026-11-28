@@ -16,6 +16,12 @@ export type OfflineMutation =
       type: 'daily-score-upsert';
       payload: Record<string, unknown>;
       createdAt: number;
+    }
+  | {
+      id: string;
+      type: 'practice-score-upsert';
+      payload: Record<string, unknown>;
+      createdAt: number;
     };
 
 export type OfflineMutationHandler = (mutation: OfflineMutation) => Promise<void>;
@@ -144,14 +150,19 @@ function isValidMutation(mutation: OfflineMutation): boolean {
     return false;
   }
   if (
-    !['library-upsert', 'library-status-update', 'library-delete', 'daily-score-upsert'].includes(
-      mutation.type
-    )
+    ![
+      'library-upsert',
+      'library-status-update',
+      'library-delete',
+      'daily-score-upsert',
+      'practice-score-upsert',
+    ].includes(mutation.type)
   ) {
     return false;
   }
   return (
     mutation.type === 'daily-score-upsert' ||
+    mutation.type === 'practice-score-upsert' ||
     (typeof mutation.payload?.isbn13 === 'string' &&
       mutation.payload.isbn13.length === 13 &&
       (mutation.type === 'library-delete' || typeof mutation.payload.status === 'string'))
@@ -161,6 +172,9 @@ function isValidMutation(mutation: OfflineMutation): boolean {
 function mutationKey(mutation: OfflineMutation): string {
   if (mutation.type === 'daily-score-upsert') {
     return `score:${String(mutation.payload.puzzleDate ?? '')}`;
+  }
+  if (mutation.type === 'practice-score-upsert') {
+    return `practice:${mutation.id}`;
   }
   return `library:${String(mutation.payload.isbn13 ?? mutation.id)}`;
 }

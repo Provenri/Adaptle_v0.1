@@ -24,6 +24,7 @@ import { persistQueryCache, queryClient } from '@/lib/query-client';
 import { localStorage } from '@/lib/local-storage';
 import {
   fetchDailyScores,
+  fetchPracticeScores,
   deleteDailyScore,
   fetchUserLibrary,
   getSupabaseClient,
@@ -31,9 +32,11 @@ import {
   syncOfflineMutation,
 } from '@/lib/supabase';
 import { calculateStreak, mergeDailyScores, type DailyScore } from '@/lib/scores';
+import { mergePracticeScores, type PracticeScore } from '@/lib/practice-scores';
 
 const LIBRARY_KEY = 'library-v1';
 const SCORES_KEY = 'daily-scores-v1';
+const PRACTICE_SCORES_KEY = 'practice-scores-v1';
 
 type LibraryContextValue = {
   books: LibraryBook[];
@@ -55,8 +58,10 @@ type LibraryContextValue = {
 
 type ScoresContextValue = {
   scores: DailyScore[];
+  practiceScores: PracticeScore[];
   currentStreak: number;
   saveScore: (score: DailyScore) => void;
+  savePracticeScore: (score: PracticeScore) => void;
   resetTodayScore: (puzzleDate: string) => Promise<void>;
 };
 
@@ -82,6 +87,9 @@ function LibraryProvider({ children }: { children: ReactNode }) {
   const [scores, setScores] = useState<DailyScore[]>(
     () => localStorage.get<DailyScore[]>(SCORES_KEY) ?? []
   );
+  const [practiceScores, setPracticeScores] = useState<PracticeScore[]>(
+    () => localStorage.get<PracticeScore[]>(PRACTICE_SCORES_KEY) ?? []
+  );
   const syncTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const syncRef = useRef<() => void>(() => undefined);
 
@@ -92,6 +100,10 @@ function LibraryProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     localStorage.set(SCORES_KEY, scores);
   }, [scores]);
+
+  useEffect(() => {
+    localStorage.set(PRACTICE_SCORES_KEY, practiceScores);
+  }, [practiceScores]);
 
   useEffect(() => {
     const unsubscribe = queryClient.getQueryCache().subscribe(() => {
@@ -113,12 +125,14 @@ function LibraryProvider({ children }: { children: ReactNode }) {
       try {
         await initializeAnonymousSession();
         await flushOfflineMutations(syncOfflineMutation);
-        const [remoteScores, remoteLibrary] = await Promise.all([
+        const [remoteScores, remotePracticeScores, remoteLibrary] = await Promise.all([
           fetchDailyScores(),
+          fetchPracticeScores(),
           fetchUserLibrary(),
         ]);
         if (disposed) return;
         setScores((localScores) => mergeDailyScores(localScores, remoteScores));
+        setPracticeScores((localScores) => mergePracticeScores(localScores, remotePracticeScores));
         setBooks((localLibrary) =>
           overlayPendingLibraryMutations(mergeRemoteLibrary(remoteLibrary, localLibrary))
         );
@@ -196,6 +210,7 @@ function LibraryProvider({ children }: { children: ReactNode }) {
   const scoresValue = useMemo<ScoresContextValue>(
     () => ({
       scores,
+      practiceScores,
       currentStreak: calculateStreak(scores),
       saveScore: (score) => {
         setScores((current) => mergeDailyScores(current, [score]));
@@ -205,6 +220,19 @@ function LibraryProvider({ children }: { children: ReactNode }) {
             puzzleDate: score.puzzleDate,
             totalPoints: score.totalPoints,
             roundBreakdown: score.roundBreakdown,
+          },
+        });
+        scheduleSync();
+      },
+      savePracticeScore: (score) => {
+        setPracticeScores((current) => mergePracticeScores(current, [score]));
+        enqueueOfflineMutation({
+          id: score.id,
+          type: 'practice-score-upsert',
+          payload: {
+            isbn13: score.isbn13,
+            points: score.points,
+            completedAt: score.completedAt,
           },
         });
         scheduleSync();
@@ -222,7 +250,7 @@ function LibraryProvider({ children }: { children: ReactNode }) {
         pending.forEach((mutation) => enqueueOfflineMutation(mutation));
       },
     }),
-    [scores, scheduleSync]
+    [practiceScores, scores, scheduleSync]
   );
 
   return (

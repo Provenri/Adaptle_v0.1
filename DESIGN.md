@@ -162,7 +162,11 @@ components:
 - `Find a Book` is a dedicated catalog page that reuses the Add Book search, filters, surprise, scan, and result layout.
 - The Find search field does not autofocus; the software keyboard opens only after the user taps it.
 - Adding a book from `Find a Book` keeps the user on the catalog page.
-- Surprise and scan actions are icon-only 56px floating circles above the tab bar: wrapped gift in terracotta and barcode in teal.
+- Surprise and scan are equal-width pill actions below the search bar, with icons and labels: wrapped gift in terracotta and barcode in teal.
+- Completed shared practices offer replay, sharing, and a platform-aware Continue in Adaptle action; native external links fall back to the store when needed.
+- Completed shared practice actions use a full-width primary Share button followed by equal-width secondary actions in one aligned action group.
+- Find shows Popular on Adaptle as a horizontal compact-card row with All time and This week views. Cold-start cards are labeled recommended and show no fabricated reader count.
+- Search and Surprise me results appear above the popular row, within the vertically scrollable Find page.
 
 ### Primary button
 
@@ -194,6 +198,7 @@ components:
 - Add Book belongs to the `Find` tab's catalog page, not the Library header or empty state.
 - Book cards use warm parchment, 18px corners, 16px padding, a 92px typographic cover, status pill, and optional teal Play adaptation action.
 - Leave a small gap between the Library header and its four shelf filter pills.
+- Profile presents anonymous users as Guest with a persisted, book-inspired alias, accumulated points, completed puzzles, current streak, and selectable Supabase user ID.
 - Contact, Privacy Policy, and Impressum live on the Profile tab instead of the Library footer.
 
 ## Typographic cover themes
