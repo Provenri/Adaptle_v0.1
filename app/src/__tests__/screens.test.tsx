@@ -295,6 +295,7 @@ describe('tab screens', () => {
     expect(screen.queryByText('1 playable')).toBeNull();
     expect(screen.getByText('Do Androids Dream of Electric Sheep?')).toBeTruthy();
     expect(screen.getByText('🎬 Blade Runner (1982)')).toBeTruthy();
+    expect(screen.getByLabelText('Blade Runner poster')).toBeTruthy();
 
     await fireEvent.press(screen.getByRole('button', { name: 'Search my library' }));
     await fireEvent.changeText(screen.getByLabelText('Search my library'), 'missing');

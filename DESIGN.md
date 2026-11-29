@@ -202,6 +202,7 @@ components:
 - Search is hidden by default and appears as a muted parchment 14px-radius field when the header magnifier is pressed.
 - Add Book belongs to the `Find` tab's catalog page, not the Library header or empty state.
 - Book cards use warm parchment, 18px corners, 16px padding, a 92px typographic cover, status pill, and optional teal Play adaptation action.
+- Library, Find, and Popular discovery cards prefer TMDB poster art with typographic covers as fallback; puzzle/practice source-book artwork remains typographic.
 - Leave a small gap between the Library header and its four shelf filter pills.
 - Profile presents anonymous users as Guest with a persisted, book-inspired alias, accumulated points, completed puzzles, current streak, and selectable Supabase user ID.
 - Profile aliases can be customized locally, with a generated book-inspired suggestion and validation for 3–24 safe characters.
