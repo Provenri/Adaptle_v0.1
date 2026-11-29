@@ -45,11 +45,21 @@ async function route(
     return;
   }
   if (url.pathname === '/api/covers') {
+    if (request.headers['x-review-token'] !== context.token) {
+      response.writeHead(403);
+      response.end('Forbidden');
+      return;
+    }
     response.setHeader('Content-Type', 'application/json');
-    response.end(JSON.stringify(await loadPendingCovers(context)));
+    response.end(JSON.stringify(await loadPendingCovers(context, 24)));
     return;
   }
   if (url.pathname === '/api/action' && request.method === 'POST') {
+    if (request.headers['x-review-token'] !== context.token) {
+      response.writeHead(403);
+      response.end('Forbidden');
+      return;
+    }
     try {
       const body = await readBody(request);
       const result = await callAdmin(context, body);
@@ -70,11 +80,11 @@ async function route(
 async function loadPendingCovers(context: {
   baseUrl: string;
   serviceKey: string;
-}): Promise<CoverReview[]> {
+}, limit: number): Promise<CoverReview[]> {
   const endpoint =
     `${context.baseUrl}/rest/v1/book_cover_assets` +
     '?status=eq.pending_review&select=isbn13,provider,source_isbn13,object_path_300' +
-    '&order=fetched_at.asc';
+    `&order=fetched_at.asc&limit=${limit}`;
   const response = await fetch(endpoint, {
     headers: serviceHeaders(context.serviceKey),
   });
@@ -176,7 +186,9 @@ h2{font-size:18px;margin:12px 0 4px}.meta{color:#60646c;font-size:14px;min-heigh
 <script>
 const token=${safeToken};
 async function load(){const r=await fetch('/api/covers',{headers:{'x-review-token':token}});const items=await r.json();document.querySelector('#count').textContent=items.length+' pending';document.querySelector('#cards').innerHTML=items.map(c=>\`<article class="card" id="c-\${c.isbn13}"><img src="\${c.coverUrl}" alt=""><span class="provider">\${escapeHtml(c.provider.replace('_',' '))}</span><h2>\${escapeHtml(c.title)}</h2><div class="meta">\${escapeHtml(c.author)} · \${c.isbn13}</div><div class="meta">Cover source ISBN: \${c.sourceIsbn13||c.isbn13}</div><div class="actions"><button class="approve" onclick="act('approve','\${c.isbn13}')">Approve</button><button class="block" onclick="act('block','\${c.isbn13}')">Block</button><button class="skip" onclick="this.closest('article').remove()">Skip</button></div></article>\`).join('')}
-async function act(action,isbn13){const reason=action==='block'?prompt('Reason','User-submitted or incorrect photo'):undefined;if(action==='block'&&!reason)return;const r=await fetch('/api/action',{method:'POST',headers:{'x-review-token':token,'content-type':'application/json'},body:JSON.stringify({action,isbn13,reason})});if(!r.ok){alert('Action failed');return}document.querySelector('#c-'+isbn13)?.remove();load()}
+async function act(action,isbn13){const card=document.querySelector('#c-'+isbn13);const reason=action==='block'?prompt('Reason','User-submitted or incorrect photo'):undefined;if(action==='block'&&!reason)return;card?.querySelectorAll('button').forEach(button=>button.disabled=true);const r=await fetch('/api/action',{method:'POST',headers:{'x-review-token':token,'content-type':'application/json'},body:JSON.stringify({action,isbn13,reason})});if(!r.ok){card?.querySelectorAll('button').forEach(button=>button.disabled=false);alert(await r.text()||'Action failed');return}card?.remove();updateCount();if(document.querySelectorAll('.card').length===0)loadMore()}
+function updateCount(){const count=document.querySelectorAll('.card').length;document.querySelector('#count').textContent=count+' shown'}
+function loadMore(){load()}
 function escapeHtml(v){return String(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',\"'\":'&#39;'}[c]))}
 load()
 </script></body></html>`;
