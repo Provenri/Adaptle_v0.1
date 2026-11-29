@@ -76,7 +76,12 @@ Deno.serve(async (request) => {
     }
 
     const sourceIsbn13 = existing?.source_isbn13 ?? isbn13;
-    const imageUrl = await fetchIsbnDbCover(sourceIsbn13, service.apiKey);
+    const isbnDbUrl = await fetchIsbnDbCover(sourceIsbn13, service.apiKey);
+    const candidate = isbnDbUrl ? { provider: 'isbndb', url: isbnDbUrl } : {
+      provider: 'google_books',
+      url: await fetchGoogleBooksCover(sourceIsbn13, service.googleBooksApiKey),
+    };
+    let imageUrl = candidate.url;
     if (!imageUrl) {
       await writeCoverAsset(
         isbn13,
@@ -86,7 +91,24 @@ Deno.serve(async (request) => {
       return jsonResponse({ coverUrl: null });
     }
 
-    const image = await downloadValidatedImage(imageUrl);
+    let image = await downloadValidatedImage(imageUrl);
+    if (candidate.provider === 'isbndb' && isKnownPlaceholderImage(image.bytes.byteLength)) {
+      imageUrl = await fetchGoogleBooksCover(sourceIsbn13, service.googleBooksApiKey);
+      if (!imageUrl) {
+        await writeCoverAsset(
+          isbn13,
+          {
+            status: 'failed',
+            last_checked_at: new Date().toISOString(),
+            blocked_reason: 'ISBNdb returned its generic no-cover placeholder',
+          },
+          service,
+        );
+        return jsonResponse({ coverUrl: null });
+      }
+      candidate.provider = 'google_books';
+      image = await downloadValidatedImage(imageUrl);
+    }
     const extension = image.contentType === 'image/png'
       ? 'png'
       : image.contentType === 'image/webp'
@@ -112,7 +134,7 @@ Deno.serve(async (request) => {
       isbn13,
       {
         status: 'pending_review',
-        provider: 'isbndb',
+        provider: candidate.provider,
         source_isbn13: sourceIsbn13,
         source_url: imageUrl,
         object_path: objectPath,
@@ -221,10 +243,30 @@ async function fetchIsbnDbCover(
       `ISBNdb rate limited; retry in ${response.headers.get('ratelimit') ?? 'later'}`,
     );
   }
+
   if (!response.ok) throw new Error(`ISBNdb lookup failed: ${response.status}`);
   const payload = await response.json();
   const image = payload?.book?.image;
   return typeof image === 'string' && /^https:\/\//i.test(image) ? image : null;
+}
+
+async function fetchGoogleBooksCover(
+  isbn13: string,
+  apiKey: string | null,
+): Promise<string | null> {
+  if (!apiKey) return null;
+  const response = await fetch(
+    `https://www.googleapis.com/books/v1/volumes?q=isbn:${isbn13}&maxResults=1&key=${
+      encodeURIComponent(apiKey)
+    }`,
+    { headers: { Accept: 'application/json' } },
+  );
+  if (!response.ok) throw new Error(`Google Books cover lookup failed: ${response.status}`);
+  const payload = await response.json();
+  const links = payload?.items?.[0]?.volumeInfo?.imageLinks;
+  const url = links?.thumbnail ?? links?.smallThumbnail;
+  if (typeof url !== 'string') return null;
+  return url.replace(/^http:\/\//, 'https://');
 }
 
 async function downloadValidatedImage(url: string): Promise<{
@@ -327,10 +369,16 @@ function serviceConfiguration() {
   const supabaseUrl = Deno.env.get('SUPABASE_URL');
   const serviceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
   const apiKey = Deno.env.get('ISBNDB_API_KEY');
+  const googleBooksApiKey = Deno.env.get('GOOGLE_BOOKS_API_KEY') ?? null;
   if (!supabaseUrl || !serviceKey || !apiKey) {
     throw new Error('ISBN cover configuration is missing');
   }
-  return { supabaseUrl: supabaseUrl.replace(/\/$/, ''), serviceKey, apiKey };
+  return {
+    supabaseUrl: supabaseUrl.replace(/\/$/, ''),
+    serviceKey,
+    apiKey,
+    googleBooksApiKey,
+  };
 }
 
 function serviceHeaders(service: ReturnType<typeof serviceConfiguration>) {
@@ -349,4 +397,8 @@ function normalizeIsbn13(value: unknown): string | null {
 
 function isLikelyPlaceholderSize(bytes: number | null): boolean {
   return bytes !== null && bytes > 0 && bytes < 2_000;
+}
+
+function isKnownPlaceholderImage(bytes: number): boolean {
+  return bytes === 8_841 || bytes === 3_531;
 }

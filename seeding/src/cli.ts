@@ -15,6 +15,7 @@ import { expandCatalog } from "./steps/catalog-expansion.js";
 import { buildHybridSchedule } from "./steps/hybrid-schedule.js";
 import { generateScheduleThreads } from "./steps/generate-schedule-threads.js";
 import { seedIsbnCovers } from "./steps/seed-isbn-covers.js";
+import { reviewIsbnCovers } from "./steps/review-isbn-covers.js";
 
 const USAGE = `Adaptle seeding pipeline
 
@@ -38,6 +39,7 @@ Steps:
   hybrid-schedule       Rebuild future days with 3 recent + 2 older; dry-run by default
   generate-schedule-threads Fill missing Common Threads in the future schedule manifest
   seed-isbn-covers      Warm current/recommendation ISBN cover cache; dry-run by default
+  review-isbn-covers    Open a local, token-protected cover approval UI
 
 Options:
   --limit <n>           Max items to process (dev mode; default 500 for fetch-wikidata)
@@ -216,6 +218,9 @@ async function main() {
       break;
     case "seed-isbn-covers":
       await seedIsbnCovers({ limit: limit ?? 25, apply: values.apply });
+      break;
+    case "review-isbn-covers":
+      await reviewIsbnCovers();
       break;
     default:
       console.log(USAGE);
