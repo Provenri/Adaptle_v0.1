@@ -50,10 +50,17 @@ async function route(
     return;
   }
   if (url.pathname === '/api/action' && request.method === 'POST') {
-    const body = await readBody(request);
-    const result = await callAdmin(context, body);
-    response.setHeader('Content-Type', 'application/json');
-    response.end(JSON.stringify(result));
+    try {
+      const body = await readBody(request);
+      const result = await callAdmin(context, body);
+      response.setHeader('Content-Type', 'application/json');
+      response.end(JSON.stringify(result));
+    } catch (error) {
+      response.writeHead(502, { 'Content-Type': 'application/json' });
+      response.end(
+        JSON.stringify({ error: error instanceof Error ? error.message : 'Action failed' })
+      );
+    }
     return;
   }
   response.writeHead(404);

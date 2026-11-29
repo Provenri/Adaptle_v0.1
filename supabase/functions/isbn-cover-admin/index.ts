@@ -5,7 +5,7 @@ Deno.serve(async (request) => {
   if (request.method !== 'POST') return errorResponse('Method not allowed', 405);
 
   try {
-    if (request.headers.get('Authorization') !== `Bearer ${serviceKey()}`) {
+    if (!(await isServiceAuthorized(request))) {
       return errorResponse('Forbidden', 403);
     }
     const payload = await request.json();
@@ -13,20 +13,21 @@ Deno.serve(async (request) => {
     if (action === 'approve') {
       const isbn13 = normalizeIsbn13(payload?.isbn13);
       if (!isbn13) return errorResponse('isbn13 must be a valid ISBN-13', 400);
-      await rpc('approve_book_cover', {
-        p_isbn13: isbn13,
-        p_reviewer: typeof payload.reviewer === 'string' ? payload.reviewer.slice(0, 100) : 'admin',
-      });
+      await approveCover(
+        isbn13,
+        typeof payload.reviewer === 'string' ? payload.reviewer.slice(0, 100) : 'admin',
+      );
+
       return jsonResponse({ approved: true, isbn13 });
     }
     if (action === 'block') {
       const isbn13 = normalizeIsbn13(payload?.isbn13);
       if (!isbn13) return errorResponse('isbn13 must be a valid ISBN-13', 400);
       await cleanupCoverObjects(isbn13);
-      await rpc('mark_book_cover_blocked', {
-        p_isbn13: isbn13,
-        p_reason: typeof payload.reason === 'string' ? payload.reason.slice(0, 500) : 'Blocked',
-      });
+      await blockCover(
+        isbn13,
+        typeof payload.reason === 'string' ? payload.reason.slice(0, 500) : 'Blocked',
+      );
       return jsonResponse({ blocked: true, isbn13 });
     }
     if (action === 'cleanup') {
@@ -44,9 +45,24 @@ Deno.serve(async (request) => {
     return errorResponse('action must be approve, block, or cleanup', 400);
   } catch (error) {
     console.error('Cover administration failed', error);
-    return errorResponse('Cover administration failed', 502);
+    return errorResponse(
+      error instanceof Error ? error.message.slice(0, 300) : 'Cover administration failed',
+      502,
+    );
   }
 });
+
+async function isServiceAuthorized(request: Request): Promise<boolean> {
+  const authorization = request.headers.get('Authorization');
+  if (!authorization?.startsWith('Bearer ')) return false;
+  const response = await fetch(`${supabaseUrl()}/auth/v1/admin/users?page=1&per_page=1`, {
+    headers: {
+      apikey: serviceKey(),
+      Authorization: authorization,
+    },
+  });
+  return response.ok;
+}
 
 type CleanupAsset = {
   isbn13: string;
@@ -68,6 +84,45 @@ async function cleanupCoverObjects(isbn13: string): Promise<void> {
       (path): path is string => typeof path === 'string',
     ),
   );
+}
+
+async function approveCover(isbn13: string, reviewer: string): Promise<void> {
+  const response = await fetch(
+    `${supabaseUrl()}/rest/v1/book_cover_assets?isbn13=eq.${isbn13}&status=eq.pending_review`,
+    {
+      method: 'PATCH',
+      headers: serviceHeaders(),
+      body: JSON.stringify({
+        status: 'ready',
+        reviewed_at: new Date().toISOString(),
+        reviewed_by: reviewer,
+        updated_at: new Date().toISOString(),
+      }),
+    },
+  );
+  if (!response.ok) throw new Error(`Approve cover failed: ${response.status}`);
+}
+
+async function blockCover(isbn13: string, reason: string): Promise<void> {
+  const response = await fetch(
+    `${supabaseUrl()}/rest/v1/book_cover_assets?isbn13=eq.${isbn13}`,
+    {
+      method: 'PATCH',
+      headers: serviceHeaders(),
+      body: JSON.stringify({
+        status: 'blocked',
+        blocked_reason: reason,
+        source_url: null,
+        object_path: null,
+        object_path_150: null,
+        object_path_300: null,
+        fetched_at: null,
+        last_checked_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+      }),
+    },
+  );
+  if (!response.ok) throw new Error(`Block cover failed: ${response.status}`);
 }
 
 async function deleteObjects(paths: string[]): Promise<void> {

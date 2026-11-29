@@ -20,6 +20,9 @@ max_rows = 1000
 
 [functions.isbn-cover]
 verify_jwt = false
+
+[functions.isbn-cover-admin]
+verify_jwt = false
 # The maximum number of connections in the local PostgREST database pool. Left unset, the default
 # pool size is unchanged.
 # db_pool = 10
