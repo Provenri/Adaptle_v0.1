@@ -1,7 +1,7 @@
 import type { ReactElement } from 'react';
 import * as Haptics from 'expo-haptics';
 import { Alert, Linking, StyleSheet } from 'react-native';
-import { fireEvent, render, waitFor } from '@testing-library/react-native';
+import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
 
 import PlayScreen from '@/app/index';
 import LibraryScreen from '@/app/library';
@@ -484,14 +484,30 @@ describe('tab screens', () => {
     alert.mockRestore();
   });
 
-  it('triggers haptics when a Library card starts dragging', async () => {
+  it('restores Library scrolling after a long press without a drag', async () => {
     const screen = await renderScreen(<LibraryScreen />);
     const card = screen.getAllByRole('button', { name: /Expand details for/ })[0];
 
     await fireEvent(card, 'longPress', { nativeEvent: { pageY: 300 } });
-
     expect(Haptics.impactAsync).toHaveBeenCalledTimes(1);
     expect(Haptics.impactAsync).toHaveBeenCalledWith(Haptics.ImpactFeedbackStyle.Medium);
+    expect(screen.getByTestId('library-list').props.scrollEnabled).toBe(false);
+    await fireEvent(card, 'pressOut');
+    await waitFor(() => {
+      expect(screen.getByTestId('library-list').props.scrollEnabled).toBe(true);
+    });
+  });
+
+  it('restores Library scrolling when a drag is cancelled', async () => {
+    const screen = await renderScreen(<LibraryScreen />);
+    const card = screen.getAllByRole('button', { name: /Expand details for/ })[0];
+
+    await fireEvent(card, 'longPress', { nativeEvent: { pageY: 300 } });
+    const gesture = screen.getAllByTestId(/^library-drag-/)[0];
+    await act(() => gesture.props.onResponderTerminate({ nativeEvent: { pageY: 300 } }));
+    await waitFor(() => {
+      expect(screen.getByTestId('library-list').props.scrollEnabled).toBe(true);
+    });
   });
 
   it('shows the public privacy policy and deletion contact', async () => {

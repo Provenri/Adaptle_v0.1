@@ -10,6 +10,20 @@ import type { BookCandidate, LibraryBook } from '@/data/library-data';
 import type { ContactSubmission } from './contact';
 
 let client: SupabaseClient | null = null;
+const PAGE_SIZE = 500;
+
+export async function collectPages<T>(
+  fetchPage: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: unknown }>
+): Promise<T[]> {
+  const rows: T[] = [];
+  for (let from = 0; ; from += PAGE_SIZE) {
+    const { data, error } = await fetchPage(from, from + PAGE_SIZE - 1);
+    if (error) throw error;
+    if (!data) throw new Error('Unable to load a page of synced data.');
+    rows.push(...data);
+    if (data.length < PAGE_SIZE) return rows;
+  }
+}
 
 export function getSupabaseClient(): SupabaseClient | null {
   if (client) return client;
@@ -47,16 +61,22 @@ export async function initializeAnonymousSession(): Promise<void> {
   if (signInError) throw signInError;
 }
 
-export async function syncOfflineMutation(mutation: OfflineMutation): Promise<void> {
+export async function syncOfflineMutation(
+  mutation: OfflineMutation,
+  userId?: string
+): Promise<void> {
   const supabase = getSupabaseClient();
   if (!supabase) throw new Error('Supabase is not configured');
 
-  const {
-    data: { user },
-    error: userError,
-  } = await supabase.auth.getUser();
-  if (userError) throw userError;
-  if (!user) throw new Error('A signed-in user is required to sync local data');
+  if (!userId) {
+    const {
+      data: { user },
+      error: userError,
+    } = await supabase.auth.getUser();
+    if (userError) throw userError;
+    if (!user) throw new Error('A signed-in user is required to sync local data');
+    userId = user.id;
+  }
 
   if (mutation.type === 'library-upsert') {
     const isbn13 = requiredString(mutation.payload.isbn13, 'isbn13');
@@ -65,7 +85,7 @@ export async function syncOfflineMutation(mutation: OfflineMutation): Promise<vo
       const { error: legacyDeleteError } = await supabase
         .from('user_library')
         .delete()
-        .eq('user_id', user.id)
+        .eq('user_id', userId)
         .eq('isbn13', isbn13);
       if (legacyDeleteError) throw legacyDeleteError;
       return;
@@ -134,7 +154,7 @@ export async function syncOfflineMutation(mutation: OfflineMutation): Promise<vo
 
     const { error: shelfError } = await supabase.from('user_library').upsert(
       {
-        user_id: user.id,
+        user_id: userId,
         isbn13,
         status,
         saved_at:
@@ -162,7 +182,7 @@ export async function syncOfflineMutation(mutation: OfflineMutation): Promise<vo
     const { error } = await supabase
       .from('user_library')
       .update({ status })
-      .eq('user_id', user.id)
+      .eq('user_id', userId)
       .eq('isbn13', isbn13);
     if (error) {
       if (isPermanentDatabaseError(error)) {
@@ -178,7 +198,7 @@ export async function syncOfflineMutation(mutation: OfflineMutation): Promise<vo
     const { error: deleteError } = await supabase
       .from('user_library')
       .delete()
-      .eq('user_id', user.id)
+      .eq('user_id', userId)
       .eq('isbn13', isbn13);
     if (deleteError) throw deleteError;
     return;
@@ -188,7 +208,7 @@ export async function syncOfflineMutation(mutation: OfflineMutation): Promise<vo
     const { error } = await supabase.from('practice_scores').upsert(
       {
         id: mutation.id,
-        user_id: user.id,
+        user_id: userId,
         isbn13: requiredString(mutation.payload.isbn13, 'isbn13'),
         points: requiredNumber(mutation.payload.points, 'points'),
         completed_at: requiredString(mutation.payload.completedAt, 'completedAt'),
@@ -201,7 +221,7 @@ export async function syncOfflineMutation(mutation: OfflineMutation): Promise<vo
 
   const { error: scoreError } = await supabase.from('daily_scores').upsert(
     {
-      user_id: user.id,
+      user_id: userId,
       puzzle_date: requiredString(mutation.payload.puzzleDate, 'puzzleDate'),
       total_points: requiredNumber(mutation.payload.totalPoints, 'totalPoints'),
       round_breakdown: requiredArray(mutation.payload.roundBreakdown, 'roundBreakdown'),
@@ -215,13 +235,15 @@ export async function fetchDailyScores(): Promise<DailyScore[]> {
   const supabase = getSupabaseClient();
   if (!supabase) return [];
 
-  const { data, error } = await supabase
-    .from('daily_scores')
-    .select('puzzle_date,total_points,round_breakdown,completed_at')
-    .order('puzzle_date', { ascending: false });
-  if (error) throw error;
+  const data = await collectPages((from, to) =>
+    supabase
+      .from('daily_scores')
+      .select('puzzle_date,total_points,round_breakdown,completed_at')
+      .order('puzzle_date', { ascending: false })
+      .range(from, to)
+  );
 
-  return (data ?? []).map((row) => ({
+  return data.map((row) => ({
     puzzleDate: row.puzzle_date,
     puzzleNumber: row.puzzle_date.replaceAll('-', ''),
     totalPoints: row.total_points,
@@ -235,12 +257,15 @@ export async function fetchDailyScores(): Promise<DailyScore[]> {
 export async function fetchPracticeScores(): Promise<PracticeScore[]> {
   const supabase = getSupabaseClient();
   if (!supabase) return [];
-  const { data, error } = await supabase
-    .from('practice_scores')
-    .select('id,isbn13,points,completed_at')
-    .order('completed_at', { ascending: false });
-  if (error) throw error;
-  return (data ?? []).map((row) => ({
+  const data = await collectPages((from, to) =>
+    supabase
+      .from('practice_scores')
+      .select('id,isbn13,points,completed_at')
+      .order('completed_at', { ascending: false })
+      .order('id', { ascending: false })
+      .range(from, to)
+  );
+  return data.map((row) => ({
     id: row.id,
     isbn13: row.isbn13,
     points: row.points,
@@ -273,16 +298,19 @@ export async function fetchUserLibrary(): Promise<LibraryBook[]> {
   if (!supabase) return [];
   await initializeAnonymousSession();
 
-  const { data, error } = await supabase
-    .from('user_library')
-    .select(
-      'isbn13,status,saved_at,catalog_items(isbn13,book_title,author,genre,cover_theme,publication_year,tmdb_id,movie_title,release_year,director,movie_poster_path,lead_actors,lead_characters,setting_hint,character_hint,story_premise,premise_short,premise_decoys,premise_keywords)'
-    )
-    .order('saved_at', { ascending: false });
-  if (error) throw error;
+  const data = await collectPages((from, to) =>
+    supabase
+      .from('user_library')
+      .select(
+        'isbn13,status,saved_at,catalog_items(isbn13,book_title,author,genre,cover_theme,publication_year,tmdb_id,movie_title,release_year,director,movie_poster_path,lead_actors,lead_characters,setting_hint,character_hint,story_premise,premise_short,premise_decoys,premise_keywords)'
+      )
+      .order('saved_at', { ascending: false })
+      .order('isbn13', { ascending: false })
+      .range(from, to)
+  );
 
   const books: LibraryBook[] = [];
-  for (const row of data ?? []) {
+  for (const row of data) {
     const catalog = Array.isArray(row.catalog_items) ? row.catalog_items[0] : row.catalog_items;
     if (!catalog) continue;
     books.push({

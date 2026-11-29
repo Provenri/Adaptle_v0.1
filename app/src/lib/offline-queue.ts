@@ -119,7 +119,11 @@ export async function flushOfflineMutations(handler: OfflineMutationHandler): Pr
 
   for (const mutation of queue) {
     const snapshot = JSON.stringify(mutation);
-    if (!getOfflineMutations().some((entry) => JSON.stringify(entry) === snapshot)) continue;
+    if (
+      !getOfflineMutations().some(
+        (entry) => entry.id === mutation.id && JSON.stringify(entry) === snapshot
+      )
+    ) continue;
     try {
       await handler(mutation);
       synced += 1;
@@ -134,7 +138,7 @@ export async function flushOfflineMutations(handler: OfflineMutationHandler): Pr
     const current = getOfflineMutations();
     localStorage.set(
       QUEUE_KEY,
-      current.filter((entry) => JSON.stringify(entry) !== snapshot)
+      current.filter((entry) => entry.id !== mutation.id || JSON.stringify(entry) !== snapshot)
     );
   }
 

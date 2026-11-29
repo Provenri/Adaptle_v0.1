@@ -204,7 +204,7 @@ components:
 - Add Book belongs to the `Find` tab's catalog page, not the Library header or empty state.
 - Library cards are collapsed by default into a one-line title/status summary with an expand control.
 - Keep collapsed Library cards separated by a compact 8px list gap.
-- Collapsed Library cards can be long-pressed and dragged vertically to change shelf order; expanded cards remain stationary while their actions are in use.
+- Collapsed Library cards can be long-pressed and dragged vertically to change shelf order; expanded cards remain stationary while their actions are in use. Dragging near the list edge scrolls the shelf, and the new local order is saved on drop.
 - Expanded Library cards use two equal columns: `SOURCE BOOK` on the left with typographic artwork and Status; `SCREEN` on the right with the TMDB poster (or typographic fallback) and Puzzle. Metadata is not repeated below either artwork.
 - Keep both Library artwork areas and their white Status and Puzzle pill actions at 112px wide, with the artwork at a 2:3 ratio. Do not show streaming providers until book and movie availability can be presented together.
 - Find Search, Scan, and Surprise results use paired typographic-book/TMDB artwork. Popular and Recommended cards use typographic book covers only; puzzle/practice source-book artwork remains typographic.

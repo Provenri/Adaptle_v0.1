@@ -19,6 +19,7 @@ import {
   enqueueOfflineMutation,
   flushOfflineMutations,
   getOfflineMutations,
+  type OfflineMutation,
 } from '@/lib/offline-queue';
 import { persistQueryCache, queryClient } from '@/lib/query-client';
 import { localStorage } from '@/lib/local-storage';
@@ -122,26 +123,50 @@ function LibraryProvider({ children }: { children: ReactNode }) {
     if (process.env.NODE_ENV === 'test' || !getSupabaseClient()) return;
 
     let disposed = false;
+    let refreshRequested = true;
     const sync = async () => {
+      const refresh = refreshRequested;
+      refreshRequested = false;
       try {
         await initializeAnonymousSession();
-        await flushOfflineMutations(syncOfflineMutation);
+        const pending = getOfflineMutations();
+        if (pending.length > 0) {
+          const supabase = getSupabaseClient();
+          if (!supabase) throw new Error('Supabase is not configured');
+          const {
+            data: { user },
+            error,
+          } = await supabase.auth.getUser();
+          if (error) throw error;
+          if (!user) throw new Error('A signed-in user is required to sync local data');
+          await flushOfflineMutations((mutation) => syncOfflineMutation(mutation, user.id));
+        }
+        const { refreshDaily, refreshPractice, refreshLibrary } = getSyncRefreshTargets(
+          pending,
+          refresh
+        );
+        if (!refreshDaily && !refreshPractice && !refreshLibrary) return;
         const [remoteScores, remotePracticeScores, remoteLibrary] = await Promise.all([
-          fetchDailyScores(),
-          fetchPracticeScores(),
-          fetchUserLibrary(),
+          refreshDaily ? fetchDailyScores() : null,
+          refreshPractice ? fetchPracticeScores() : null,
+          refreshLibrary ? fetchUserLibrary() : null,
         ]);
         if (disposed) return;
-        setScores((localScores) => mergeDailyScores(localScores, remoteScores));
-        setPracticeScores((localScores) => mergePracticeScores(localScores, remotePracticeScores));
-        setBooks((localLibrary) =>
-          preserveLibraryOrder(
-            overlayPendingLibraryMutations(mergeRemoteLibrary(remoteLibrary, localLibrary)),
-            localLibrary
-          )
-        );
+        if (remoteScores) setScores((localScores) => mergeDailyScores(localScores, remoteScores));
+        if (remotePracticeScores) {
+          setPracticeScores((localScores) => mergePracticeScores(localScores, remotePracticeScores));
+        }
+        if (remoteLibrary) {
+          setBooks((localLibrary) =>
+            preserveLibraryOrder(
+              overlayPendingLibraryMutations(mergeRemoteLibrary(remoteLibrary, localLibrary)),
+              localLibrary
+            )
+          );
+        }
         setLibraryError(null);
       } catch (error) {
+        refreshRequested = true;
         if (!disposed) {
           setLibraryError(error instanceof Error ? error.message : 'Unable to sync your library.');
         }
@@ -153,7 +178,10 @@ function LibraryProvider({ children }: { children: ReactNode }) {
     const runner = createSyncRunner(sync);
     syncRef.current = runner.request;
     const subscription = AppState.addEventListener('change', (nextState) => {
-      if (nextState === 'active') syncRef.current();
+      if (nextState === 'active') {
+        refreshRequested = true;
+        syncRef.current();
+      }
     });
     syncRef.current();
     return () => {
@@ -265,6 +293,15 @@ function LibraryProvider({ children }: { children: ReactNode }) {
       <ScoresContext.Provider value={scoresValue}>{children}</ScoresContext.Provider>
     </LibraryContext.Provider>
   );
+}
+
+export function getSyncRefreshTargets(pending: OfflineMutation[], refresh: boolean) {
+  return {
+    refreshDaily: refresh || pending.some((mutation) => mutation.type === 'daily-score-upsert'),
+    refreshPractice:
+      refresh || pending.some((mutation) => mutation.type === 'practice-score-upsert'),
+    refreshLibrary: refresh || pending.some((mutation) => mutation.type.startsWith('library-')),
+  };
 }
 
 export function mergeRemoteLibrary(remote: LibraryBook[], local: LibraryBook[]): LibraryBook[] {

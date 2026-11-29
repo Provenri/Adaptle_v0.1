@@ -1,4 +1,5 @@
 import {
+  getSyncRefreshTargets,
   mergeRemoteLibrary,
   preserveLibraryOrder,
   reorderLibraryBook,
@@ -33,6 +34,25 @@ const localBook: LibraryBook = {
 };
 
 describe('library refresh merging', () => {
+  it('refreshes only the data affected by queued changes unless a full refresh is requested', () => {
+    const pending = [{
+      id: 'save',
+      type: 'library-delete' as const,
+      payload: { isbn13: localBook.isbn13 },
+      createdAt: 1,
+    }];
+    expect(getSyncRefreshTargets(pending, false)).toEqual({
+      refreshDaily: false,
+      refreshPractice: false,
+      refreshLibrary: true,
+    });
+    expect(getSyncRefreshTargets(pending, true)).toEqual({
+      refreshDaily: true,
+      refreshPractice: true,
+      refreshLibrary: true,
+    });
+  });
+
   it('keeps locally cached metadata when future catalog rows are hidden by RLS', () => {
     expect(mergeRemoteLibrary([], [localBook])).toEqual([localBook]);
   });
