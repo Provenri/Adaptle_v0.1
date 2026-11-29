@@ -38,6 +38,7 @@ Verify:
 - Apply `20261129061000_add_book_cover_assets.sql` and deploy `isbn-cover` before enabling cached ISBNdb covers; keep `ISBNDB_API_KEY` server-side.
 - Verify the private cover bucket remains inaccessible to clients, sampled signed cover URLs expire, and blocked ISBNs always use typographic covers.
 - Verify each ready ISBN has signed 150px and 300px WebP variants and that the original remains private.
+- Review pending cover images before approving them. The client must never receive pending-review cover URLs.
 - Schedule the service-only ISBN cover cleanup function and test the ISBN block operation against a non-user-facing sample.
 - Every future scheduled day has exactly five playable books, a 3 recent / 2 older mix, and exactly one eligible Common Thread; use `hybrid-schedule` and `generate-schedule-threads` before any schedule apply.
 - Anonymous authentication is enabled.

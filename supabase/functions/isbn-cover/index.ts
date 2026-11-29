@@ -5,7 +5,7 @@ const NEGATIVE_CACHE_MS = 7 * 24 * 60 * 60 * 1000;
 
 type CoverAsset = {
   isbn13: string;
-  status: 'pending' | 'ready' | 'failed' | 'blocked';
+  status: 'pending' | 'pending_review' | 'ready' | 'failed' | 'blocked';
   object_path: string | null;
   object_path_150: string | null;
   object_path_300: string | null;
@@ -33,7 +33,12 @@ Deno.serve(async (request) => {
     const service = serviceConfiguration();
     const variant = payload?.size === 300 ? 300 : 150;
     const existing = await readCoverAsset(isbn13, service);
-    if (existing?.status === 'blocked') return jsonResponse({ coverUrl: null });
+    if (existing?.status === 'pending_review') {
+      return jsonResponse({ coverUrl: null, coverStatus: 'pending_review' });
+    }
+    if (existing?.status === 'blocked') {
+      return jsonResponse({ coverUrl: null });
+    }
     if (
       existing?.status === 'ready' &&
       ((variant === 150 && isLikelyPlaceholderSize(existing.byte_size_150)) ||
@@ -44,7 +49,7 @@ Deno.serve(async (request) => {
         { status: 'failed', last_checked_at: new Date().toISOString() },
         service,
       );
-      return jsonResponse({ coverUrl: null });
+      return jsonResponse({ coverUrl: null, coverStatus: 'pending_review' });
     }
     if (
       existing?.status === 'ready' &&
@@ -92,7 +97,7 @@ Deno.serve(async (request) => {
     const variants = await createVariants(objectPath, isbn13, service);
     const asset: CoverAsset = {
       isbn13,
-      status: 'ready',
+      status: 'pending_review',
       source_isbn13: sourceIsbn13,
       object_path: objectPath,
       object_path_150: variants.small.path,
@@ -106,7 +111,7 @@ Deno.serve(async (request) => {
     await writeCoverAsset(
       isbn13,
       {
-        status: 'ready',
+        status: 'pending_review',
         provider: 'isbndb',
         source_isbn13: sourceIsbn13,
         source_url: imageUrl,
@@ -123,7 +128,7 @@ Deno.serve(async (request) => {
       },
       service,
     );
-    return jsonResponse({ coverUrl: await signedCoverUrl(asset, variant, service) });
+    return jsonResponse({ coverUrl: null });
   } catch (error) {
     console.error('ISBNdb cover lookup failed', error);
     return errorResponse('Cover could not be loaded', 502);

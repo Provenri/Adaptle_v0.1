@@ -10,6 +10,15 @@ Deno.serve(async (request) => {
     }
     const payload = await request.json();
     const action = payload?.action;
+    if (action === 'approve') {
+      const isbn13 = normalizeIsbn13(payload?.isbn13);
+      if (!isbn13) return errorResponse('isbn13 must be a valid ISBN-13', 400);
+      await rpc('approve_book_cover', {
+        p_isbn13: isbn13,
+        p_reviewer: typeof payload.reviewer === 'string' ? payload.reviewer.slice(0, 100) : 'admin',
+      });
+      return jsonResponse({ approved: true, isbn13 });
+    }
     if (action === 'block') {
       const isbn13 = normalizeIsbn13(payload?.isbn13);
       if (!isbn13) return errorResponse('isbn13 must be a valid ISBN-13', 400);
@@ -32,7 +41,7 @@ Deno.serve(async (request) => {
       }
       return jsonResponse({ cleaned: assets.length });
     }
-    return errorResponse('action must be block or cleanup', 400);
+    return errorResponse('action must be approve, block, or cleanup', 400);
   } catch (error) {
     console.error('Cover administration failed', error);
     return errorResponse('Cover administration failed', 502);

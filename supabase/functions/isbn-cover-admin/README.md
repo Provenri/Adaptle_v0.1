@@ -2,6 +2,11 @@
 
 This function accepts service-role authorization only.
 
+## Approve an ISBN
+
+Send `{ "action": "approve", "isbn13": "...", "reviewer": "..." }` after visual review.
+Until approval, the client receives no cover URL and uses the typographic fallback.
+
 ## Block an ISBN
 
 Send `{ "action": "block", "isbn13": "...", "reason": "..." }`. The function deletes

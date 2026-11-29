@@ -9,7 +9,7 @@ type SeedCandidate = {
 type SeedResult = {
   isbn13: string;
   title: string;
-  status: 'ready' | 'fallback' | 'failed';
+  status: 'pending-review' | 'fallback' | 'failed';
 };
 
 export async function seedIsbnCovers(options: {
@@ -54,13 +54,18 @@ export async function seedIsbnCovers(options: {
         });
         console.warn(`Cover seed failed for ${candidate.isbn13}: ${response.status}`);
       } else {
-        const payload = await response.json() as { coverUrl?: string | null };
+        const payload = (await response.json()) as {
+          coverUrl?: string | null;
+          coverStatus?: string;
+        };
         results.push({
           isbn13: candidate.isbn13,
           title: candidate.book_title,
-          status: payload.coverUrl ? 'ready' : 'fallback',
+          status: payload.coverStatus === 'pending_review' ? 'pending-review' : 'fallback',
         });
-        console.log(`${candidate.isbn13}: ${payload.coverUrl ? 'ready' : 'fallback'}`);
+        console.log(
+          `${candidate.isbn13}: ${payload.coverStatus === 'pending_review' ? 'pending-review' : 'fallback'}`
+        );
       }
       await new Promise((resolve) => setTimeout(resolve, delayMs));
     }
@@ -106,7 +111,7 @@ export async function seedIsbnCovers(options: {
   }
   const resultPath = writeCheckpoint('isbn-cover-seed-results', results);
   console.log(
-    `Processed ${results.length} covers; ready ${results.filter((item) => item.status === 'ready').length}; checkpoint: ${resultPath}`
+    `Processed ${results.length} covers; pending review ${results.filter((item) => item.status === 'pending-review').length}; checkpoint: ${resultPath}`
   );
 }
 
