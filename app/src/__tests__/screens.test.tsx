@@ -296,7 +296,8 @@ describe('tab screens', () => {
     expect(screen.getByText('Do Androids Dream of Electric Sheep?')).toBeTruthy();
     expect(screen.getByText('1982')).toBeTruthy();
     expect(screen.queryByText('Blade Runner (1982)')).toBeNull();
-    expect(screen.getByText('BASED ON THE BOOK')).toBeTruthy();
+    expect(screen.getByText('SOURCE BOOK')).toBeTruthy();
+    expect(screen.getByText('SCREEN')).toBeTruthy();
     expect(screen.getByLabelText('Blade Runner poster')).toBeTruthy();
 
     await fireEvent.press(screen.getByRole('button', { name: 'Search my library' }));

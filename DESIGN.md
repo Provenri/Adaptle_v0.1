@@ -169,7 +169,7 @@ components:
 - Find shows Popular on Adaptle as a horizontal compact-card row with All time and This week views. Cold-start cards are labeled recommended and show no fabricated reader count.
 - Search and Surprise me results appear above the popular row, within the vertically scrollable Find page.
 - Transient Search, Scan, and Surprise results use a larger featured card: 112px book cover, title/author/year, and a prominent Add to library state without revealing movie artwork.
-- All book artwork uses the existing typographic covers; do not request or display external publisher cover images.
+- Source-book artwork uses the existing typographic covers; do not request or display external publisher cover images.
 - Search, barcode, and Surprise me result cards can be swiped left to dismiss without changing the saved Library.
 
 ### Primary button
@@ -201,8 +201,9 @@ components:
 - Filters are four standalone 48px pill buttons: All, To read, Reading, Finished. The selected filter is deep forest; unselected pills are white with a subtle border.
 - Search is hidden by default and appears as a muted parchment 14px-radius field when the header magnifier is pressed.
 - Add Book belongs to the `Find` tab's catalog page, not the Library header or empty state.
-- Library cards use a two-column adaptation/source structure: left poster (or typographic fallback), movie title/year/director; right “Based on the book”, book title, author/year, and providers.
-- Library, Find, and Popular discovery cards prefer TMDB poster art with typographic covers as fallback; puzzle/practice source-book artwork remains typographic.
+- Library cards use two equal columns: `SOURCE BOOK` on the left with typographic artwork, book title, author/year, and Status; `SCREEN` on the right with the TMDB poster (or typographic fallback), year, director, and Play.
+- Keep both Library artwork areas at a 2:3 ratio and place streaming providers in a bordered footer below the paired columns.
+- Find and Popular discovery cards prefer TMDB poster art with typographic covers as fallback; puzzle/practice source-book artwork remains typographic.
 - Leave a small gap between the Library header and its four shelf filter pills.
 - Profile presents anonymous users as Guest with a persisted, book-inspired alias, accumulated points, completed puzzles, current streak, and selectable Supabase user ID.
 - Profile aliases can be customized locally, with a generated book-inspired suggestion and validation for 3–24 safe characters.

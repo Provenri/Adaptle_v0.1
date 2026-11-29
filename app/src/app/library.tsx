@@ -22,6 +22,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { BookPosterCover } from '@/components/book-poster-cover';
+import { TypographicCover } from '@/components/typographic-cover';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { OpenBookArchAppIcon } from '@/components/OpenBookArchAppIcon';
@@ -293,37 +294,22 @@ function LibraryBookCard({
   return (
     <View style={styles.bookCard} testID={`library-book-${book.isbn13}`}>
       <View style={styles.bookCardTop}>
-        <View style={styles.movieColumn}>
-          <BookPosterCover
+        <View style={styles.libraryWorkColumn}>
+          <ThemedText type="smallBold" style={styles.libraryWorkLabel}>
+            SOURCE BOOK
+          </ThemedText>
+          <TypographicCover
             author={book.author}
             coverTheme={book.coverTheme}
             genre={book.genre}
             title={book.title}
-            moviePosterPath={book.moviePosterPath}
-            movieTitle={book.movieTitle}
-            width={110}
+            style={styles.libraryWorkImage}
+            width="100%"
           />
-          {book.movieTitle ? (
-            <>
-              <ThemedText type="smallBold" style={styles.movieTitle}>
-                {book.movieYear ?? 'Year unknown'}
-              </ThemedText>
-              {book.director ? (
-                <ThemedText type="small" themeColor="textSecondary">
-                  {book.director}
-                </ThemedText>
-              ) : null}
-            </>
-          ) : null}
-        </View>
-        <View style={styles.sourceBookColumn}>
-          <ThemedText type="smallBold" style={styles.basedOnLabel}>
-            BASED ON THE BOOK
-          </ThemedText>
-          <ThemedText type="default" style={styles.bookTitle}>
+          <ThemedText numberOfLines={2} type="smallBold" style={styles.libraryBookTitle}>
             {book.title}
           </ThemedText>
-          <ThemedText type="small" themeColor="textSecondary">
+          <ThemedText numberOfLines={1} type="small" themeColor="textSecondary">
             {book.author}
             {book.publicationYear ? ` · ${book.publicationYear}` : ''}
           </ThemedText>
@@ -341,6 +327,32 @@ function LibraryBookCard({
               ▾
             </ThemedText>
           </Pressable>
+        </View>
+        <View style={styles.libraryWorkColumn}>
+          <ThemedText type="smallBold" style={styles.libraryWorkLabel}>
+            SCREEN
+          </ThemedText>
+          <BookPosterCover
+            author={book.author}
+            coverTheme={book.coverTheme}
+            genre={book.genre}
+            title={book.title}
+            moviePosterPath={book.moviePosterPath}
+            movieTitle={book.movieTitle}
+            width="100%"
+          />
+          <ThemedText numberOfLines={2} type="smallBold" style={styles.libraryBookTitle}>
+            {book.movieYear ?? 'Year unknown'}
+          </ThemedText>
+          {book.director ? (
+            <ThemedText numberOfLines={1} type="small" themeColor="textSecondary">
+              {book.director}
+            </ThemedText>
+          ) : (
+            <ThemedText type="small" themeColor="textSecondary">
+              Director unavailable
+            </ThemedText>
+          )}
           {onPractice ? (
             <Pressable
               accessibilityLabel="Play"
@@ -1045,11 +1057,14 @@ const styles = StyleSheet.create({
     padding: Spacing.three,
   },
   bookCardTop: { flexDirection: 'row', gap: Spacing.three },
-  movieColumn: { alignItems: 'center', gap: Spacing.one, width: 110 },
-  sourceBookColumn: { flex: 1, gap: Spacing.one, paddingTop: Spacing.one },
-  basedOnLabel: { color: '#117579', fontSize: 11, letterSpacing: 0.8, lineHeight: 16 },
-  bookTitle: { color: '#173E32', fontWeight: '700' },
-  movieTitle: { color: '#173E32', textAlign: 'center' },
+  libraryWorkColumn: { alignItems: 'center', flex: 1, gap: Spacing.two },
+  libraryWorkLabel: {
+    color: '#117579',
+    letterSpacing: 0.8,
+    textTransform: 'uppercase',
+  },
+  libraryWorkImage: { aspectRatio: 2 / 3 },
+  libraryBookTitle: { color: '#173E32', textAlign: 'center' },
   providerLine: { marginTop: Spacing.one },
   manualNote: { marginTop: Spacing.one },
   statusRow: {
@@ -1068,8 +1083,9 @@ const styles = StyleSheet.create({
   practiceButtonText: { color: '#FFFFFF' },
   statusButton: {
     ...Depth.surface,
-    alignSelf: 'flex-start',
-    marginTop: Spacing.two,
+    alignSelf: 'stretch',
+    alignItems: 'center',
+    marginTop: Spacing.one,
     backgroundColor: '#FFFFFF',
     borderRadius: 999,
     paddingHorizontal: Spacing.three,
