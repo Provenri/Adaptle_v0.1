@@ -148,6 +148,7 @@ components:
 - Use the themeable open-book arch SVG at 88×88 on the Welcome card.
 - Default mark color is `#143326`; keep the existing `Adaptle` accessibility label.
 - The Welcome mark remains transparent and is not used for page headers, score sharing, or platform launcher icons.
+- Place a forest ADAPTLE wordmark directly below the Welcome mark before the welcome eyebrow.
 - Keep the Welcome statement followed directly by the primary puzzle button; do not add a separate play/book icon between them.
 - Expo launcher, Android adaptive, and web favicon assets use the same rounded tile geometry and `#143326`/`#F5F2EB` palette. Splash artwork is managed separately.
 
@@ -167,6 +168,7 @@ components:
 - Completed shared practice actions use a full-width primary Share button followed by equal-width secondary actions in one aligned action group.
 - Find shows Popular on Adaptle as a horizontal compact-card row with All time and This week views. Cold-start cards are labeled recommended and show no fabricated reader count.
 - Search and Surprise me results appear above the popular row, within the vertically scrollable Find page.
+- Transient Search, Scan, and Surprise results use a larger featured card: 112px book cover, title/author/year, and a prominent Add to library state without revealing movie artwork.
 - Book-cover artwork uses approved cached ISBNdb thumbnails with typographic covers as the immediate and persistent fallback.
 - Cover cards use 150px WebP variants; larger play/detail artwork requests 300px WebP variants.
 - Search, barcode, and Surprise me result cards can be swiped left to dismiss without changing the saved Library.
@@ -175,6 +177,7 @@ components:
 
 - Full-width or section-width deep-forest pill with white 14px bold text and 16px vertical padding.
 - Keep labels as implemented by the screen; do not rewrite behaviorally significant copy.
+- Practice Share uses terracotta `#A84732` to distinguish it from mint premise feedback and forest close actions.
 
 ### Puzzle question
 
@@ -202,6 +205,7 @@ components:
 - Book cards use warm parchment, 18px corners, 16px padding, a 92px typographic cover, status pill, and optional teal Play adaptation action.
 - Leave a small gap between the Library header and its four shelf filter pills.
 - Profile presents anonymous users as Guest with a persisted, book-inspired alias, accumulated points, completed puzzles, current streak, and selectable Supabase user ID.
+- Profile aliases can be customized locally, with a generated book-inspired suggestion and validation for 3–24 safe characters.
 - Contact, Privacy Policy, and Impressum live on the Profile tab instead of the Library footer.
 
 ## Typographic cover themes

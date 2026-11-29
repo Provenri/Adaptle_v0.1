@@ -1,13 +1,19 @@
 import { useRouter, type Href } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Modal, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { OpenBookArchAppIcon } from '@/components/OpenBookArchAppIcon';
 import { ThemedText } from '@/components/themed-text';
 import { PageTransition } from '@/components/page-transition';
 import { BottomTabInset, Depth, MaxContentWidth, Spacing } from '@/constants/theme';
-import { getGuestIdentity, type GuestIdentity } from '@/lib/guest-identity';
+import {
+  createGuestAlias,
+  getGuestIdentity,
+  isValidGuestAlias,
+  saveGuestAlias,
+  type GuestIdentity,
+} from '@/lib/guest-identity';
 import { useScores } from '@/providers/app-data-provider';
 
 const PROFILE_LINKS = [
@@ -20,6 +26,9 @@ export default function ProfileScreen() {
   const router = useRouter();
   const [identity, setIdentity] = useState<GuestIdentity | null>(null);
   const [identityError, setIdentityError] = useState(false);
+  const [aliasEditorOpen, setAliasEditorOpen] = useState(false);
+  const [aliasDraft, setAliasDraft] = useState('');
+  const [aliasError, setAliasError] = useState<string | null>(null);
   const { currentStreak, practiceScores, scores } = useScores();
   const accumulatedPoints =
     scores.reduce((total, score) => total + score.totalPoints, 0) +
@@ -56,6 +65,20 @@ export default function ProfileScreen() {
               <ThemedText type="default" style={styles.alias}>
                 {identity?.alias ?? 'Choosing your alias…'}
               </ThemedText>
+              {identity ? (
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={() => {
+                    setAliasDraft(identity.alias);
+                    setAliasError(null);
+                    setAliasEditorOpen(true);
+                  }}
+                  style={styles.aliasEditButton}>
+                  <ThemedText type="smallBold" style={styles.aliasEditText}>
+                    Change
+                  </ThemedText>
+                </Pressable>
+              ) : null}
             </View>
             <ThemedText type="small" themeColor="textSecondary" style={styles.statLabel}>
               Your book-inspired alias stays on this device.
@@ -95,6 +118,78 @@ export default function ProfileScreen() {
               </ThemedText>
             </View>
           </View>
+
+          <Modal
+            animationType="fade"
+            onRequestClose={() => setAliasEditorOpen(false)}
+            transparent
+            visible={aliasEditorOpen}>
+            <View style={styles.aliasModalBackdrop}>
+              <View style={styles.aliasModal}>
+                <ThemedText type="subtitle" style={styles.centered}>
+                  Change your alias
+                </ThemedText>
+                <ThemedText type="small" themeColor="textSecondary" style={styles.centered}>
+                  This name stays on this device and can be changed anytime.
+                </ThemedText>
+                <TextInput
+                  accessibilityLabel="Guest alias"
+                  autoCapitalize="words"
+                  maxLength={24}
+                  onChangeText={(value) => {
+                    setAliasDraft(value);
+                    setAliasError(null);
+                  }}
+                  placeholder="Enter an alias"
+                  style={styles.aliasInput}
+                  value={aliasDraft}
+                />
+                {aliasError ? (
+                  <ThemedText accessibilityRole="alert" type="small" style={styles.aliasError}>
+                    {aliasError}
+                  </ThemedText>
+                ) : null}
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={() => {
+                    setAliasDraft(createGuestAlias());
+                    setAliasError(null);
+                  }}
+                  style={styles.suggestButton}>
+                  <ThemedText type="smallBold" style={styles.aliasEditText}>
+                    Suggest a book-inspired alias
+                  </ThemedText>
+                </Pressable>
+                <View style={styles.aliasActions}>
+                  <Pressable
+                    accessibilityRole="button"
+                    onPress={() => setAliasEditorOpen(false)}
+                    style={styles.aliasCancelButton}>
+                    <ThemedText type="smallBold" style={styles.aliasEditText}>
+                      Cancel
+                    </ThemedText>
+                  </Pressable>
+                  <Pressable
+                    accessibilityRole="button"
+                    onPress={() => {
+                      if (!isValidGuestAlias(aliasDraft)) {
+                        setAliasError('Use 3–24 letters, numbers, spaces, apostrophes, or hyphens.');
+                        return;
+                      }
+                      if (!identity) return;
+                      const alias = saveGuestAlias(aliasDraft);
+                      setIdentity({ ...identity, alias });
+                      setAliasEditorOpen(false);
+                    }}
+                    style={styles.aliasSaveButton}>
+                    <ThemedText type="smallBold" style={styles.lightText}>
+                      Save alias
+                    </ThemedText>
+                  </Pressable>
+                </View>
+              </View>
+            </View>
+          </Modal>
 
           <View style={styles.links}>
             {PROFILE_LINKS.map((item) => (
@@ -156,6 +251,59 @@ const styles = StyleSheet.create({
   },
   guestBadgeText: { color: '#163C32', letterSpacing: 0.6 },
   alias: { color: '#173E32', flex: 1, fontWeight: '700' },
+  aliasEditButton: {
+    borderColor: '#163C32',
+    borderRadius: 999,
+    borderWidth: 1,
+    paddingHorizontal: Spacing.two,
+    paddingVertical: Spacing.one,
+  },
+  aliasEditText: { color: '#163C32' },
+  aliasModalBackdrop: {
+    ...StyleSheet.absoluteFill,
+    alignItems: 'center',
+    backgroundColor: '#00000066',
+    justifyContent: 'center',
+    padding: Spacing.four,
+  },
+  aliasModal: {
+    ...Depth.raised,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 18,
+    gap: Spacing.three,
+    maxWidth: 480,
+    padding: Spacing.four,
+    width: '100%',
+  },
+  aliasInput: {
+    backgroundColor: '#F4EEE6',
+    borderRadius: 14,
+    color: '#1B2924',
+    fontSize: 16,
+    padding: Spacing.three,
+  },
+  aliasError: { color: '#A84732' },
+  suggestButton: { alignItems: 'center', paddingVertical: Spacing.one },
+  aliasActions: { flexDirection: 'row', gap: Spacing.two },
+  aliasCancelButton: {
+    alignItems: 'center',
+    borderColor: '#163C32',
+    borderRadius: 999,
+    borderWidth: 1,
+    flex: 1,
+    minHeight: 48,
+    justifyContent: 'center',
+  },
+  aliasSaveButton: {
+    alignItems: 'center',
+    backgroundColor: '#163C32',
+    borderRadius: 999,
+    flex: 1,
+    justifyContent: 'center',
+    minHeight: 48,
+  },
+  centered: { textAlign: 'center' },
+  lightText: { color: '#FFFFFF' },
   statsRow: { flexDirection: 'row', gap: Spacing.two },
   stat: {
     alignItems: 'center',

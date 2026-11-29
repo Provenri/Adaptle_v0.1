@@ -37,6 +37,26 @@ export async function getGuestIdentity(): Promise<GuestIdentity | null> {
   return { alias, userId: user.id };
 }
 
+export function normalizeGuestAlias(value: string): string {
+  return value
+    .replace(/[^\p{L}\p{N} '-]/gu, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 24);
+}
+
+export function isValidGuestAlias(value: string): boolean {
+  const normalized = normalizeGuestAlias(value);
+  return normalized.length >= 3 && normalized === value.trim();
+}
+
+export function saveGuestAlias(value: string): string {
+  const normalized = normalizeGuestAlias(value);
+  if (normalized.length < 3) throw new Error('Alias must contain at least 3 characters.');
+  localStorage.set(GUEST_ALIAS_KEY, normalized);
+  return normalized;
+}
+
 export function createGuestAlias(random = Math.random): string {
   const prefix = GUEST_ALIAS_PREFIX[Math.floor(random() * GUEST_ALIAS_PREFIX.length)];
   const suffix = Math.floor(random() * 900 + 100);

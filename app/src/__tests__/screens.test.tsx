@@ -1,5 +1,5 @@
 import type { ReactElement } from 'react';
-import { Alert, Linking } from 'react-native';
+import { Alert, Linking, StyleSheet } from 'react-native';
 import { fireEvent, render, waitFor } from '@testing-library/react-native';
 
 import PlayScreen from '@/app/index';
@@ -147,10 +147,13 @@ jest.mock('@/lib/supabase', () => ({
 }));
 
 jest.mock('@/lib/guest-identity', () => ({
+  createGuestAlias: () => 'Wendy 100',
   getGuestIdentity: async () => ({
     alias: 'Atticus 550',
     userId: '00000000-0000-4000-8000-000000000001',
   }),
+  isValidGuestAlias: (value: string) => value.trim().length >= 3,
+  saveGuestAlias: (value: string) => value.trim(),
 }));
 
 async function renderScreen(element: ReactElement) {
@@ -324,6 +327,15 @@ describe('tab screens', () => {
     expect(screen.getByRole('button', { name: 'Impressum' })).toBeTruthy();
   });
 
+  it('allows the guest alias to be changed locally', async () => {
+    const screen = await renderScreen(<ProfileScreen />);
+    await screen.findByText('Atticus 550');
+    await fireEvent.press(screen.getByRole('button', { name: 'Change' }));
+    await fireEvent.changeText(screen.getByLabelText('Guest alias'), 'Jane Eyre');
+    await fireEvent.press(screen.getByRole('button', { name: 'Save alias' }));
+    expect(await screen.findByText('Jane Eyre')).toBeTruthy();
+  });
+
   it('uses premise selection for library adaptation practice', async () => {
     const details = { ...demoRoundDetails['blade-runner'], tmdbId: 78 };
     const practiceSpy = jest.spyOn(dailyPuzzleModule, 'fetchAdaptationPractice').mockResolvedValue({
@@ -354,7 +366,9 @@ describe('tab screens', () => {
       )
     );
     expect(screen.getByText('Correct premise')).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Share practice' })).toBeTruthy();
+    expect(
+      StyleSheet.flatten(screen.getByRole('button', { name: 'Share practice' }).props.style)
+    ).toMatchObject({ backgroundColor: '#A84732' });
     expect(
       screen.getByText('A weary hunter questions humanity while pursuing engineered fugitives.')
     ).toBeTruthy();
@@ -367,10 +381,10 @@ describe('tab screens', () => {
     await fireEvent.changeText(screen.getByLabelText('Search book catalog'), 'Project Hail Mary');
     await fireEvent.press(screen.getByRole('button', { name: 'Search' }));
     expect(await screen.findByText('Andy Weir · 2021')).toBeTruthy();
-    await fireEvent.press(await screen.findByText('Project Hail Mary'));
+    await fireEvent.press(await screen.findByRole('button', { name: 'Add to library' }));
 
     expect(screen.getByLabelText('Search book catalog')).toBeTruthy();
-    expect(screen.getByText('Added')).toBeTruthy();
+    expect(await screen.findByText('Added to library')).toBeTruthy();
     expect(mockReplace).not.toHaveBeenCalled();
   });
 

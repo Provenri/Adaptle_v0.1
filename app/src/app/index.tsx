@@ -111,6 +111,9 @@ function WelcomeScreen({
       <SafeAreaView style={styles.welcomeSafeArea}>
         <View style={styles.welcomeCard}>
           <OpenBookArchLogo size={88} />
+          <ThemedText type="subtitle" style={styles.welcomeWordmark}>
+            ADAPTLE
+          </ThemedText>
           <ThemedText type="smallBold" style={styles.welcomeEyebrow}>
             {firstVisit ? 'WELCOME TO ADAPTLE' : 'WELCOME BACK'}
           </ThemedText>
@@ -842,6 +845,14 @@ const styles = StyleSheet.create({
     borderRadius: 24,
     gap: Spacing.three,
     padding: Spacing.five,
+  },
+  welcomeWordmark: {
+    color: '#173E32',
+    fontSize: 36,
+    fontWeight: '800',
+    letterSpacing: 0.5,
+    lineHeight: 42,
+    marginTop: -Spacing.two,
   },
   welcomeEyebrow: {
     color: '#117579',

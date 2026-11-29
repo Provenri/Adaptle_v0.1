@@ -133,7 +133,7 @@ export function AdaptationPractice({
               setShareError(error instanceof Error ? error.message : 'Unable to share practice.')
             );
           }}
-          secondary
+          accent
         />
         {shareError ? (
           <ThemedText accessibilityRole="alert" type="small" style={styles.wrong}>
@@ -177,17 +177,23 @@ function PracticeStatus({ text, onClose }: { text: string; onClose: () => void }
 function PracticeButton({
   label,
   onPress,
+  accent = false,
   secondary = false,
 }: {
   label: string;
   onPress: () => void;
+  accent?: boolean;
   secondary?: boolean;
 }) {
   return (
     <Pressable
       accessibilityRole="button"
       onPress={onPress}
-      style={[styles.button, secondary && styles.buttonSecondary]}>
+      style={[
+        styles.button,
+        accent && styles.buttonAccent,
+        secondary && styles.buttonSecondary,
+      ]}>
       <ThemedText
         type="smallBold"
         style={secondary ? styles.buttonSecondaryText : styles.buttonText}>
@@ -242,6 +248,7 @@ const styles = StyleSheet.create({
     padding: Spacing.three,
   },
   buttonText: { color: '#FFFFFF' },
+  buttonAccent: { backgroundColor: '#A84732' },
   buttonSecondary: { backgroundColor: 'transparent', borderColor: '#173E32', borderWidth: 1 },
   buttonSecondaryText: { color: '#173E32' },
 });

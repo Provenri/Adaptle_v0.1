@@ -633,42 +633,46 @@ export function AddBookContent({
                         setDismissedResults((current) => new Set(current).add(candidate.isbn13))
                       }
                       key={candidate.isbn13}>
-                      <Pressable
-                      accessibilityRole="button"
-                      accessibilityState={{ disabled: added }}
-                      onPress={() => {
-                        if (!added) onAdd(candidate);
-                      }}
-                      style={({ pressed }) => [styles.resultCard, pressed && styles.pressed]}>
+                      <View style={styles.resultCard}>
                       <BookCover
                         author={candidate.author}
                         coverTheme={candidate.coverTheme}
                         genre={candidate.genre}
                         isbn13={candidate.isbn13}
                         title={candidate.title}
-                        width={62}
+                        width={112}
                       />
                       <View style={styles.resultCopy}>
-                        <ThemedText type="smallBold">{candidate.title}</ThemedText>
+                        {transientResult ? (
+                          <ThemedText type="smallBold" style={styles.resultEyebrow}>
+                            SURPRISE PICK
+                          </ThemedText>
+                        ) : null}
+                        <ThemedText type="default" style={styles.resultTitle}>
+                          {candidate.title}
+                        </ThemedText>
                         <ThemedText type="small" themeColor="textSecondary">
                           {candidate.author}
                           {candidate.publicationYear ? ` · ${candidate.publicationYear}` : ''}
                         </ThemedText>
-                        {candidate.hasAdaptation ? (
+                        <Pressable
+                          accessibilityRole="button"
+                          accessibilityState={{ disabled: added }}
+                          disabled={added}
+                          onPress={() => onAdd(candidate)}
+                          style={({ pressed }) => [
+                            styles.resultAddButton,
+                            added && styles.resultAddButtonAdded,
+                            pressed && !added && styles.pressed,
+                          ]}>
                           <ThemedText
-                            numberOfLines={1}
                             type="smallBold"
-                            style={styles.adaptationBadge}>
-                            🎬 Screen adaptation
+                            style={added ? styles.resultAddTextAdded : styles.resultAddText}>
+                            {added ? 'Added to library' : 'Add to library'}
                           </ThemedText>
-                        ) : null}
+                        </Pressable>
                       </View>
-                      <ThemedText
-                        type="smallBold"
-                        style={[styles.addResult, added && styles.addResultAdded]}>
-                        {added ? 'Added' : '+ Add'}
-                      </ThemedText>
-                      </Pressable>
+                      </View>
                     </SwipeableResult>
                   );
                 })}
@@ -1162,20 +1166,25 @@ const styles = StyleSheet.create({
     borderRadius: 14,
     flexDirection: 'row',
     gap: Spacing.three,
-    padding: Spacing.two,
+    minHeight: 200,
+    padding: Spacing.three,
   },
-  resultCopy: { flex: 1, gap: Spacing.one },
-  adaptationBadge: {
-    alignSelf: 'flex-start',
-    backgroundColor: '#E6F1ED',
+  resultCopy: { alignItems: 'flex-start', flex: 1, gap: Spacing.two },
+  resultEyebrow: { color: '#117579', fontSize: 12, letterSpacing: 0.8 },
+  resultTitle: { color: '#173E32', fontWeight: '700' },
+  resultAddButton: {
+    alignItems: 'center',
+    backgroundColor: '#117579',
     borderRadius: 999,
-    color: '#117579',
-    paddingHorizontal: Spacing.two,
-    paddingVertical: 2,
-    flexShrink: 0,
+    justifyContent: 'center',
+    marginTop: Spacing.one,
+    minHeight: 40,
+    paddingHorizontal: Spacing.three,
+    width: '100%',
   },
-  addResult: { color: '#117579', padding: Spacing.two },
-  addResultAdded: { color: '#2F7D5D' },
+  resultAddButtonAdded: { backgroundColor: '#E6F1ED' },
+  resultAddText: { color: '#FFFFFF' },
+  resultAddTextAdded: { color: '#2F7D5D' },
   cameraContainer: { backgroundColor: '#000000', flex: 1 },
   cameraOverlay: {
     alignItems: 'center',
