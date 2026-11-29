@@ -201,7 +201,7 @@ components:
 - Filters are four standalone 48px pill buttons: All, To read, Reading, Finished. The selected filter is deep forest; unselected pills are white with a subtle border.
 - Search is hidden by default and appears as a muted parchment 14px-radius field when the header magnifier is pressed.
 - Add Book belongs to the `Find` tab's catalog page, not the Library header or empty state.
-- Book cards use warm parchment, 18px corners, 16px padding, a 92px typographic cover, status pill, and optional teal Play adaptation action.
+- Library cards use a two-column adaptation/source structure: left poster (or typographic fallback), movie title/year/director; right “Based on the book”, book title, author/year, and providers.
 - Library, Find, and Popular discovery cards prefer TMDB poster art with typographic covers as fallback; puzzle/practice source-book artwork remains typographic.
 - Leave a small gap between the Library header and its four shelf filter pills.
 - Profile presents anonymous users as Guest with a persisted, book-inspired alias, accumulated points, completed puzzles, current streak, and selectable Supabase user ID.

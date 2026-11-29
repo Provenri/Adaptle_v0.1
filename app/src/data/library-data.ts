@@ -15,6 +15,7 @@ export type LibraryBook = {
   moviePosterPath?: string | null;
   movieTitle?: string;
   movieYear?: number;
+  director?: string;
   leadActors?: string[];
   leadCharacters?: string[];
   settingHint?: string;

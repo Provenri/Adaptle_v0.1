@@ -275,6 +275,7 @@ export function mergeRemoteLibrary(remote: LibraryBook[], local: LibraryBook[]):
       moviePosterPath: remoteBook.moviePosterPath ?? localBook.moviePosterPath,
       movieTitle: remoteBook.movieTitle ?? localBook.movieTitle,
       movieYear: remoteBook.movieYear ?? localBook.movieYear,
+      director: remoteBook.director ?? localBook.director,
       leadActors: remoteBook.leadActors ?? localBook.leadActors,
       leadCharacters: remoteBook.leadCharacters ?? localBook.leadCharacters,
       settingHint: remoteBook.settingHint ?? localBook.settingHint,
@@ -316,6 +317,7 @@ export function upsertBookAtFront(
     tmdbId: candidate.tmdbId ?? existing?.tmdbId ?? undefined,
     publicationYear: candidate.publicationYear ?? existing?.publicationYear,
     movieYear: candidate.releaseYear ?? existing?.movieYear,
+    director: candidate.director ?? existing?.director,
     savedAt: Date.now(),
     status,
   };
@@ -381,6 +383,7 @@ function overlayPendingLibraryMutations(remote: LibraryBook[]): LibraryBook[] {
           typeof payload.moviePosterPath === 'string' ? payload.moviePosterPath : null,
         movieTitle: typeof payload.movieTitle === 'string' ? payload.movieTitle : undefined,
         movieYear: typeof payload.releaseYear === 'number' ? payload.releaseYear : undefined,
+        director: typeof payload.director === 'string' ? payload.director : undefined,
         settingHint: typeof payload.settingHint === 'string' ? payload.settingHint : undefined,
         characterHint:
           typeof payload.characterHint === 'string' ? payload.characterHint : undefined,

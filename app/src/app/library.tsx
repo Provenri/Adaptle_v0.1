@@ -293,16 +293,34 @@ function LibraryBookCard({
   return (
     <View style={styles.bookCard} testID={`library-book-${book.isbn13}`}>
       <View style={styles.bookCardTop}>
-        <BookPosterCover
-          author={book.author}
-          coverTheme={book.coverTheme}
-          genre={book.genre}
-          title={book.title}
-          moviePosterPath={book.moviePosterPath}
-          movieTitle={book.movieTitle}
-          width={92}
-        />
-        <View style={styles.bookCopy}>
+        <View style={styles.movieColumn}>
+          <BookPosterCover
+            author={book.author}
+            coverTheme={book.coverTheme}
+            genre={book.genre}
+            title={book.title}
+            moviePosterPath={book.moviePosterPath}
+            movieTitle={book.movieTitle}
+            width={110}
+          />
+          {book.movieTitle ? (
+            <>
+              <ThemedText type="smallBold" style={styles.movieTitle}>
+                {book.movieTitle}
+                {book.movieYear ? ` (${book.movieYear})` : ''}
+              </ThemedText>
+              {book.director ? (
+                <ThemedText type="small" themeColor="textSecondary">
+                  {book.director}
+                </ThemedText>
+              ) : null}
+            </>
+          ) : null}
+        </View>
+        <View style={styles.sourceBookColumn}>
+          <ThemedText type="smallBold" style={styles.basedOnLabel}>
+            BASED ON THE BOOK
+          </ThemedText>
           <ThemedText type="default" style={styles.bookTitle}>
             {book.title}
           </ThemedText>
@@ -311,24 +329,18 @@ function LibraryBookCard({
             {book.publicationYear ? ` · ${book.publicationYear}` : ''}
           </ThemedText>
           {book.movieTitle ? (
-            <>
-              <ThemedText type="small" style={styles.adaptation}>
-                🎬 {book.movieTitle}
-                {book.movieYear ? ` (${book.movieYear})` : ''}
-              </ThemedText>
-              <ThemedText type="small" themeColor="textSecondary">
-                📺{' '}
-                {providerList.length > 0
-                  ? providerList.join(', ')
-                  : providers.isPending
-                    ? 'Loading providers…'
-                    : providers.isError
-                      ? 'Provider details unavailable'
-                      : 'No streaming providers listed'}
-              </ThemedText>
-            </>
+            <ThemedText type="small" themeColor="textSecondary" style={styles.providerLine}>
+              📺{' '}
+              {providerList.length > 0
+                ? providerList.join(', ')
+                : providers.isPending
+                  ? 'Loading providers…'
+                  : providers.isError
+                    ? 'Provider details unavailable'
+                    : 'No streaming providers listed'}
+            </ThemedText>
           ) : (
-            <ThemedText type="small" themeColor="textSecondary">
+            <ThemedText type="small" themeColor="textSecondary" style={styles.manualNote}>
               Added manually · No known adaptation
             </ThemedText>
           )}
@@ -1032,9 +1044,13 @@ const styles = StyleSheet.create({
     padding: Spacing.three,
   },
   bookCardTop: { flexDirection: 'row', gap: Spacing.three },
-  bookCopy: { flex: 1, gap: Spacing.one },
+  movieColumn: { alignItems: 'center', gap: Spacing.one, width: 110 },
+  sourceBookColumn: { flex: 1, gap: Spacing.one, paddingTop: Spacing.one },
+  basedOnLabel: { color: '#117579', fontSize: 11, letterSpacing: 0.8, lineHeight: 16 },
   bookTitle: { color: '#173E32', fontWeight: '700' },
-  adaptation: { color: '#A84732', marginTop: Spacing.one },
+  movieTitle: { color: '#173E32', textAlign: 'center' },
+  providerLine: { marginTop: Spacing.one },
+  manualNote: { marginTop: Spacing.one },
   statusRow: {
     alignItems: 'center',
     borderTopColor: '#E0D8CF',
