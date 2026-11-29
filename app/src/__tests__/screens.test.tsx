@@ -130,6 +130,7 @@ jest.mock('@/lib/supabase', () => ({
       readerCount: null,
     },
   ],
+  fetchCachedAppleBooks: async () => null,
   getSurpriseBook: async () => ({
     isbn13: '9780441172719',
     title: 'Dune',
@@ -324,6 +325,13 @@ describe('tab screens', () => {
     expect(screen.getByRole('button', { name: 'Contact' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Privacy Policy' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Impressum' })).toBeTruthy();
+  });
+
+  it('offers an explicit Apple Books check inside a saved Library card', async () => {
+    const screen = await renderScreen(<LibraryScreen />);
+    await fireEvent.press(screen.getByRole('button', { name: 'Apple Books ▾' }));
+    expect(screen.getByRole('button', { name: /Check Apple Books \([A-Z]{2}\)/ })).toBeTruthy();
+    expect(screen.queryByText('Open full Adaptle')).toBeNull();
   });
 
   it('allows the guest alias to be changed locally', async () => {

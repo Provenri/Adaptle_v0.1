@@ -170,6 +170,7 @@ components:
 - Search and Surprise me results appear above the popular row, within the vertically scrollable Find page.
 - Transient Search, Scan, and Surprise results use a larger featured card: 112px book cover, title/author/year, and a prominent Add to library state without revealing movie artwork.
 - All book artwork uses the existing typographic covers; do not request or display external publisher cover images.
+- Apple Books is a saved-book promotional panel only: typographic cover remains primary, artwork stays Apple-hosted, and links are neutral/non-affiliate.
 - Search, barcode, and Surprise me result cards can be swiped left to dismiss without changing the saved Library.
 
 ### Primary button

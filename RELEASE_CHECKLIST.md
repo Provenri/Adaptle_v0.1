@@ -44,6 +44,7 @@ Verify:
 - Anonymous authentication is enabled.
 - `booksearch-proxy` and `tmdb-proxy` are active.
 - Verify a playable library practice exposes “Share practice” and its universal `/practice?isbn=...` URL works on a clean browser without exposing premises or hints in share metadata.
+- Verify Apple Books appears only inside saved-book detail, uses a neutral direct product URL, and returns typographic cover fallback on unavailable/429 responses.
 - RLS still limits personal tables to the authenticated user.
 - The development-only replay control is absent from production behavior.
 - No service-role, OpenAI, or TMDB key is in the client bundle.

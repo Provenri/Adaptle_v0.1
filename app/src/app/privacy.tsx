@@ -131,6 +131,12 @@ export function PrivacyPolicyContent({ onBack }: { onBack: () => void }) {
               <Link href="https://supabase.com/privacy">supabase.com/privacy</Link>.
             </PolicyText>
             <PolicyText>
+              <PolicyStrong>Apple Books</PolicyStrong> may receive a book ISBN lookup directly from
+              your device when you explicitly check availability. Your network IP is visible to
+              Apple for that request. Adaptle stores neutral product and artwork URLs and adds no
+              affiliate or monetization identifiers.
+            </PolicyText>
+            <PolicyText>
               <PolicyStrong>The Movie Database (TMDB)</PolicyStrong> receives movie IDs to retrieve
               factual movie information and watch-provider availability. This product uses the TMDB
               API but is not endorsed or certified by TMDB. See{' '}
