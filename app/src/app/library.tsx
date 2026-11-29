@@ -21,7 +21,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { TypographicCover } from '@/components/typographic-cover';
+import { AdaptleBookCover } from '@/components/adaptle-book-cover';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { OpenBookArchAppIcon } from '@/components/OpenBookArchAppIcon';
@@ -323,11 +323,12 @@ function LibraryBookCard({
   return (
     <View style={styles.bookCard} testID={`library-book-${book.isbn13}`}>
       <View style={styles.bookCardTop}>
-        <TypographicCover
+        <AdaptleBookCover
           author={book.author}
           coverTheme={book.coverTheme}
           genre={book.genre}
           title={book.title}
+          isbn13={book.isbn13}
           width={92}
         />
         <View style={styles.bookCopy}>
@@ -688,11 +689,12 @@ export function AddBookContent({
                       }
                       key={candidate.isbn13}>
                       <View style={styles.resultCard}>
-                      <TypographicCover
+                      <AdaptleBookCover
                         author={candidate.author}
                         coverTheme={candidate.coverTheme}
                         genre={candidate.genre}
                         title={candidate.title}
+                        isbn13={candidate.isbn13}
                         width={112}
                       />
                       <View style={styles.resultCopy}>
@@ -817,11 +819,13 @@ function PopularBookCard({
 }) {
   return (
     <View style={styles.popularCard} testID={`popular-book-${book.isbn13}`}>
-      <TypographicCover
+      <AdaptleBookCover
         author={book.author}
         coverTheme={book.coverTheme}
         genre={book.genre}
         title={book.title}
+        isbn13={book.isbn13}
+        compact
         width={104}
       />
       <ThemedText numberOfLines={1} type="smallBold" style={styles.popularAuthor}>

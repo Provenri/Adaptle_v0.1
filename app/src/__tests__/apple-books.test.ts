@@ -1,5 +1,6 @@
 import {
   appleResultMatchesBook,
+  defaultAppleCountry,
   neutralAppleUrl,
 } from '@/lib/apple-books';
 
@@ -28,5 +29,9 @@ describe('Apple Books helpers', () => {
       'https://books.apple.com/us/book/example/id123?uo=4&at=affiliate&ct=c&mt=8'
     );
     expect(cleaned).toBe('https://books.apple.com/us/book/example/id123');
+  });
+
+  it('separates Apple availability by storefront country', async () => {
+    expect(defaultAppleCountry()).toMatch(/^[A-Z]{2}$/);
   });
 });

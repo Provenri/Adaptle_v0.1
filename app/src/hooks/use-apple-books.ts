@@ -4,6 +4,7 @@ import {
   fetchCachedAppleBooks,
   lookupAppleBooksOnDevice,
 } from '@/lib/apple-books';
+import { queryClient } from '@/lib/query-client';
 
 export function useCachedAppleBooks(isbn13: string, country: string) {
   return useQuery({
@@ -20,5 +21,7 @@ export async function refreshAppleBooks(input: {
   country: string;
   signal?: AbortSignal;
 }) {
-  return lookupAppleBooksOnDevice(input);
+  const listing = await lookupAppleBooksOnDevice(input);
+  queryClient.setQueryData(['apple-books', input.isbn13, input.country], listing);
+  return listing;
 }

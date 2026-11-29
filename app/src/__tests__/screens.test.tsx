@@ -156,6 +156,11 @@ jest.mock('@/lib/guest-identity', () => ({
   saveGuestAlias: (value: string) => value.trim(),
 }));
 
+jest.mock('@/hooks/use-apple-books', () => ({
+  useCachedAppleBooks: () => ({ data: null, refetch: jest.fn() }),
+  refreshAppleBooks: async () => null,
+}));
+
 async function renderScreen(element: ReactElement) {
   const roundDetails = Object.fromEntries(
     Object.entries(demoRoundDetails).map(([id, details]) => [id, { ...details, tmdbId: 78 }])

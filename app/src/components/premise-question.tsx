@@ -6,7 +6,7 @@ import type { DailyRoundDetails } from '@/lib/daily-puzzle';
 import type { GameChoice } from '@/lib/game-engine';
 import { Depth, Spacing } from '@/constants/theme';
 import { ThemedText } from './themed-text';
-import { TypographicCover } from './typographic-cover';
+import { AdaptleBookCover } from './adaptle-book-cover';
 
 export function PremiseQuestion({
   details,
@@ -30,11 +30,12 @@ export function PremiseQuestion({
           <ThemedText type="smallBold" style={styles.workLabel}>
             Source book
           </ThemedText>
-          <TypographicCover
+          <AdaptleBookCover
             title={details.title}
             author={details.author}
             genre={details.genre}
             coverTheme={details.coverTheme}
+            isbn13={details.isbn13}
             style={styles.workImage}
             width="100%"
           />

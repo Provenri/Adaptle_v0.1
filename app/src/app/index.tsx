@@ -11,7 +11,7 @@ import {
 import ViewShot, { captureRef, type ViewShotRef } from 'react-native-view-shot';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { TypographicCover } from '@/components/typographic-cover';
+import { AdaptleBookCover } from '@/components/adaptle-book-cover';
 import { StoryPremise } from '@/components/story-premise';
 import { PremiseQuestion } from '@/components/premise-question';
 import { ThemedText } from '@/components/themed-text';
@@ -629,9 +629,11 @@ function BonusView({
                 style={styles.bonusPoster}
               />
             ) : (
-              <TypographicCover
+              <AdaptleBookCover
                 title={book.title}
                 author={book.author}
+                isbn13={book.isbn13}
+                compact
                 genre={book.genre}
                 coverTheme={book.coverTheme}
                 width="100%"

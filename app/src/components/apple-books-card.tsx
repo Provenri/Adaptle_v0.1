@@ -69,7 +69,7 @@ export function AppleBooksCard({
         ) : null}
         <View style={styles.badge}>
           <ThemedText type="smallBold" style={styles.badgeText}>
-            View on Apple Books ↗
+            Open Apple Books ↗
           </ThemedText>
         </View>
       </View>
