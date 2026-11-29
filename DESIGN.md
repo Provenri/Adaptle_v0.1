@@ -169,8 +169,7 @@ components:
 - Find shows Popular on Adaptle as a horizontal compact-card row with All time and This week views. Cold-start cards are labeled recommended and show no fabricated reader count.
 - Search and Surprise me results appear above the popular row, within the vertically scrollable Find page.
 - Transient Search, Scan, and Surprise results use a larger featured card: 112px book cover, title/author/year, and a prominent Add to library state without revealing movie artwork.
-- Book-cover artwork uses approved cached ISBNdb thumbnails with typographic covers as the immediate and persistent fallback.
-- Cover cards use 150px WebP variants; larger play/detail artwork requests 300px WebP variants.
+- All book artwork uses the existing typographic covers; do not request or display external publisher cover images.
 - Search, barcode, and Surprise me result cards can be swiped left to dismiss without changing the saved Library.
 
 ### Primary button

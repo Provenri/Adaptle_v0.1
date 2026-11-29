@@ -10,8 +10,6 @@ import type { BookCandidate, LibraryBook } from '@/data/library-data';
 import type { ContactSubmission } from './contact';
 
 let client: SupabaseClient | null = null;
-let coverRequestQueue: Promise<void> = Promise.resolve();
-let lastCoverRequestAt = 0;
 
 export function getSupabaseClient(): SupabaseClient | null {
   if (client) return client;
@@ -325,63 +323,6 @@ export type TmdbProvider = {
   logoPath: string | null;
   regionCount: number;
 };
-
-export async function fetchBookCover(
-  isbn13: string,
-  size: 150 | 300 = 150,
-  signal?: AbortSignal
-): Promise<string | null> {
-  return enqueueCoverRequest(() => requestBookCover(isbn13, size, signal));
-}
-
-async function requestBookCover(
-  isbn13: string,
-  size: 150 | 300,
-  signal?: AbortSignal
-): Promise<string | null> {
-  const supabase = getSupabaseClient();
-  if (!supabase) return null;
-  await initializeAnonymousSession();
-  const {
-    data: { session },
-    error,
-  } = await supabase.auth.getSession();
-  if (error) throw error;
-  if (!session) throw new Error('A signed-in session is required to load book covers');
-  const baseUrl = process.env.EXPO_PUBLIC_SUPABASE_URL;
-  if (!baseUrl) throw new Error('Supabase URL is not configured');
-  const { response, payload } = await fetchJson(
-    `${baseUrl}/functions/v1/isbn-cover`,
-    {
-      method: 'POST',
-      signal,
-      headers: {
-        Authorization: `Bearer ${session.access_token}`,
-        apikey: process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY ?? '',
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({ isbn13, size }),
-    },
-    20_000
-  );
-  if (!response.ok) throw new Error('Book cover could not be loaded');
-  const coverUrl = (payload as { coverUrl?: unknown })?.coverUrl;
-  return typeof coverUrl === 'string' && coverUrl ? coverUrl : null;
-}
-
-async function enqueueCoverRequest<T>(request: () => Promise<T>): Promise<T> {
-  const queued = coverRequestQueue.then(async () => {
-    const waitMs = Math.max(0, 1_050 - (Date.now() - lastCoverRequestAt));
-    if (waitMs > 0) await new Promise((resolve) => setTimeout(resolve, waitMs));
-    lastCoverRequestAt = Date.now();
-    return request();
-  });
-  coverRequestQueue = queued.then(
-    () => undefined,
-    () => undefined
-  );
-  return queued;
-}
 
 export type PopularBook = BookCandidate & {
   rankingSource: 'organic' | 'curated';

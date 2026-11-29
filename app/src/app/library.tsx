@@ -21,7 +21,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { BookCover } from '@/components/book-cover';
+import { TypographicCover } from '@/components/typographic-cover';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { OpenBookArchAppIcon } from '@/components/OpenBookArchAppIcon';
@@ -293,11 +293,10 @@ function LibraryBookCard({
   return (
     <View style={styles.bookCard} testID={`library-book-${book.isbn13}`}>
       <View style={styles.bookCardTop}>
-        <BookCover
+        <TypographicCover
           author={book.author}
           coverTheme={book.coverTheme}
           genre={book.genre}
-          isbn13={book.isbn13}
           title={book.title}
           width={92}
         />
@@ -634,11 +633,10 @@ export function AddBookContent({
                       }
                       key={candidate.isbn13}>
                       <View style={styles.resultCard}>
-                      <BookCover
+                      <TypographicCover
                         author={candidate.author}
                         coverTheme={candidate.coverTheme}
                         genre={candidate.genre}
-                        isbn13={candidate.isbn13}
                         title={candidate.title}
                         width={112}
                       />
@@ -764,11 +762,10 @@ function PopularBookCard({
 }) {
   return (
     <View style={styles.popularCard} testID={`popular-book-${book.isbn13}`}>
-      <BookCover
+      <TypographicCover
         author={book.author}
         coverTheme={book.coverTheme}
         genre={book.genre}
-        isbn13={book.isbn13}
         title={book.title}
         width={104}
       />

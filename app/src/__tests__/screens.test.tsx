@@ -91,7 +91,6 @@ jest.mock('@/lib/supabase', () => ({
   syncOfflineMutation: async () => undefined,
   fetchDailyScores: async () => [],
   fetchPracticeScores: async () => [],
-  fetchBookCover: async () => null,
   deleteDailyScore: async () => undefined,
   fetchUserLibrary: async () => [],
   fetchTmdbProviders: async () => ({

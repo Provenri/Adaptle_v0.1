@@ -87,8 +87,8 @@ export function PrivacyPolicyContent({ onBack }: { onBack: () => void }) {
             </PolicyText>
             <PolicyText>
               <PolicyStrong>Search and ISBN data.</PolicyStrong> Book searches and scanned or typed
-              ISBNs are sent to the Adaptle backend to obtain factual book metadata and, when
-              available, an approved book-cover thumbnail. Search data is not used for advertising.
+              ISBNs are sent to the Adaptle backend to obtain factual book metadata. Search data is
+              not used for advertising.
             </PolicyText>
             <PolicyText>
               <PolicyStrong>Technical data.</PolicyStrong> Backend and distribution services may
@@ -138,13 +138,6 @@ export function PrivacyPolicyContent({ onBack }: { onBack: () => void }) {
                 themoviedb.org/privacy-policy
               </Link>
               .
-            </PolicyText>
-            <PolicyText>
-              <PolicyStrong>ISBNdb</PolicyStrong> receives ISBNs requested for book-cover lookup.
-              approved cover thumbnails may be cached by Adaptle for app performance while the
-              service is active. Covers are removed when blocked, unavailable, or required by the
-              provider retention terms. The typographic fallback remains available when a cover
-              cannot be shown.
             </PolicyText>
             <PolicyText>
               <PolicyStrong>Open Library</PolicyStrong> and{' '}
