@@ -1,4 +1,5 @@
 import type { ReactElement } from 'react';
+import * as Haptics from 'expo-haptics';
 import { Alert, Linking, StyleSheet } from 'react-native';
 import { fireEvent, render, waitFor } from '@testing-library/react-native';
 
@@ -21,6 +22,11 @@ import { AppDataProvider } from '@/providers/app-data-provider';
 const mockReplace = jest.fn();
 const mockBack = jest.fn();
 let mockCanGoBack = false;
+
+jest.mock('expo-haptics', () => ({
+  ImpactFeedbackStyle: { Medium: 'Medium' },
+  impactAsync: jest.fn(async () => undefined),
+}));
 
 jest.mock('@/lib/local-storage', () => {
   const today = new Intl.DateTimeFormat('en-CA', {
@@ -478,6 +484,16 @@ describe('tab screens', () => {
     alert.mockRestore();
   });
 
+  it('triggers haptics when a Library card starts dragging', async () => {
+    const screen = await renderScreen(<LibraryScreen />);
+    const card = screen.getAllByRole('button', { name: /Expand details for/ })[0];
+
+    await fireEvent(card, 'longPress', { nativeEvent: { pageY: 300 } });
+
+    expect(Haptics.impactAsync).toHaveBeenCalledTimes(1);
+    expect(Haptics.impactAsync).toHaveBeenCalledWith(Haptics.ImpactFeedbackStyle.Medium);
+  });
+
   it('shows the public privacy policy and deletion contact', async () => {
     const openUrl = jest.spyOn(Linking, 'openURL').mockResolvedValue(undefined);
     const screen = await render(<PrivacyPolicyScreen />, { wrapper: AppDataProvider });
@@ -570,6 +586,7 @@ describe('score sharing', () => {
 afterEach(async () => {
   await queryClient.cancelQueries();
   queryClient.clear();
+  jest.mocked(Haptics.impactAsync).mockClear();
   mockReplace.mockClear();
   mockBack.mockClear();
   mockCanGoBack = false;

@@ -4,6 +4,7 @@ import {
   useCameraPermissions,
   type PermissionResponse,
 } from 'expo-camera';
+import * as Haptics from 'expo-haptics';
 import { useQuery } from '@tanstack/react-query';
 import { useCallback, useMemo, useState } from 'react';
 import {
@@ -370,6 +371,7 @@ function LibraryBookCard({
           setDragStartIndex(index);
           setLastTargetIndex(index);
           onDragStart();
+          void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => undefined);
         }}
         style={({ pressed }) => [styles.libraryCardSummary, pressed && styles.pressed]}>
         <ThemedText numberOfLines={1} type="smallBold" style={styles.libraryCardTitle}>
