@@ -19,8 +19,9 @@ Deno.serve(async (request) => {
   if (request.method !== 'POST') return errorResponse('Method not allowed', 405);
 
   try {
-    const userId = await authenticateUser(request);
-    if (!userId) return errorResponse('A signed-in session is required', 401);
+    if (!(await authenticateUser(request))) {
+      return errorResponse('A signed-in session is required', 401);
+    }
 
     const payload = await request.json();
     const isbn13 = normalizeIsbn13(payload?.isbn13);
@@ -173,6 +174,7 @@ async function authenticateUser(request: Request): Promise<string | null> {
   const service = serviceConfiguration();
   const bearer = request.headers.get('Authorization');
   if (!bearer) return null;
+  if (bearer === `Bearer ${service.serviceKey}`) return 'service';
   const response = await fetch(`${service.supabaseUrl}/auth/v1/user`, {
     headers: { apikey: service.serviceKey, Authorization: bearer },
   });

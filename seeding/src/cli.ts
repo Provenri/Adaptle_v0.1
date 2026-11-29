@@ -14,6 +14,7 @@ import { backfillPremisePuzzles } from "./steps/backfill-story-premises.js";
 import { expandCatalog } from "./steps/catalog-expansion.js";
 import { buildHybridSchedule } from "./steps/hybrid-schedule.js";
 import { generateScheduleThreads } from "./steps/generate-schedule-threads.js";
+import { seedIsbnCovers } from "./steps/seed-isbn-covers.js";
 
 const USAGE = `Adaptle seeding pipeline
 
@@ -36,6 +37,7 @@ Steps:
   catalog-expansion     Expand fully playable adaptations toward a target; dry-run by default
   hybrid-schedule       Rebuild future days with 3 recent + 2 older; dry-run by default
   generate-schedule-threads Fill missing Common Threads in the future schedule manifest
+  seed-isbn-covers      Warm current/recommendation ISBN cover cache; dry-run by default
 
 Options:
   --limit <n>           Max items to process (dev mode; default 500 for fetch-wikidata)
@@ -211,6 +213,9 @@ async function main() {
       break;
     case "generate-schedule-threads":
       await generateScheduleThreads({ limit });
+      break;
+    case "seed-isbn-covers":
+      await seedIsbnCovers({ limit: limit ?? 25, apply: values.apply });
       break;
     default:
       console.log(USAGE);
