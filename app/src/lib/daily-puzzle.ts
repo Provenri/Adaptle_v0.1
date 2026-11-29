@@ -62,6 +62,7 @@ export type DailyRoundDetails = {
 };
 
 export type BonusItem = {
+  isbn13: string;
   kind: 'book' | 'movie';
   title: string;
   author: string;
@@ -330,6 +331,7 @@ function toRoundDetails(book: CatalogRow): DailyRoundDetails {
 
 function toBonusItem(book: CatalogRow, pairMode: ThreadRow['pair_mode'], index: number): BonusItem {
   return {
+    isbn13: book.isbn13,
     kind: pairMode === 'BOOK_PAIR' || (pairMode === 'CROSSOVER' && index === 0) ? 'book' : 'movie',
     title: book.book_title,
     author: book.author,

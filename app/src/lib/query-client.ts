@@ -9,6 +9,7 @@ const CACHEABLE_PREFIXES = [
   'adaptation-practice',
   'tmdb-providers-global',
   'book-search',
+  'book-cover',
 ] as const;
 
 export const queryClient = new QueryClient({

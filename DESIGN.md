@@ -167,6 +167,8 @@ components:
 - Completed shared practice actions use a full-width primary Share button followed by equal-width secondary actions in one aligned action group.
 - Find shows Popular on Adaptle as a horizontal compact-card row with All time and This week views. Cold-start cards are labeled recommended and show no fabricated reader count.
 - Search and Surprise me results appear above the popular row, within the vertically scrollable Find page.
+- Book-cover artwork uses approved cached ISBNdb thumbnails with typographic covers as the immediate and persistent fallback.
+- Cover cards use 150px WebP variants; larger play/detail artwork requests 300px WebP variants.
 - Search, barcode, and Surprise me result cards can be swiped left to dismiss without changing the saved Library.
 
 ### Primary button

@@ -14,7 +14,7 @@ through the `adaptle://` deep link.
 
 - **Game-First Organic Library:** Solves the cold-start problem by letting users discover books through daily gameplay and save them directly from reveal cards.
 - **3-Tier Progressive Hint Ladder:** Turns blind guesses into deduction with a risk-reward **15-point daily scoring system** (plus a **+3-point Common Thread Bonus** for an **18-point daily max**).
-- **100% Copyright-Safe Factual Architecture:** Uses **Wikidata + Open Library (CC0 Public Domain)** for book facts, **auto-generated typographic book covers** (zero publisher artwork), and **offline-seeded original micro-hints**—eliminating recurring licensing fees and German/EU copyright friction.
+- **Copyright-Conscious Factual Architecture:** Uses **Wikidata + Open Library (CC0 Public Domain)** for book facts, opt-in ISBNdb thumbnails with private caching and takedown controls, and **auto-generated typographic book covers** as the permanent fallback.
 
 ---
 
@@ -86,7 +86,7 @@ Normalized `booksearch-proxy` responses are cached server-side in Supabase and a
 
 The cache key includes the normalized query/action, both search filters, and a schema version. Expired rows are ignored and cleaned opportunistically. Only factual normalized book metadata is cached; descriptions and cover URLs remain excluded.
 
-To eliminate publisher cover copyright risk and broken external image URLs, every book cover is rendered dynamically in React Native SVG using uncopyrightable facts (**Title**, **Author**, and **Genre Theme**):
+Book covers can use an approved, privately cached ISBNdb thumbnail. When no approved image exists—or an image is blocked, missing, expired, or fails to load—the app renders a React Native SVG cover using uncopyrightable facts (**Title**, **Author**, and **Genre Theme**):
 
 | Theme ID (`cover_theme`)  | Target Genres                     | Visual Palette & Motif                                |
 | :------------------------ | :-------------------------------- | :---------------------------------------------------- |

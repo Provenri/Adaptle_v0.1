@@ -91,6 +91,7 @@ jest.mock('@/lib/supabase', () => ({
   syncOfflineMutation: async () => undefined,
   fetchDailyScores: async () => [],
   fetchPracticeScores: async () => [],
+  fetchBookCover: async () => null,
   deleteDailyScore: async () => undefined,
   fetchUserLibrary: async () => [],
   fetchTmdbProviders: async () => ({
@@ -165,6 +166,7 @@ async function renderScreen(element: ReactElement) {
     roundDetails,
     bonusItems: [
       {
+        isbn13: '9780000000001',
         kind: 'book',
         title: firstBonus.title,
         author: firstBonus.author,
@@ -174,6 +176,7 @@ async function renderScreen(element: ReactElement) {
         moviePosterPath: firstBonus.moviePosterPath,
       },
       {
+        isbn13: '9780000000002',
         kind: 'book',
         title: secondBonus.title,
         author: secondBonus.author,
