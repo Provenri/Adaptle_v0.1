@@ -166,7 +166,6 @@ async function loadCandidates(
   const assets = assetsResponse.ok
     ? await assetsResponse.json() as Array<{ isbn13: string }>
     : [];
-  const pending = new Set(assets.map((asset) => asset.isbn13));
   const refreshableResponse = await fetch(
     `${baseUrl}/rest/v1/book_cover_assets?select=isbn13&status=in.(failed,pending_review)&limit=${limit}`,
     { headers: { apikey: serviceKey, Authorization: `Bearer ${serviceKey}` } }
@@ -186,9 +185,7 @@ async function loadCandidates(
   return candidates
     .filter(
       (candidate) =>
-        !existing.has(candidate.isbn13) ||
-        pending.has(candidate.isbn13) ||
-        (refreshExisting && refreshable.has(candidate.isbn13))
+        refreshExisting ? refreshable.has(candidate.isbn13) : !existing.has(candidate.isbn13)
     )
     .slice(0, limit);
 }
