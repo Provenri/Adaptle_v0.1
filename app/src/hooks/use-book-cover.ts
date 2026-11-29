@@ -6,8 +6,8 @@ export function useBookCover(isbn13: string, size: 150 | 300 = 150) {
   return useQuery({
     queryKey: ['book-cover', isbn13, size],
     queryFn: ({ signal }) => fetchBookCover(isbn13, size, signal),
-    staleTime: 30 * 60 * 1000,
-    gcTime: 7 * 24 * 60 * 60 * 1000,
+    staleTime: 5 * 60 * 1000,
+    gcTime: 24 * 60 * 60 * 1000,
     retry: 1,
   });
 }

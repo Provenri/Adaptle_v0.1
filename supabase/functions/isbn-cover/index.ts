@@ -12,6 +12,9 @@ type CoverAsset = {
   content_type: string | null;
   last_checked_at: string;
   expires_at: string | null;
+  source_isbn13: string | null;
+  byte_size_150: number | null;
+  byte_size_300: number | null;
 };
 
 Deno.serve(async (request) => {
@@ -31,6 +34,18 @@ Deno.serve(async (request) => {
     const variant = payload?.size === 300 ? 300 : 150;
     const existing = await readCoverAsset(isbn13, service);
     if (existing?.status === 'blocked') return jsonResponse({ coverUrl: null });
+    if (
+      existing?.status === 'ready' &&
+      ((variant === 150 && isLikelyPlaceholderSize(existing.byte_size_150)) ||
+        (variant === 300 && isLikelyPlaceholderSize(existing.byte_size_300)))
+    ) {
+      await writeCoverAsset(
+        isbn13,
+        { status: 'failed', last_checked_at: new Date().toISOString() },
+        service,
+      );
+      return jsonResponse({ coverUrl: null });
+    }
     if (
       existing?.status === 'ready' &&
       existing.object_path &&
@@ -55,7 +70,8 @@ Deno.serve(async (request) => {
       return jsonResponse({ coverUrl: null });
     }
 
-    const imageUrl = await fetchIsbnDbCover(isbn13, service.apiKey);
+    const sourceIsbn13 = existing?.source_isbn13 ?? isbn13;
+    const imageUrl = await fetchIsbnDbCover(sourceIsbn13, service.apiKey);
     if (!imageUrl) {
       await writeCoverAsset(
         isbn13,
@@ -77,18 +93,22 @@ Deno.serve(async (request) => {
     const asset: CoverAsset = {
       isbn13,
       status: 'ready',
+      source_isbn13: sourceIsbn13,
       object_path: objectPath,
       object_path_150: variants.small.path,
       object_path_300: variants.large.path,
       content_type: image.contentType,
       last_checked_at: new Date().toISOString(),
       expires_at: null,
+      byte_size_150: variants.small.bytes,
+      byte_size_300: variants.large.bytes,
     };
     await writeCoverAsset(
       isbn13,
       {
         status: 'ready',
         provider: 'isbndb',
+        source_isbn13: sourceIsbn13,
         source_url: imageUrl,
         object_path: objectPath,
         object_path_150: variants.small.path,
@@ -229,7 +249,7 @@ async function readCoverAsset(
   service: ReturnType<typeof serviceConfiguration>,
 ): Promise<CoverAsset | null> {
   const response = await fetch(
-    `${service.supabaseUrl}/rest/v1/book_cover_assets?isbn13=eq.${isbn13}&select=isbn13,status,object_path,object_path_150,object_path_300,content_type,last_checked_at,expires_at`,
+    `${service.supabaseUrl}/rest/v1/book_cover_assets?isbn13=eq.${isbn13}&select=isbn13,status,source_isbn13,object_path,object_path_150,object_path_300,content_type,last_checked_at,expires_at,byte_size_150,byte_size_300`,
     { headers: serviceHeaders(service) },
   );
   if (!response.ok) throw new Error(`Cover lookup failed: ${response.status}`);
@@ -320,4 +340,8 @@ function normalizeIsbn13(value: unknown): string | null {
   if (typeof value !== 'string') return null;
   const normalized = value.replace(/[^0-9]/g, '');
   return /^\d{13}$/.test(normalized) ? normalized : null;
+}
+
+function isLikelyPlaceholderSize(bytes: number | null): boolean {
+  return bytes !== null && bytes > 0 && bytes < 2_000;
 }
