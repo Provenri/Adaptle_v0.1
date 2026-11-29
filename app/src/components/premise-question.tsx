@@ -66,7 +66,7 @@ export function PremiseQuestion({
             </View>
           )}
           <ThemedText numberOfLines={2} style={styles.adaptationTitle}>
-            {details.movieTitle}
+            {details.director}
           </ThemedText>
           <ThemedText type="small" themeColor="textSecondary">
             {details.releaseYear}

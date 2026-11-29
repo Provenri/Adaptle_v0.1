@@ -168,7 +168,7 @@ components:
 - Completed shared practice actions use a full-width primary Share button followed by equal-width secondary actions in one aligned action group.
 - Find shows Popular on Adaptle as a horizontal compact-card row with All time and This week views. Cold-start cards are labeled recommended and show no fabricated reader count.
 - Search and Surprise me results appear above the popular row, within the vertically scrollable Find page.
-- Transient Search, Scan, and Surprise results use a larger featured card: 112px book cover, title/author/year, and a prominent Add to library state without revealing movie artwork.
+- Transient Search, Scan, and Surprise results use the Library paired-card format: 112px typographic source-book artwork and TMDB poster (or typographic fallback), followed by a prominent Add to library state.
 - Source-book artwork uses the existing typographic covers; do not request or display external publisher cover images.
 - Search, barcode, and Surprise me result cards can be swiped left to dismiss without changing the saved Library.
 
@@ -184,6 +184,7 @@ components:
 - The Puzzle does not show a progress bar during active play or the completed Daily complete state.
 - Keep the round header as the visible round count and expose the actual `getRoundPotential()` value through its accessibility label.
 - Paired works use two equal columns, a 16px gap, and 2:3 artwork at 8px radius.
+- Paired-work captions show the book author and publication year on the left, and the director and release year on the right; do not repeat the movie title beneath the poster.
 - Hint cards and answer cards use parchment `#F4EEE6`, 14px corners, and 16px padding.
 - The `Need a clue?` section is a collapsed-by-default, accessible expandable control and resets closed for each round.
 - Answer badges are 30px terracotta circles.
@@ -201,9 +202,10 @@ components:
 - Filters are four standalone 48px pill buttons: All, To read, Reading, Finished. The selected filter is deep forest; unselected pills are white with a subtle border.
 - Search is hidden by default and appears as a muted parchment 14px-radius field when the header magnifier is pressed.
 - Add Book belongs to the `Find` tab's catalog page, not the Library header or empty state.
-- Library cards use two equal columns: `SOURCE BOOK` on the left with typographic artwork, book title, author/year, and Status; `SCREEN` on the right with the TMDB poster (or typographic fallback), year, director, and Play.
-- Keep both Library artwork areas at a 2:3 ratio and place streaming providers in a bordered footer below the paired columns.
-- Find and Popular discovery cards prefer TMDB poster art with typographic covers as fallback; puzzle/practice source-book artwork remains typographic.
+- Library cards are collapsed by default into a one-line title/status summary with an expand control.
+- Expanded Library cards use two equal columns: `SOURCE BOOK` on the left with typographic artwork and Status; `SCREEN` on the right with the TMDB poster (or typographic fallback) and Puzzle. Metadata is not repeated below either artwork.
+- Keep both Library artwork areas and their white Status and Puzzle pill actions at 112px wide, with the artwork at a 2:3 ratio, and place streaming providers in a bordered footer below the paired columns.
+- Find Search, Scan, and Surprise results use paired typographic-book/TMDB artwork. Popular and Recommended cards use typographic book covers only; puzzle/practice source-book artwork remains typographic.
 - Leave a small gap between the Library header and its four shelf filter pills.
 - Profile presents anonymous users as Guest with a persisted, book-inspired alias, accumulated points, completed puzzles, current streak, and selectable Supabase user ID.
 - Profile aliases can be customized locally, with a generated book-inspired suggestion and validation for 3–24 safe characters.

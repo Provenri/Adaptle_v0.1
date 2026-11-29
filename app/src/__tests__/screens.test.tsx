@@ -244,7 +244,8 @@ describe('tab screens', () => {
     await fireEvent.press(screen.getByRole('button', { name: 'Unlock · -1 pt' }));
     expect(screen.getByText('Dystopian 2019 Los Angeles')).toBeTruthy();
     expect(screen.getByText('Screen')).toBeTruthy();
-    expect(screen.getByText('Blade Runner')).toBeTruthy();
+    expect(screen.getByText('Ridley Scott')).toBeTruthy();
+    expect(screen.queryByText('Blade Runner')).toBeNull();
 
     await fireEvent.press(
       screen.getByLabelText(
@@ -294,8 +295,16 @@ describe('tab screens', () => {
     expect(screen.queryByText('YOUR SHELF')).toBeNull();
     expect(screen.queryByText('1 playable')).toBeNull();
     expect(screen.getByText('Do Androids Dream of Electric Sheep?')).toBeTruthy();
-    expect(screen.getByText('1982')).toBeTruthy();
+    expect(screen.queryByText('1982')).toBeNull();
+    expect(screen.queryByText('Director unavailable')).toBeNull();
     expect(screen.queryByText('Blade Runner (1982)')).toBeNull();
+    expect(screen.queryByText('SOURCE BOOK')).toBeNull();
+    expect(screen.queryByText('SCREEN')).toBeNull();
+    await fireEvent.press(
+      screen.getByRole('button', {
+        name: 'Expand details for Do Androids Dream of Electric Sheep?',
+      })
+    );
     expect(screen.getByText('SOURCE BOOK')).toBeTruthy();
     expect(screen.getByText('SCREEN')).toBeTruthy();
     expect(screen.getByLabelText('Blade Runner poster')).toBeTruthy();
@@ -308,13 +317,18 @@ describe('tab screens', () => {
     await fireEvent.press(screen.getByRole('button', { name: 'All 1' }));
     await fireEvent.press(
       screen.getByRole('button', {
+        name: 'Expand details for Do Androids Dream of Electric Sheep?',
+      })
+    );
+    await fireEvent.press(
+      screen.getByRole('button', {
         name: 'Change status for Do Androids Dream of Electric Sheep?',
       })
     );
     await fireEvent.press(screen.getByRole('button', { name: 'Reading' }));
     expect(screen.getByRole('button', { name: 'Reading 1' })).toBeTruthy();
     await fireEvent.press(screen.getByRole('button', { name: 'Reading 1' }));
-    expect(screen.getByRole('button', { name: 'Play' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Puzzle' })).toBeTruthy();
   });
 
   it('shows the guest identity and legal links on Profile', async () => {
@@ -348,7 +362,12 @@ describe('tab screens', () => {
     });
     const screen = await renderScreen(<LibraryScreen />);
 
-    await fireEvent.press(screen.getByRole('button', { name: 'Play' }));
+    await fireEvent.press(
+      screen.getByRole('button', {
+        name: 'Expand details for Do Androids Dream of Electric Sheep?',
+      })
+    );
+    await fireEvent.press(screen.getByRole('button', { name: 'Puzzle' }));
     expect(await screen.findByText("What is the story's one-line premise?")).toBeTruthy();
     expect(screen.getAllByText('Screen').length).toBeGreaterThan(0);
     expect(
@@ -383,7 +402,8 @@ describe('tab screens', () => {
     const screen = await renderScreen(<FindScreen />);
     await fireEvent.changeText(screen.getByLabelText('Search book catalog'), 'Project Hail Mary');
     await fireEvent.press(screen.getByRole('button', { name: 'Search' }));
-    expect(await screen.findByText('Andy Weir · 2021')).toBeTruthy();
+    expect(await screen.findByText('SOURCE BOOK')).toBeTruthy();
+    expect(screen.queryByText('Andy Weir · 2021')).toBeNull();
     await fireEvent.press(await screen.findByRole('button', { name: 'Add to library' }));
 
     expect(screen.getByLabelText('Search book catalog')).toBeTruthy();
@@ -420,14 +440,18 @@ describe('tab screens', () => {
     const screen = await renderScreen(<FindScreen />);
     await fireEvent.press(screen.getByRole('button', { name: /Surprise me/ }));
 
-    expect(await screen.findByText('Dune')).toBeTruthy();
+    expect(
+      (await screen.findAllByLabelText('Dune, by Frank Herbert, Science fiction')).length
+    ).toBeGreaterThan(0);
   });
 
   it('supports dismissing a transient search result without adding it', async () => {
     const screen = await renderScreen(<FindScreen />);
     await fireEvent.changeText(screen.getByLabelText('Search book catalog'), 'Project Hail Mary');
     await fireEvent.press(screen.getByRole('button', { name: 'Search' }));
-    expect(await screen.findByText('Project Hail Mary')).toBeTruthy();
+    expect(
+      await screen.findAllByLabelText('Project Hail Mary, by Andy Weir, Science fiction')
+    ).toHaveLength(2);
     expect(screen.getByText('Dismiss')).toBeTruthy();
   });
 
@@ -437,6 +461,11 @@ describe('tab screens', () => {
     });
     const screen = await renderScreen(<LibraryScreen />);
 
+    await fireEvent.press(
+      screen.getByRole('button', {
+        name: 'Expand details for Do Androids Dream of Electric Sheep?',
+      })
+    );
     await fireEvent.press(
       screen.getByRole('button', {
         name: 'Change status for Do Androids Dream of Electric Sheep?',

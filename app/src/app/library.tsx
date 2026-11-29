@@ -287,12 +287,36 @@ function LibraryBookCard({
   onRemove: () => void;
   onPractice?: () => void;
 }) {
+  const [expanded, setExpanded] = useState(false);
   const [editingStatus, setEditingStatus] = useState(false);
-  const providers = useTmdbProviders(book.tmdbId);
+  const providers = useTmdbProviders(book.tmdbId, expanded);
   const providerList = providerNames(providers.data);
+  const statusLabel =
+    book.status === 'READING' ? 'Reading' : book.status === 'FINISHED' ? 'Finished' : 'To read';
 
   return (
     <View style={styles.bookCard} testID={`library-book-${book.isbn13}`}>
+      <Pressable
+        accessibilityLabel={`${expanded ? 'Collapse' : 'Expand'} details for ${book.title}`}
+        accessibilityRole="button"
+        accessibilityState={{ expanded }}
+        onPress={() => {
+          setExpanded((current) => !current);
+          setEditingStatus(false);
+        }}
+        style={({ pressed }) => [styles.libraryCardSummary, pressed && styles.pressed]}>
+        <ThemedText numberOfLines={1} type="smallBold" style={styles.libraryCardTitle}>
+          {book.title}
+        </ThemedText>
+        <ThemedText numberOfLines={1} type="small" themeColor="textSecondary">
+          {statusLabel}
+        </ThemedText>
+        <ThemedText type="smallBold" style={styles.libraryCardChevron}>
+          {expanded ? '▴' : '▾'}
+        </ThemedText>
+      </Pressable>
+      {expanded ? (
+        <>
       <View style={styles.bookCardTop}>
         <View style={styles.libraryWorkColumn}>
           <ThemedText type="smallBold" style={styles.libraryWorkLabel}>
@@ -304,20 +328,13 @@ function LibraryBookCard({
             genre={book.genre}
             title={book.title}
             style={styles.libraryWorkImage}
-            width="100%"
+            width={112}
           />
-          <ThemedText numberOfLines={2} type="smallBold" style={styles.libraryBookTitle}>
-            {book.title}
-          </ThemedText>
-          <ThemedText numberOfLines={1} type="small" themeColor="textSecondary">
-            {book.author}
-            {book.publicationYear ? ` · ${book.publicationYear}` : ''}
-          </ThemedText>
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={`Change status for ${book.title}`}
             onPress={() => setEditingStatus((current) => !current)}
-            style={({ pressed }) => [styles.statusButton, pressed && styles.pressed]}>
+            style={({ pressed }) => [styles.libraryActionButton, pressed && styles.pressed]}>
             <ThemedText type="smallBold">
               {book.status === 'READING'
                 ? 'Reading'
@@ -339,28 +356,16 @@ function LibraryBookCard({
             title={book.title}
             moviePosterPath={book.moviePosterPath}
             movieTitle={book.movieTitle}
-            width="100%"
+            width={112}
           />
-          <ThemedText numberOfLines={2} type="smallBold" style={styles.libraryBookTitle}>
-            {book.movieYear ?? 'Year unknown'}
-          </ThemedText>
-          {book.director ? (
-            <ThemedText numberOfLines={1} type="small" themeColor="textSecondary">
-              {book.director}
-            </ThemedText>
-          ) : (
-            <ThemedText type="small" themeColor="textSecondary">
-              Director unavailable
-            </ThemedText>
-          )}
           {onPractice ? (
             <Pressable
-              accessibilityLabel="Play"
+              accessibilityLabel="Puzzle"
               accessibilityRole="button"
               onPress={onPractice}
-              style={({ pressed }) => [styles.practiceButton, pressed && styles.pressed]}>
-              <ThemedText type="smallBold" style={styles.practiceButtonText}>
-                🎬 Play
+              style={({ pressed }) => [styles.libraryActionButton, pressed && styles.pressed]}>
+              <ThemedText type="smallBold">
+                Puzzle
               </ThemedText>
             </Pressable>
           ) : null}
@@ -416,6 +421,8 @@ function LibraryBookCard({
             </Pressable>
           </View>
         </View>
+      ) : null}
+        </>
       ) : null}
     </View>
   );
@@ -660,28 +667,35 @@ export function AddBookContent({
                       }
                       key={candidate.isbn13}>
                       <View style={styles.resultCard}>
-                      <BookPosterCover
-                        author={candidate.author}
-                        coverTheme={candidate.coverTheme}
-                        genre={candidate.genre}
-                        title={candidate.title}
-                        moviePosterPath={candidate.moviePosterPath}
-                        movieTitle={candidate.movieTitle}
-                        width={112}
-                      />
-                      <View style={styles.resultCopy}>
-                        {transientResult ? (
-                          <ThemedText type="smallBold" style={styles.resultEyebrow}>
-                            SURPRISE PICK
-                          </ThemedText>
-                        ) : null}
-                        <ThemedText type="default" style={styles.resultTitle}>
-                          {candidate.title}
-                        </ThemedText>
-                        <ThemedText type="small" themeColor="textSecondary">
-                          {candidate.author}
-                          {candidate.publicationYear ? ` · ${candidate.publicationYear}` : ''}
-                        </ThemedText>
+                        <View style={styles.bookCardTop}>
+                          <View style={styles.libraryWorkColumn}>
+                            <ThemedText type="smallBold" style={styles.libraryWorkLabel}>
+                              SOURCE BOOK
+                            </ThemedText>
+                            <TypographicCover
+                              author={candidate.author}
+                              coverTheme={candidate.coverTheme}
+                              genre={candidate.genre}
+                              title={candidate.title}
+                              style={styles.libraryWorkImage}
+                              width={112}
+                            />
+                          </View>
+                          <View style={styles.libraryWorkColumn}>
+                            <ThemedText type="smallBold" style={styles.libraryWorkLabel}>
+                              SCREEN
+                            </ThemedText>
+                            <BookPosterCover
+                              author={candidate.author}
+                              coverTheme={candidate.coverTheme}
+                              genre={candidate.genre}
+                              title={candidate.title}
+                              moviePosterPath={candidate.moviePosterPath}
+                              movieTitle={candidate.movieTitle}
+                              width={112}
+                            />
+                          </View>
+                        </View>
                         <Pressable
                           accessibilityRole="button"
                           accessibilityState={{ disabled: added }}
@@ -698,7 +712,6 @@ export function AddBookContent({
                             {added ? 'Added to library' : 'Add to library'}
                           </ThemedText>
                         </Pressable>
-                      </View>
                       </View>
                     </SwipeableResult>
                   );
@@ -791,13 +804,11 @@ function PopularBookCard({
 }) {
   return (
     <View style={styles.popularCard} testID={`popular-book-${book.isbn13}`}>
-      <BookPosterCover
+      <TypographicCover
         author={book.author}
         coverTheme={book.coverTheme}
         genre={book.genre}
         title={book.title}
-        moviePosterPath={book.moviePosterPath}
-        movieTitle={book.movieTitle}
         width={104}
       />
       <ThemedText numberOfLines={1} type="smallBold" style={styles.popularAuthor}>
@@ -1056,15 +1067,19 @@ const styles = StyleSheet.create({
     gap: Spacing.three,
     padding: Spacing.three,
   },
+  libraryCardSummary: { alignItems: 'center', flexDirection: 'row', gap: Spacing.two },
+  libraryCardTitle: { flex: 1 },
+  libraryCardChevron: { color: '#117579', width: 16 },
   bookCardTop: { flexDirection: 'row', gap: Spacing.three },
   libraryWorkColumn: { alignItems: 'center', flex: 1, gap: Spacing.two },
   libraryWorkLabel: {
     color: '#117579',
+    fontSize: 12,
     letterSpacing: 0.8,
+    lineHeight: 16,
     textTransform: 'uppercase',
   },
   libraryWorkImage: { aspectRatio: 2 / 3 },
-  libraryBookTitle: { color: '#173E32', textAlign: 'center' },
   providerLine: { marginTop: Spacing.one },
   manualNote: { marginTop: Spacing.one },
   statusRow: {
@@ -1072,24 +1087,15 @@ const styles = StyleSheet.create({
     borderTopWidth: 1,
     paddingTop: Spacing.two,
   },
-  practiceButton: {
+  libraryActionButton: {
     ...Depth.surface,
     alignItems: 'center',
-    backgroundColor: '#117579',
-    borderRadius: 999,
-    paddingHorizontal: Spacing.three,
-    paddingVertical: Spacing.two,
-  },
-  practiceButtonText: { color: '#FFFFFF' },
-  statusButton: {
-    ...Depth.surface,
-    alignSelf: 'stretch',
-    alignItems: 'center',
-    marginTop: Spacing.one,
+    alignSelf: 'center',
     backgroundColor: '#FFFFFF',
     borderRadius: 999,
     paddingHorizontal: Spacing.three,
     paddingVertical: Spacing.two,
+    width: 112,
   },
   statusMenu: { gap: Spacing.two },
   statusOptions: {
@@ -1197,17 +1203,11 @@ const styles = StyleSheet.create({
   dismissText: { color: '#FFFFFF' },
   resultCard: {
     ...Depth.surface,
-    alignItems: 'center',
     backgroundColor: '#F8F4EE',
-    borderRadius: 14,
-    flexDirection: 'row',
+    borderRadius: 18,
     gap: Spacing.three,
-    minHeight: 200,
     padding: Spacing.three,
   },
-  resultCopy: { alignItems: 'flex-start', flex: 1, gap: Spacing.two },
-  resultEyebrow: { color: '#117579', fontSize: 12, letterSpacing: 0.8 },
-  resultTitle: { color: '#173E32', fontWeight: '700' },
   resultAddButton: {
     alignItems: 'center',
     backgroundColor: '#117579',
