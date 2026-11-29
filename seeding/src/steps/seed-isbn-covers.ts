@@ -15,12 +15,13 @@ type SeedResult = {
 export async function seedIsbnCovers(options: {
   limit: number;
   apply: boolean;
+  refreshExisting?: boolean;
 }): Promise<void> {
   const baseUrl = requireEnv('SUPABASE_URL').replace(/\/$/, '');
   const serviceKey = requireEnv('SUPABASE_SERVICE_ROLE_KEY');
   const maxPerRun = Math.min(options.limit, 100);
   const delayMs = Number(optionalEnv('COVER_SEED_DELAY_MS', '1100'));
-  const candidates = await loadCandidates(baseUrl, serviceKey, maxPerRun);
+  const candidates = await loadCandidates(baseUrl, serviceKey, maxPerRun, options.refreshExisting);
   const checkpointPath = writeCheckpoint(
     'isbn-cover-seed-plan',
     candidates.map((candidate) => ({
@@ -37,6 +38,25 @@ export async function seedIsbnCovers(options: {
   const results: SeedResult[] = [];
   try {
     for (const candidate of candidates) {
+      if (options.refreshExisting) {
+        const reset = await fetch(
+          `${baseUrl}/rest/v1/book_cover_assets?isbn13=eq.${candidate.isbn13}`,
+          {
+            method: 'PATCH',
+            headers: { ...serviceHeaders(serviceKey), Prefer: 'return=minimal' },
+            body: JSON.stringify({
+              status: 'failed',
+              last_checked_at: '2000-01-01T00:00:00.000Z',
+              source_url: null,
+              blocked_reason: null,
+            }),
+          }
+        );
+        if (!reset.ok) {
+          console.warn(`Cover reset failed for ${candidate.isbn13}: ${reset.status}`);
+          continue;
+        }
+      }
       const response = await fetch(`${baseUrl}/functions/v1/isbn-cover`, {
         method: 'POST',
         headers: {
@@ -44,7 +64,11 @@ export async function seedIsbnCovers(options: {
           Authorization: `Bearer ${session.accessToken}`,
           'Content-Type': 'application/json',
         },
-        body: JSON.stringify({ isbn13: candidate.isbn13, size: 150 }),
+        body: JSON.stringify({
+          isbn13: candidate.isbn13,
+          size: 150,
+          provider: options.refreshExisting ? 'google_books' : 'auto',
+        }),
       });
       if (!response.ok) {
         results.push({
@@ -66,6 +90,10 @@ export async function seedIsbnCovers(options: {
         console.log(
           `${candidate.isbn13}: ${payload.coverStatus === 'pending_review' ? 'pending-review' : 'fallback'}`
         );
+      }
+
+      function serviceHeaders(key: string) {
+        return { apikey: key, Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' };
       }
       await new Promise((resolve) => setTimeout(resolve, delayMs));
     }
@@ -118,7 +146,8 @@ export async function seedIsbnCovers(options: {
 async function loadCandidates(
   baseUrl: string,
   serviceKey: string,
-  limit: number
+  limit: number,
+  refreshExisting = false
 ): Promise<SeedCandidate[]> {
   const endpoint = new URL(`${baseUrl}/rest/v1/catalog_items`);
   endpoint.searchParams.set('select', 'isbn13,book_title,scheduled_date');
@@ -138,6 +167,14 @@ async function loadCandidates(
     ? await assetsResponse.json() as Array<{ isbn13: string }>
     : [];
   const pending = new Set(assets.map((asset) => asset.isbn13));
+  const refreshableResponse = await fetch(
+    `${baseUrl}/rest/v1/book_cover_assets?select=isbn13&status=in.(failed,pending_review)&limit=${limit}`,
+    { headers: { apikey: serviceKey, Authorization: `Bearer ${serviceKey}` } }
+  );
+  const refreshableRows = refreshableResponse.ok
+    ? ((await refreshableResponse.json()) as Array<{ isbn13: string }>)
+    : [];
+  const refreshable = new Set(refreshableRows.map((row) => row.isbn13));
   const existingResponse = await fetch(
     `${baseUrl}/rest/v1/book_cover_assets?select=isbn13`,
     { headers: { apikey: serviceKey, Authorization: `Bearer ${serviceKey}` } }
@@ -147,6 +184,11 @@ async function loadCandidates(
     : [];
   const existing = new Set(existingRows.map((row) => row.isbn13));
   return candidates
-    .filter((candidate) => !existing.has(candidate.isbn13) || pending.has(candidate.isbn13))
+    .filter(
+      (candidate) =>
+        !existing.has(candidate.isbn13) ||
+        pending.has(candidate.isbn13) ||
+        (refreshExisting && refreshable.has(candidate.isbn13))
+    )
     .slice(0, limit);
 }

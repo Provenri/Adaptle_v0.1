@@ -9,6 +9,7 @@ type CoverReview = {
   author: string;
   coverUrl: string;
   sourceIsbn13: string | null;
+  provider: string;
 };
 
 export async function reviewIsbnCovers(): Promise<void> {
@@ -65,7 +66,7 @@ async function loadPendingCovers(context: {
 }): Promise<CoverReview[]> {
   const endpoint =
     `${context.baseUrl}/rest/v1/book_cover_assets` +
-    '?status=eq.pending_review&select=isbn13,source_isbn13,object_path_300' +
+    '?status=eq.pending_review&select=isbn13,provider,source_isbn13,object_path_300' +
     '&order=fetched_at.asc';
   const response = await fetch(endpoint, {
     headers: serviceHeaders(context.serviceKey),
@@ -74,6 +75,7 @@ async function loadPendingCovers(context: {
   const rows = await response.json() as Array<{
     isbn13: string;
     source_isbn13: string | null;
+    provider: string;
     object_path_300: string | null;
   }>;
   const catalogResponse = await fetch(
@@ -106,6 +108,7 @@ async function loadPendingCovers(context: {
       title: book.book_title,
       author: book.author,
       sourceIsbn13: row.source_isbn13,
+      provider: row.provider,
       coverUrl: `${context.baseUrl}/storage/v1${payload.signedURL}`,
     });
   }
@@ -159,12 +162,13 @@ main{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:
 .card{background:#fff;border:1px solid #ded8cf;border-radius:16px;padding:16px}
 img{display:block;width:100%;aspect-ratio:2/3;object-fit:contain;background:#eee;border-radius:8px}
 h2{font-size:18px;margin:12px 0 4px}.meta{color:#60646c;font-size:14px;min-height:40px}
+.provider{display:inline-block;background:#e6f1ed;border-radius:999px;color:#163c32;font-size:12px;font-weight:700;margin-top:8px;padding:4px 8px;text-transform:uppercase}
 .actions{display:flex;gap:8px;margin-top:12px}button{border:0;border-radius:999px;padding:10px 12px;font-weight:700;cursor:pointer}
 .approve{background:#163c32;color:#fff;flex:1}.block{background:#a84732;color:#fff}.skip{background:#e6f1ed;color:#163c32}
 </style></head><body><header><strong>Adaptle cover review</strong><span id="count">Loading…</span></header><main id="cards"></main>
 <script>
 const token=${safeToken};
-async function load(){const r=await fetch('/api/covers',{headers:{'x-review-token':token}});const items=await r.json();document.querySelector('#count').textContent=items.length+' pending';document.querySelector('#cards').innerHTML=items.map(c=>\`<article class="card" id="c-\${c.isbn13}"><img src="\${c.coverUrl}" alt=""><h2>\${escapeHtml(c.title)}</h2><div class="meta">\${escapeHtml(c.author)} · \${c.isbn13}</div><div class="meta">Cover source ISBN: \${c.sourceIsbn13||c.isbn13}</div><div class="actions"><button class="approve" onclick="act('approve','\${c.isbn13}')">Approve</button><button class="block" onclick="act('block','\${c.isbn13}')">Block</button><button class="skip" onclick="this.closest('article').remove()">Skip</button></div></article>\`).join('')}
+async function load(){const r=await fetch('/api/covers',{headers:{'x-review-token':token}});const items=await r.json();document.querySelector('#count').textContent=items.length+' pending';document.querySelector('#cards').innerHTML=items.map(c=>\`<article class="card" id="c-\${c.isbn13}"><img src="\${c.coverUrl}" alt=""><span class="provider">\${escapeHtml(c.provider.replace('_',' '))}</span><h2>\${escapeHtml(c.title)}</h2><div class="meta">\${escapeHtml(c.author)} · \${c.isbn13}</div><div class="meta">Cover source ISBN: \${c.sourceIsbn13||c.isbn13}</div><div class="actions"><button class="approve" onclick="act('approve','\${c.isbn13}')">Approve</button><button class="block" onclick="act('block','\${c.isbn13}')">Block</button><button class="skip" onclick="this.closest('article').remove()">Skip</button></div></article>\`).join('')}
 async function act(action,isbn13){const reason=action==='block'?prompt('Reason','User-submitted or incorrect photo'):undefined;if(action==='block'&&!reason)return;const r=await fetch('/api/action',{method:'POST',headers:{'x-review-token':token,'content-type':'application/json'},body:JSON.stringify({action,isbn13,reason})});if(!r.ok){alert('Action failed');return}document.querySelector('#c-'+isbn13)?.remove();load()}
 function escapeHtml(v){return String(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',\"'\":'&#39;'}[c]))}
 load()

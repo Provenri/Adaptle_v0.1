@@ -32,12 +32,13 @@ Deno.serve(async (request) => {
 
     const service = serviceConfiguration();
     const variant = payload?.size === 300 ? 300 : 150;
+    const requestedProvider = payload?.provider === 'google_books' ? 'google_books' : 'auto';
     const existing = await readCoverAsset(isbn13, service);
     if (existing?.status === 'pending_review') {
       return jsonResponse({ coverUrl: null, coverStatus: 'pending_review' });
     }
     if (existing?.status === 'blocked') {
-      return jsonResponse({ coverUrl: null });
+      return jsonResponse({ coverUrl: null, coverStatus: 'blocked' });
     }
     if (
       existing?.status === 'ready' &&
@@ -72,14 +73,17 @@ Deno.serve(async (request) => {
       existing?.status === 'failed' &&
       Date.now() - Date.parse(existing.last_checked_at) < NEGATIVE_CACHE_MS
     ) {
-      return jsonResponse({ coverUrl: null });
+      return jsonResponse({ coverUrl: null, coverStatus: 'pending_review' });
     }
 
     const sourceIsbn13 = existing?.source_isbn13 ?? isbn13;
-    const isbnDbUrl = await fetchIsbnDbCover(sourceIsbn13, service.apiKey);
+    const isbnDbUrl = requestedProvider === 'google_books'
+      ? null
+      : await fetchIsbnDbCover(sourceIsbn13, service.apiKey);
+    const googleUrl = await fetchGoogleBooksCover(sourceIsbn13, service.googleBooksApiKey);
     const candidate = isbnDbUrl ? { provider: 'isbndb', url: isbnDbUrl } : {
       provider: 'google_books',
-      url: await fetchGoogleBooksCover(sourceIsbn13, service.googleBooksApiKey),
+      url: googleUrl,
     };
     let imageUrl = candidate.url;
     if (!imageUrl) {
@@ -88,7 +92,7 @@ Deno.serve(async (request) => {
         { status: 'failed', last_checked_at: new Date().toISOString() },
         service,
       );
-      return jsonResponse({ coverUrl: null });
+      return jsonResponse({ coverUrl: null, coverStatus: 'pending_review' });
     }
 
     let image = await downloadValidatedImage(imageUrl);

@@ -50,6 +50,7 @@ Options:
   --all-languages       fetch-wikidata: include non-English-language books
   --apply               Apply verified metadata/imports
   --refresh-decoys      backfill-premise-puzzles: review and replace existing decoys
+  --refresh-covers      seed-isbn-covers: retry failed and pending-review ISBNs
   --isbn <isbn13>       Restrict metadata backfill to one ISBN-13
   --dry-run             Preview schedule-and-upload without writing to Supabase
   --film-year-from <n>  popular-catalog-batch: minimum film release year
@@ -76,6 +77,7 @@ async function main() {
       apply: { type: "boolean", default: false },
       "dry-run": { type: "boolean", default: false },
       "refresh-decoys": { type: "boolean", default: false },
+      "refresh-covers": { type: "boolean", default: false },
       isbn: { type: "string" },
       "film-year-from": { type: "string" },
       "film-year-to": { type: "string" },
@@ -217,7 +219,11 @@ async function main() {
       await generateScheduleThreads({ limit });
       break;
     case "seed-isbn-covers":
-      await seedIsbnCovers({ limit: limit ?? 25, apply: values.apply });
+      await seedIsbnCovers({
+        limit: limit ?? 25,
+        apply: values.apply,
+        refreshExisting: values["refresh-covers"],
+      });
       break;
     case "review-isbn-covers":
       await reviewIsbnCovers();
