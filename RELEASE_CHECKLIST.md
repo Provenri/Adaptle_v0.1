@@ -35,7 +35,6 @@ Verify:
 - Apply and verify `20261128180000_add_daily_puzzle_rpc.sql` on the target Supabase project before deploying a client that calls `get_daily_puzzle`; verify an authenticated call returns today's five books and bonus pair.
 - Apply and verify `20261128210000_add_popular_books.sql` before deploying the Popular on Adaptle recommendation row; verify curated fallback and authenticated aggregate ranking.
 - Apply and verify `20261128220000_add_practice_scores.sql` before deploying practice points in Profile totals; verify RLS for personal practice history.
-- Apply `20261129061000_add_book_cover_assets.sql` and deploy `isbn-cover` before enabling cached ISBNdb covers; keep `ISBNDB_API_KEY` server-side.
 - Verify the private cover bucket remains inaccessible to clients, sampled signed cover URLs expire, and blocked ISBNs always use typographic covers.
 - Verify each ready ISBN has signed 150px and 300px WebP variants and that the original remains private.
 - Review pending cover images before approving them. The client must never receive pending-review cover URLs.
@@ -44,7 +43,6 @@ Verify:
 - Anonymous authentication is enabled.
 - `booksearch-proxy` and `tmdb-proxy` are active.
 - Verify a playable library practice exposes “Share practice” and its universal `/practice?isbn=...` URL works on a clean browser without exposing premises or hints in share metadata.
-- Verify Apple Books appears only inside saved-book detail, uses a neutral direct product URL, and returns typographic cover fallback on unavailable/429 responses.
 - RLS still limits personal tables to the authenticated user.
 - The development-only replay control is absent from production behavior.
 - No service-role, OpenAI, or TMDB key is in the client bundle.

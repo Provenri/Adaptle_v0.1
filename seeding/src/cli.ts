@@ -14,8 +14,6 @@ import { backfillPremisePuzzles } from "./steps/backfill-story-premises.js";
 import { expandCatalog } from "./steps/catalog-expansion.js";
 import { buildHybridSchedule } from "./steps/hybrid-schedule.js";
 import { generateScheduleThreads } from "./steps/generate-schedule-threads.js";
-import { seedIsbnCovers } from "./steps/seed-isbn-covers.js";
-import { reviewIsbnCovers } from "./steps/review-isbn-covers.js";
 
 const USAGE = `Adaptle seeding pipeline
 
@@ -38,8 +36,6 @@ Steps:
   catalog-expansion     Expand fully playable adaptations toward a target; dry-run by default
   hybrid-schedule       Rebuild future days with 3 recent + 2 older; dry-run by default
   generate-schedule-threads Fill missing Common Threads in the future schedule manifest
-  seed-isbn-covers      Warm current/recommendation ISBN cover cache; dry-run by default
-  review-isbn-covers    Open a local, token-protected cover approval UI
 
 Options:
   --limit <n>           Max items to process (dev mode; default 500 for fetch-wikidata)
@@ -50,7 +46,6 @@ Options:
   --all-languages       fetch-wikidata: include non-English-language books
   --apply               Apply verified metadata/imports
   --refresh-decoys      backfill-premise-puzzles: review and replace existing decoys
-  --refresh-covers      seed-isbn-covers: retry failed and pending-review ISBNs
   --isbn <isbn13>       Restrict metadata backfill to one ISBN-13
   --dry-run             Preview schedule-and-upload without writing to Supabase
   --film-year-from <n>  popular-catalog-batch: minimum film release year
@@ -77,7 +72,6 @@ async function main() {
       apply: { type: "boolean", default: false },
       "dry-run": { type: "boolean", default: false },
       "refresh-decoys": { type: "boolean", default: false },
-      "refresh-covers": { type: "boolean", default: false },
       isbn: { type: "string" },
       "film-year-from": { type: "string" },
       "film-year-to": { type: "string" },
@@ -217,16 +211,6 @@ async function main() {
       break;
     case "generate-schedule-threads":
       await generateScheduleThreads({ limit });
-      break;
-    case "seed-isbn-covers":
-      await seedIsbnCovers({
-        limit: limit ?? 25,
-        apply: values.apply,
-        refreshExisting: values["refresh-covers"],
-      });
-      break;
-    case "review-isbn-covers":
-      await reviewIsbnCovers();
       break;
     default:
       console.log(USAGE);

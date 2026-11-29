@@ -21,7 +21,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { AdaptleBookCover } from '@/components/adaptle-book-cover';
+import { TypographicCover } from '@/components/typographic-cover';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { OpenBookArchAppIcon } from '@/components/OpenBookArchAppIcon';
@@ -43,9 +43,6 @@ import {
 } from '@/lib/supabase';
 import { useLibraryData } from '@/providers/app-data-provider';
 import { AdaptationPractice } from '@/components/adaptation-practice';
-import { AppleBooksCard } from '@/components/apple-books-card';
-import { defaultAppleCountry } from '@/lib/apple-books';
-import { useCachedAppleBooks, refreshAppleBooks } from '@/hooks/use-apple-books';
 
 type ShelfFilter = ShelfStatus | 'ALL';
 
@@ -290,45 +287,17 @@ function LibraryBookCard({
   onPractice?: () => void;
 }) {
   const [editingStatus, setEditingStatus] = useState(false);
-  const [appleBooksOpen, setAppleBooksOpen] = useState(false);
-  const [appleCountry, setAppleCountry] = useState(defaultAppleCountry);
-  const [appleError, setAppleError] = useState<string | null>(null);
-  const [checkingApple, setCheckingApple] = useState(false);
-  const [checkedAppleListing, setCheckedAppleListing] = useState<
-    Awaited<ReturnType<typeof refreshAppleBooks>> | null
-  >(null);
   const providers = useTmdbProviders(book.tmdbId);
   const providerList = providerNames(providers.data);
-  const appleBooks = useCachedAppleBooks(book.isbn13, appleCountry);
-
-  const checkAppleBooks = async (country: string) => {
-    setAppleCountry(country);
-    setAppleError(null);
-    setCheckingApple(true);
-    try {
-      const listing = await refreshAppleBooks({
-        isbn13: book.isbn13,
-        title: book.title,
-        author: book.author,
-        country,
-      });
-      setCheckedAppleListing(listing);
-    } catch (error) {
-      setAppleError(error instanceof Error ? error.message : 'Apple Books lookup failed.');
-    } finally {
-      setCheckingApple(false);
-    }
-  };
 
   return (
     <View style={styles.bookCard} testID={`library-book-${book.isbn13}`}>
       <View style={styles.bookCardTop}>
-        <AdaptleBookCover
+        <TypographicCover
           author={book.author}
           coverTheme={book.coverTheme}
           genre={book.genre}
           title={book.title}
-          isbn13={book.isbn13}
           width={92}
         />
         <View style={styles.bookCopy}>
@@ -388,32 +357,7 @@ function LibraryBookCard({
             </ThemedText>
           </Pressable>
         ) : null}
-        <Pressable
-          accessibilityRole="button"
-          accessibilityState={{ expanded: appleBooksOpen }}
-          onPress={() => setAppleBooksOpen((open) => !open)}
-          style={({ pressed }) => [styles.appleBooksToggle, pressed && styles.pressed]}>
-          <ThemedText type="smallBold" style={styles.appleBooksToggleText}>
-            Apple Books {appleBooksOpen ? '▴' : '▾'}
-          </ThemedText>
-        </Pressable>
       </View>
-      {appleBooksOpen ? (
-        <View style={styles.appleBooksSection}>
-          <AppleBooksCard
-            country={appleCountry}
-            listing={checkedAppleListing ?? appleBooks.data}
-            loading={checkingApple}
-            onCheck={() => void checkAppleBooks(appleCountry)}
-            onCheckUS={() => void checkAppleBooks('US')}
-          />
-          {appleError ? (
-            <ThemedText accessibilityRole="alert" type="small" style={styles.errorText}>
-              {appleError}
-            </ThemedText>
-          ) : null}
-        </View>
-      ) : null}
       {editingStatus ? (
         <View style={styles.statusMenu}>
           <View style={styles.statusOptions}>
@@ -689,12 +633,11 @@ export function AddBookContent({
                       }
                       key={candidate.isbn13}>
                       <View style={styles.resultCard}>
-                      <AdaptleBookCover
+                      <TypographicCover
                         author={candidate.author}
                         coverTheme={candidate.coverTheme}
                         genre={candidate.genre}
                         title={candidate.title}
-                        isbn13={candidate.isbn13}
                         width={112}
                       />
                       <View style={styles.resultCopy}>
@@ -819,13 +762,11 @@ function PopularBookCard({
 }) {
   return (
     <View style={styles.popularCard} testID={`popular-book-${book.isbn13}`}>
-      <AdaptleBookCover
+      <TypographicCover
         author={book.author}
         coverTheme={book.coverTheme}
         genre={book.genre}
         title={book.title}
-        isbn13={book.isbn13}
-        compact
         width={104}
       />
       <ThemedText numberOfLines={1} type="smallBold" style={styles.popularAuthor}>
@@ -1104,15 +1045,6 @@ const styles = StyleSheet.create({
     paddingVertical: Spacing.two,
   },
   practiceButtonText: { color: '#FFFFFF' },
-  appleBooksToggle: {
-    borderColor: '#173E32',
-    borderRadius: 999,
-    borderWidth: 1,
-    paddingHorizontal: Spacing.three,
-    paddingVertical: Spacing.two,
-  },
-  appleBooksToggleText: { color: '#173E32' },
-  appleBooksSection: { gap: Spacing.two },
   statusButton: {
     ...Depth.surface,
     backgroundColor: '#FFFFFF',
