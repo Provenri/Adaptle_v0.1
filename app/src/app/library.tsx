@@ -327,50 +327,52 @@ function LibraryBookCard({
             {book.author}
             {book.publicationYear ? ` · ${book.publicationYear}` : ''}
           </ThemedText>
-          {book.movieTitle ? (
-            <ThemedText type="small" themeColor="textSecondary" style={styles.providerLine}>
-              📺{' '}
-              {providerList.length > 0
-                ? providerList.join(', ')
-                : providers.isPending
-                  ? 'Loading providers…'
-                  : providers.isError
-                    ? 'Provider details unavailable'
-                    : 'No streaming providers listed'}
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`Change status for ${book.title}`}
+            onPress={() => setEditingStatus((current) => !current)}
+            style={({ pressed }) => [styles.statusButton, pressed && styles.pressed]}>
+            <ThemedText type="smallBold">
+              {book.status === 'READING'
+                ? 'Reading'
+                : book.status === 'FINISHED'
+                  ? 'Finished'
+                  : 'To read'}{' '}
+              ▾
             </ThemedText>
-          ) : (
+          </Pressable>
+          {onPractice ? (
+            <Pressable
+              accessibilityLabel="Play"
+              accessibilityRole="button"
+              onPress={onPractice}
+              style={({ pressed }) => [styles.practiceButton, pressed && styles.pressed]}>
+              <ThemedText type="smallBold" style={styles.practiceButtonText}>
+                🎬 Play
+              </ThemedText>
+            </Pressable>
+          ) : null}
+          {!book.movieTitle ? (
             <ThemedText type="small" themeColor="textSecondary" style={styles.manualNote}>
               Added manually · No known adaptation
             </ThemedText>
-          )}
+          ) : null}
         </View>
       </View>
-      <View style={styles.statusRow}>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={`Change status for ${book.title}`}
-          onPress={() => setEditingStatus((current) => !current)}
-          style={({ pressed }) => [styles.statusButton, pressed && styles.pressed]}>
-          <ThemedText type="smallBold">
-            {book.status === 'READING'
-              ? 'Reading'
-              : book.status === 'FINISHED'
-                ? 'Finished'
-                : 'To read'}{' '}
-            ▾
+      {book.movieTitle ? (
+        <View style={styles.statusRow}>
+          <ThemedText type="small" themeColor="textSecondary" style={styles.providerLine}>
+            📺{' '}
+            {providerList.length > 0
+              ? providerList.join(', ')
+              : providers.isPending
+                ? 'Loading providers…'
+                : providers.isError
+                  ? 'Provider details unavailable'
+                  : 'No streaming providers listed'}
           </ThemedText>
-        </Pressable>
-        {onPractice ? (
-          <Pressable
-            accessibilityRole="button"
-            onPress={onPractice}
-            style={({ pressed }) => [styles.practiceButton, pressed && styles.pressed]}>
-            <ThemedText type="smallBold" style={styles.practiceButtonText}>
-              🎬 Play adaptation
-            </ThemedText>
-          </Pressable>
-        ) : null}
-      </View>
+        </View>
+      ) : null}
       {editingStatus ? (
         <View style={styles.statusMenu}>
           <View style={styles.statusOptions}>
@@ -1051,15 +1053,13 @@ const styles = StyleSheet.create({
   providerLine: { marginTop: Spacing.one },
   manualNote: { marginTop: Spacing.one },
   statusRow: {
-    alignItems: 'center',
     borderTopColor: '#E0D8CF',
     borderTopWidth: 1,
-    flexDirection: 'row',
-    justifyContent: 'space-between',
     paddingTop: Spacing.two,
   },
   practiceButton: {
     ...Depth.surface,
+    alignItems: 'center',
     backgroundColor: '#117579',
     borderRadius: 999,
     paddingHorizontal: Spacing.three,
@@ -1068,6 +1068,8 @@ const styles = StyleSheet.create({
   practiceButtonText: { color: '#FFFFFF' },
   statusButton: {
     ...Depth.surface,
+    alignSelf: 'flex-start',
+    marginTop: Spacing.two,
     backgroundColor: '#FFFFFF',
     borderRadius: 999,
     paddingHorizontal: Spacing.three,

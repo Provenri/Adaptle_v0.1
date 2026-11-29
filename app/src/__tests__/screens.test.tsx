@@ -313,7 +313,7 @@ describe('tab screens', () => {
     await fireEvent.press(screen.getByRole('button', { name: 'Reading' }));
     expect(screen.getByRole('button', { name: 'Reading 1' })).toBeTruthy();
     await fireEvent.press(screen.getByRole('button', { name: 'Reading 1' }));
-    expect(screen.getByRole('button', { name: /Play adaptation/ })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Play' })).toBeTruthy();
   });
 
   it('shows the guest identity and legal links on Profile', async () => {
@@ -347,7 +347,7 @@ describe('tab screens', () => {
     });
     const screen = await renderScreen(<LibraryScreen />);
 
-    await fireEvent.press(screen.getByRole('button', { name: /Play adaptation/ }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Play' }));
     expect(await screen.findByText("What is the story's one-line premise?")).toBeTruthy();
     expect(screen.getAllByText('Screen').length).toBeGreaterThan(0);
     expect(
