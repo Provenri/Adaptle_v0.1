@@ -306,8 +306,7 @@ function LibraryBookCard({
           {book.movieTitle ? (
             <>
               <ThemedText type="smallBold" style={styles.movieTitle}>
-                {book.movieTitle}
-                {book.movieYear ? ` (${book.movieYear})` : ''}
+                {book.movieYear ?? 'Year unknown'}
               </ThemedText>
               {book.director ? (
                 <ThemedText type="small" themeColor="textSecondary">

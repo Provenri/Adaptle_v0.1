@@ -294,7 +294,8 @@ describe('tab screens', () => {
     expect(screen.queryByText('YOUR SHELF')).toBeNull();
     expect(screen.queryByText('1 playable')).toBeNull();
     expect(screen.getByText('Do Androids Dream of Electric Sheep?')).toBeTruthy();
-    expect(screen.getByText('Blade Runner (1982)')).toBeTruthy();
+    expect(screen.getByText('1982')).toBeTruthy();
+    expect(screen.queryByText('Blade Runner (1982)')).toBeNull();
     expect(screen.getByText('BASED ON THE BOOK')).toBeTruthy();
     expect(screen.getByLabelText('Blade Runner poster')).toBeTruthy();
 
