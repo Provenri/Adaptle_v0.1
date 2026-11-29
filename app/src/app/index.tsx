@@ -19,7 +19,6 @@ import { ThemedView } from '@/components/themed-view';
 import { OpenBookArchAppIcon } from '@/components/OpenBookArchAppIcon';
 import { OpenBookArchLogo } from '@/components/OpenBookArchLogo';
 import { BottomTabInset, Depth, MaxContentWidth, Spacing } from '@/constants/theme';
-import { providerNames, useTmdbProviders } from '@/hooks/use-tmdb-providers';
 import type { BonusItem, DailyRoundDetails, ProductionDailyPuzzle } from '@/lib/daily-puzzle';
 import {
   createGameState,
@@ -454,9 +453,6 @@ function RevealView({
   savedStatus?: ShelfStatus;
   onSave: (status: ShelfStatus) => void;
 }) {
-  const providers = useTmdbProviders(details.tmdbId);
-  const providerList = providerNames(providers.data);
-
   return (
     <View style={styles.stack}>
       <ResultBanner correct={correct} points={points} hintsUsed={hintsUsed} />
@@ -496,14 +492,6 @@ function RevealView({
               Characters: {details.characters}
             </ThemedText>
           ) : null}
-          <ThemedText type="small" themeColor="textSecondary">
-            Stream:{' '}
-            {providerList.length > 0
-              ? providerList.join(', ')
-              : providers.isPending
-                ? 'Loading providers…'
-                : 'Unavailable offline'}
-          </ThemedText>
         </View>
       </View>
       <View style={styles.correctAnswer}>
@@ -514,8 +502,8 @@ function RevealView({
       </View>
       <StoryPremise text={details.storyPremise} />
       <ThemedText type="small" themeColor="textSecondary" style={styles.attribution}>
-        Movie artwork and provider data supplied by TMDB. This product uses the TMDB API but is not
-        endorsed or certified by TMDB.
+        Movie artwork supplied by TMDB. This product uses the TMDB API but is not endorsed or
+        certified by TMDB.
       </ThemedText>
 
       <View style={styles.section}>

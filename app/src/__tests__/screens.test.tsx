@@ -257,7 +257,7 @@ describe('tab screens', () => {
       screen.getByText('Already in your library. Choose another status to update it.')
     ).toBeTruthy();
     expect(screen.getByText('Dir. Ridley Scott')).toBeTruthy();
-    expect(await screen.findByText('Stream: Prime Video, Apple TV')).toBeTruthy();
+    expect(screen.queryByText(/Stream:/)).toBeNull();
 
     await fireEvent.press(screen.getByRole('button', { name: 'Finished' }));
     expect(
@@ -483,6 +483,10 @@ describe('tab screens', () => {
     const screen = await render(<PrivacyPolicyScreen />, { wrapper: AppDataProvider });
 
     expect(screen.getByText('Privacy Policy')).toBeTruthy();
+    expect(screen.getByText(/Effective 29 November 2026/)).toBeTruthy();
+    expect(
+      screen.getByText(/does not store or upload camera images or video/)
+    ).toBeTruthy();
     expect(screen.getAllByText(/contact@adaptle\.app/).length).toBeGreaterThan(0);
     fireEvent.press(screen.getByRole('button', { name: 'Request data deletion' }));
     expect(openUrl).toHaveBeenCalledWith(

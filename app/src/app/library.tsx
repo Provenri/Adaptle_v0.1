@@ -5,7 +5,7 @@ import {
   type PermissionResponse,
 } from 'expo-camera';
 import { useQuery } from '@tanstack/react-query';
-import { useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -28,7 +28,6 @@ import { ThemedView } from '@/components/themed-view';
 import { OpenBookArchAppIcon } from '@/components/OpenBookArchAppIcon';
 import { BarcodeIcon, GiftIcon, TabFindIcon } from '@/components/tab-icons';
 import { BottomTabInset, Depth, MaxContentWidth, Spacing } from '@/constants/theme';
-import { providerNames, useTmdbProviders } from '@/hooks/use-tmdb-providers';
 import {
   hasPlayableAdaptation,
   SHELF_LABELS,
@@ -48,10 +47,12 @@ import { AdaptationPractice } from '@/components/adaptation-practice';
 type ShelfFilter = ShelfStatus | 'ALL';
 
 export default function LibraryScreen() {
-  const { books, isLibraryLoading, libraryError, removeBook, updateStatus } = useLibraryData();
+  const { books, isLibraryLoading, libraryError, removeBook, reorderBook, updateStatus } =
+    useLibraryData();
   const [filter, setFilter] = useState<ShelfFilter>('ALL');
   const [query, setQuery] = useState('');
   const [searchOpen, setSearchOpen] = useState(false);
+  const [draggingIsbn, setDraggingIsbn] = useState<string | null>(null);
   const [practiceBook, setPracticeBook] = useState<{
     isbn13: string;
     title: string;
@@ -81,12 +82,22 @@ export default function LibraryScreen() {
         <FlatList
           contentContainerStyle={styles.content}
           keyboardShouldPersistTaps="handled"
+          scrollEnabled={draggingIsbn === null}
           showsVerticalScrollIndicator={false}
           data={visibleBooks}
           keyExtractor={(book) => book.isbn13}
-          renderItem={({ item: book }) => (
+          renderItem={({ item: book, index }) => (
             <LibraryBookCard
               book={book}
+              dragging={draggingIsbn === book.isbn13}
+              index={index}
+              visibleCount={visibleBooks.length}
+              onDragEnd={() => setDraggingIsbn(null)}
+              onDragStart={() => setDraggingIsbn(book.isbn13)}
+              onReorder={(targetIndex) => {
+                const target = visibleBooks[targetIndex];
+                if (target) reorderBook(book.isbn13, target.isbn13);
+              }}
               onStatusChange={(status) => updateStatus(book.isbn13, status)}
               onRemove={() =>
                 Alert.alert(
@@ -213,7 +224,6 @@ export default function LibraryScreen() {
               <EmptyShelf query={query} />
             )
           }
-          ItemSeparatorComponent={() => <View style={{ height: 12 }} />}
         />
 
         <Modal
@@ -281,28 +291,85 @@ function LibraryBookCard({
   onStatusChange,
   onRemove,
   onPractice,
+  dragging,
+  index,
+  visibleCount,
+  onDragEnd,
+  onDragStart,
+  onReorder,
 }: {
   book: LibraryBook;
   onStatusChange: (status: ShelfStatus) => void;
   onRemove: () => void;
   onPractice?: () => void;
+  dragging: boolean;
+  index: number;
+  visibleCount: number;
+  onDragEnd: () => void;
+  onDragStart: () => void;
+  onReorder: (targetIndex: number) => void;
 }) {
   const [expanded, setExpanded] = useState(false);
   const [editingStatus, setEditingStatus] = useState(false);
-  const providers = useTmdbProviders(book.tmdbId, expanded);
-  const providerList = providerNames(providers.data);
+  const [dragStartIndex, setDragStartIndex] = useState<number | null>(null);
+  const [lastTargetIndex, setLastTargetIndex] = useState(index);
+  const [suppressNextPress, setSuppressNextPress] = useState(false);
+  const finishDrag = useCallback(() => {
+    setDragStartIndex(null);
+    setSuppressNextPress(true);
+    setTimeout(() => setSuppressNextPress(false), 0);
+    onDragEnd();
+  }, [onDragEnd]);
+  const panResponder = useMemo(
+    () =>
+      PanResponder.create({
+        onMoveShouldSetPanResponder: (_event, gesture) =>
+          dragStartIndex !== null && Math.abs(gesture.dy) > 4,
+        onPanResponderMove: (_event, gesture) => {
+          if (dragStartIndex === null) return;
+          const targetIndex = Math.max(
+            0,
+            Math.min(visibleCount - 1, dragStartIndex + Math.round(gesture.dy / 68))
+          );
+          if (targetIndex !== lastTargetIndex) {
+            setLastTargetIndex(targetIndex);
+            onReorder(targetIndex);
+          }
+        },
+        onPanResponderRelease: finishDrag,
+        onPanResponderTerminate: finishDrag,
+      }),
+    [
+      dragStartIndex,
+      finishDrag,
+      lastTargetIndex,
+      onReorder,
+      visibleCount,
+    ]
+  );
   const statusLabel =
     book.status === 'READING' ? 'Reading' : book.status === 'FINISHED' ? 'Finished' : 'To read';
 
   return (
-    <View style={styles.bookCard} testID={`library-book-${book.isbn13}`}>
+    <View
+      {...(!expanded ? panResponder.panHandlers : {})}
+      style={[styles.bookCard, dragging && styles.bookCardDragging]}
+      testID={`library-book-${book.isbn13}`}>
       <Pressable
         accessibilityLabel={`${expanded ? 'Collapse' : 'Expand'} details for ${book.title}`}
+        accessibilityHint={expanded ? undefined : 'Long press and drag to reorder this card'}
         accessibilityRole="button"
         accessibilityState={{ expanded }}
         onPress={() => {
+          if (dragStartIndex !== null || suppressNextPress) return;
           setExpanded((current) => !current);
           setEditingStatus(false);
+        }}
+        onLongPress={() => {
+          if (expanded) return;
+          setDragStartIndex(index);
+          setLastTargetIndex(index);
+          onDragStart();
         }}
         style={({ pressed }) => [styles.libraryCardSummary, pressed && styles.pressed]}>
         <ThemedText numberOfLines={1} type="smallBold" style={styles.libraryCardTitle}>
@@ -376,20 +443,6 @@ function LibraryBookCard({
           ) : null}
         </View>
       </View>
-      {book.movieTitle ? (
-        <View style={styles.statusRow}>
-          <ThemedText type="small" themeColor="textSecondary" style={styles.providerLine}>
-            📺{' '}
-            {providerList.length > 0
-              ? providerList.join(', ')
-              : providers.isPending
-                ? 'Loading providers…'
-                : providers.isError
-                  ? 'Provider details unavailable'
-                  : 'No streaming providers listed'}
-          </ThemedText>
-        </View>
-      ) : null}
       {editingStatus ? (
         <View style={styles.statusMenu}>
           <View style={styles.statusOptions}>
@@ -912,7 +965,7 @@ const styles = StyleSheet.create({
   root: { flex: 1, alignItems: 'center' },
   safeArea: { flex: 1, maxWidth: MaxContentWidth, width: '100%' },
   content: {
-    gap: Spacing.three,
+    gap: Spacing.two,
     padding: Spacing.four,
     paddingBottom: BottomTabInset + Spacing.six,
   },
@@ -1069,6 +1122,7 @@ const styles = StyleSheet.create({
   },
   libraryCardSummary: { alignItems: 'center', flexDirection: 'row', gap: Spacing.two },
   libraryCardTitle: { flex: 1 },
+  bookCardDragging: { opacity: 0.75, transform: [{ scale: 0.98 }] },
   libraryCardChevron: { color: '#117579', width: 16 },
   bookCardTop: { flexDirection: 'row', gap: Spacing.three },
   libraryWorkColumn: { alignItems: 'center', flex: 1, gap: Spacing.two },
@@ -1080,13 +1134,7 @@ const styles = StyleSheet.create({
     textTransform: 'uppercase',
   },
   libraryWorkImage: { aspectRatio: 2 / 3 },
-  providerLine: { marginTop: Spacing.one },
   manualNote: { marginTop: Spacing.one },
-  statusRow: {
-    borderTopColor: '#E0D8CF',
-    borderTopWidth: 1,
-    paddingTop: Spacing.two,
-  },
   libraryActionButton: {
     ...Depth.surface,
     alignItems: 'center',

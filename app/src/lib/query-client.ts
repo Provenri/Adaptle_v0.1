@@ -7,7 +7,6 @@ let persistTimer: ReturnType<typeof setTimeout> | null = null;
 const CACHEABLE_PREFIXES = [
   'daily-puzzle',
   'adaptation-practice',
-  'tmdb-providers-global',
   'book-search',
 ] as const;
 

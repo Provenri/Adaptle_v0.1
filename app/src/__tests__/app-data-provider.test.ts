@@ -1,5 +1,7 @@
 import {
   mergeRemoteLibrary,
+  preserveLibraryOrder,
+  reorderLibraryBook,
   updateBookStatus,
   upsertBookAtFront,
 } from '@/providers/app-data-provider';
@@ -161,5 +163,28 @@ describe('library refresh merging', () => {
 
     expect(result.map((book) => book.isbn13)).toEqual([first.isbn13, second.isbn13]);
     expect(result[1]).toMatchObject({ status: 'FINISHED', savedAt: 100 });
+  });
+
+  it('moves a book to a target shelf position', () => {
+    const books = [0, 1, 2].map((position) => ({
+      ...localBook,
+      isbn13: `978000000000${position}`,
+      title: `Book ${position}`,
+    }));
+
+    expect(
+      reorderLibraryBook(books, books[0].isbn13, books[2].isbn13).map((book) => book.isbn13)
+    ).toEqual([books[1].isbn13, books[2].isbn13, books[0].isbn13]);
+  });
+
+  it('restores the local shelf order after remote synchronization', () => {
+    const first = { ...localBook, isbn13: '9780000000001' };
+    const second = { ...localBook, isbn13: '9780000000002' };
+    const remoteInSavedOrder = [{ ...second, title: 'Updated second' }, { ...first }];
+
+    expect(preserveLibraryOrder(remoteInSavedOrder, [first, second])).toEqual([
+      first,
+      remoteInSavedOrder[0],
+    ]);
   });
 });

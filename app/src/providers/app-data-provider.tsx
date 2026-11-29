@@ -54,6 +54,7 @@ type LibraryContextValue = {
   ) => void;
   updateStatus: (isbn13: string, status: ShelfStatus) => void;
   removeBook: (isbn13: string) => void;
+  reorderBook: (isbn13: string, targetIsbn13: string) => void;
 };
 
 type ScoresContextValue = {
@@ -134,7 +135,10 @@ function LibraryProvider({ children }: { children: ReactNode }) {
         setScores((localScores) => mergeDailyScores(localScores, remoteScores));
         setPracticeScores((localScores) => mergePracticeScores(localScores, remotePracticeScores));
         setBooks((localLibrary) =>
-          overlayPendingLibraryMutations(mergeRemoteLibrary(remoteLibrary, localLibrary))
+          preserveLibraryOrder(
+            overlayPendingLibraryMutations(mergeRemoteLibrary(remoteLibrary, localLibrary)),
+            localLibrary
+          )
         );
         setLibraryError(null);
       } catch (error) {
@@ -202,6 +206,9 @@ function LibraryProvider({ children }: { children: ReactNode }) {
           payload: { isbn13 },
         });
         scheduleSync();
+      },
+      reorderBook: (isbn13, targetIsbn13) => {
+        setBooks((current) => reorderLibraryBook(current, isbn13, targetIsbn13));
       },
     }),
     [books, isLibraryLoading, libraryError, scheduleSync]
@@ -330,6 +337,32 @@ export function updateBookStatus(
   status: ShelfStatus
 ): LibraryBook[] {
   return books.map((book) => (book.isbn13 === isbn13 ? { ...book, status } : book));
+}
+
+export function reorderLibraryBook(
+  books: LibraryBook[],
+  isbn13: string,
+  targetIsbn13: string
+): LibraryBook[] {
+  const sourceIndex = books.findIndex((book) => book.isbn13 === isbn13);
+  const targetIndex = books.findIndex((book) => book.isbn13 === targetIsbn13);
+  if (sourceIndex < 0 || targetIndex < 0 || sourceIndex === targetIndex) return books;
+  const reordered = [...books];
+  const [moved] = reordered.splice(sourceIndex, 1);
+  reordered.splice(targetIndex, 0, moved);
+  return reordered;
+}
+
+export function preserveLibraryOrder(
+  books: LibraryBook[],
+  previouslyOrderedBooks: LibraryBook[]
+): LibraryBook[] {
+  const byIsbn = new Map(books.map((book) => [book.isbn13, book]));
+  const reordered = previouslyOrderedBooks
+    .map((book) => byIsbn.get(book.isbn13))
+    .filter((book): book is LibraryBook => Boolean(book));
+  const orderedIsbns = new Set(reordered.map((book) => book.isbn13));
+  return [...reordered, ...books.filter((book) => !orderedIsbns.has(book.isbn13))];
 }
 
 function overlayPendingLibraryMutations(remote: LibraryBook[]): LibraryBook[] {

@@ -13,7 +13,7 @@ import { LEGAL_CONFIG } from '@/lib/legal';
 import { useStandaloneBack } from '@/hooks/use-standalone-back';
 
 const CONTACT_EMAIL = LEGAL_CONFIG.contactEmail;
-const EFFECTIVE_DATE = '21 November 2026';
+const EFFECTIVE_DATE = '29 November 2026';
 
 export default function PrivacyPolicyScreen() {
   return <PrivacyPolicyContent onBack={useStandaloneBack()} />;
@@ -82,13 +82,15 @@ export function PrivacyPolicyContent({ onBack }: { onBack: () => void }) {
             </PolicyText>
             <PolicyText>
               <PolicyStrong>Your library and game data.</PolicyStrong> We store book ISBNs and
-              factual catalog metadata such as publication year, your shelf status, daily puzzle
-              date, round breakdown, score, and completion time.
+              factual catalog metadata such as publication year, your shelf status, daily and
+              practice puzzle results, points, round breakdown, and completion time.
             </PolicyText>
             <PolicyText>
               <PolicyStrong>Search and ISBN data.</PolicyStrong> Book searches and scanned or typed
               ISBNs are sent to the Adaptle backend to obtain factual book metadata. Search data is
-              not used for advertising.
+              not used for advertising. When you use barcode scanning, the camera is processed
+              on your device to decode the barcode. Adaptle does not store or upload camera images
+              or video.
             </PolicyText>
             <PolicyText>
               <PolicyStrong>Technical data.</PolicyStrong> Backend and distribution services may
@@ -105,8 +107,9 @@ export function PrivacyPolicyContent({ onBack }: { onBack: () => void }) {
             </PolicyText>
             <PolicyText>
               <PolicyStrong>Local device storage.</PolicyStrong> Cached puzzles, your library,
-              scores, pending offline changes, and the anonymous session are stored locally with
-              MMKV so the app works across restarts and offline.
+              scores, recent search responses, pending offline changes, the
+              anonymous session, and your optional guest alias are stored locally with MMKV so the
+              app works across restarts and offline.
             </PolicyText>
           </PolicySection>
 
@@ -115,8 +118,8 @@ export function PrivacyPolicyContent({ onBack }: { onBack: () => void }) {
               We use information only to provide and secure the app: authenticate anonymous
               sessions, load daily puzzles, save and synchronize your shelf and scores, calculate
               streaks, process book searches and ISBN lookups, retrieve factual movie information
-              and streaming availability, maintain service reliability, and respond to support or
-              privacy requests.
+              and artwork, maintain service reliability, and respond to support or privacy
+              requests.
             </PolicyText>
             <PolicyText>
               Adaptle does not sell personal information and does not use your data for behavioral
@@ -132,8 +135,10 @@ export function PrivacyPolicyContent({ onBack }: { onBack: () => void }) {
             </PolicyText>
             <PolicyText>
               <PolicyStrong>The Movie Database (TMDB)</PolicyStrong> receives movie IDs to retrieve
-              factual movie information and watch-provider availability. This product uses the TMDB
-              API but is not endorsed or certified by TMDB. See{' '}
+              factual movie information. Loading TMDB poster images also contacts TMDB
+              image-delivery services, which receive connection information such as your IP
+              address. This product uses the TMDB API but is not endorsed or certified by TMDB.
+              See{' '}
               <Link href="https://www.themoviedb.org/privacy-policy">
                 themoviedb.org/privacy-policy
               </Link>
