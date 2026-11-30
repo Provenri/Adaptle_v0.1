@@ -9,7 +9,7 @@ import { useLibraryData } from '@/providers/app-data-provider';
 import { AddBookContent } from './library';
 
 export default function FindScreen() {
-  const { books, removeBook, saveBook } = useLibraryData();
+  const { books, refreshLibrary, removeBook, saveBook } = useLibraryData();
 
   const addBook = (candidate: BookCandidate) => {
     const existing = findExistingLibraryMatch(books, candidate);
@@ -49,6 +49,7 @@ export default function FindScreen() {
     <AddBookContent
       isBookAdded={(candidate) => Boolean(findExistingLibraryMatch(books, candidate))}
       onAdd={addBook}
+      onPuzzlePrepared={refreshLibrary}
     />
   );
 }

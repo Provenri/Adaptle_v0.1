@@ -604,9 +604,11 @@ function EmptyShelf({ query }: { query: string }) {
 export function AddBookContent({
   isBookAdded = () => false,
   onAdd,
+  onPuzzlePrepared,
 }: {
   isBookAdded?: (candidate: BookCandidate) => boolean;
   onAdd: (candidate: BookCandidate) => void;
+  onPuzzlePrepared?: () => Promise<void>;
 }) {
   const [query, setQuery] = useState('');
   const [submittedQuery, setSubmittedQuery] = useState('');
@@ -624,6 +626,7 @@ export function AddBookContent({
     Record<string, PuzzlePreparationStatus>
   >({});
   const [practiceCandidate, setPracticeCandidate] = useState<BookCandidate | null>(null);
+  const notifiedPuzzleReadyRef = useRef(new Set<string>());
   const [permission, requestPermission] = useCameraPermissions();
   const searchQuery = useQuery({
     queryKey: ['book-search', submittedQuery, adaptationsOnly],
@@ -716,6 +719,20 @@ export function AddBookContent({
       clearInterval(timer);
     };
   }, [preparationJobs]);
+
+  useEffect(() => {
+    for (const job of Object.values(preparationJobs)) {
+      if (
+        job.status === 'READY' &&
+        !notifiedPuzzleReadyRef.current.has(job.isbn13)
+      ) {
+        notifiedPuzzleReadyRef.current.add(job.isbn13);
+        void onPuzzlePrepared?.().catch((error) => {
+          console.warn('Unable to refresh library after puzzle preparation', error);
+        });
+      }
+    }
+  }, [onPuzzlePrepared, preparationJobs]);
 
   const preparePuzzle = async (candidate: BookCandidate) => {
     setPreparationJobs((current) => ({

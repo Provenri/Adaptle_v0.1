@@ -99,7 +99,7 @@ jest.mock('@/lib/supabase', () => ({
   fetchDailyScores: async () => [],
   fetchPracticeScores: async () => [],
   deleteDailyScore: async () => undefined,
-  fetchUserLibrary: async () => [],
+  fetchUserLibrary: jest.fn(async () => []),
   fetchTmdbProviders: async () => ({
     region: 'GLOBAL',
     providers: [
@@ -485,6 +485,29 @@ describe('tab screens', () => {
     expect(
       screen.getByText('Preparing your puzzle. This can take about a minute.')
     ).toBeTruthy();
+  });
+
+  it('refreshes saved library metadata when puzzle preparation becomes ready', async () => {
+    const refreshLibrary = jest.mocked(supabaseModule.fetchUserLibrary);
+    const prepare = jest.mocked(supabaseModule.startPuzzlePreparation);
+    refreshLibrary.mockClear();
+    prepare.mockResolvedValueOnce({
+      isbn13: '9780385547345',
+      status: 'READY',
+      errorMessage: null,
+      updatedAt: new Date().toISOString(),
+    });
+    const screen = await renderScreen(<FindScreen />);
+    await fireEvent.press(
+      screen.getByRole('switch', {
+        name: 'Show search results with screen adaptations only',
+      })
+    );
+    await fireEvent.changeText(screen.getByLabelText('Search book catalog'), 'Project Hail Mary');
+    await fireEvent(screen.getByLabelText('Search book catalog'), 'submitEditing');
+    await fireEvent.press(await screen.findByRole('button', { name: 'Prepare Puzzle' }));
+
+    await waitFor(() => expect(refreshLibrary).toHaveBeenCalledTimes(1));
   });
 
   it('does not expose Puzzle for a book already in the catalog', async () => {

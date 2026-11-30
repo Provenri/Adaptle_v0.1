@@ -56,6 +56,7 @@ type LibraryContextValue = {
   updateStatus: (isbn13: string, status: ShelfStatus) => void;
   removeBook: (isbn13: string) => void;
   reorderBook: (isbn13: string, targetIsbn13: string) => void;
+  refreshLibrary: () => Promise<void>;
 };
 
 type ScoresContextValue = {
@@ -203,6 +204,16 @@ function LibraryProvider({ children }: { children: ReactNode }) {
     }, 500);
   }, []);
 
+  const refreshLibrary = useCallback(async () => {
+    const remoteLibrary = await fetchUserLibrary();
+    setBooks((localLibrary) =>
+      preserveLibraryOrder(
+        overlayPendingLibraryMutations(mergeRemoteLibrary(remoteLibrary, localLibrary)),
+        localLibrary
+      )
+    );
+  }, []);
+
   const libraryValue = useMemo<LibraryContextValue>(
     () => ({
       books,
@@ -238,8 +249,9 @@ function LibraryProvider({ children }: { children: ReactNode }) {
       reorderBook: (isbn13, targetIsbn13) => {
         setBooks((current) => reorderLibraryBook(current, isbn13, targetIsbn13));
       },
+      refreshLibrary,
     }),
-    [books, isLibraryLoading, libraryError, scheduleSync]
+    [books, isLibraryLoading, libraryError, refreshLibrary, scheduleSync]
   );
 
   const scoresValue = useMemo<ScoresContextValue>(
