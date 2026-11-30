@@ -431,7 +431,7 @@ describe('tab screens', () => {
     expect(screen.getByText('Correct premise')).toBeTruthy();
     expect(
       StyleSheet.flatten(screen.getByRole('button', { name: 'Share practice' }).props.style)
-    ).toMatchObject({ backgroundColor: '#A84732' });
+    ).toMatchObject({ backgroundColor: 'transparent' });
     expect(
       screen.getByText('A weary hunter questions humanity while pursuing engineered fugitives.')
     ).toBeTruthy();

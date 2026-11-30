@@ -130,6 +130,7 @@ export function AdaptationPractice({
             icon="like"
             label="Like"
             selected={reaction === 'like'}
+            subtle
             onPress={() => {
               const next = reaction === 'like' ? null : 'like';
               setReaction(next);
@@ -142,6 +143,7 @@ export function AdaptationPractice({
             icon="dislike"
             label="Dislike"
             selected={reaction === 'dislike'}
+            subtle
             onPress={() => {
               const next = reaction === 'dislike' ? null : 'dislike';
               setReaction(next);
@@ -154,6 +156,7 @@ export function AdaptationPractice({
             icon="share"
             label="Share"
             accent
+            subtle
             onPress={() => {
               setShareError(null);
               void sharePracticeChallenge({
@@ -171,6 +174,7 @@ export function AdaptationPractice({
             accessibilityLabel="Close practice"
             icon="close"
             label="Close"
+            subtle
             onPress={onClose}
           />
         </View>
