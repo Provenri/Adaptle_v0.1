@@ -226,6 +226,8 @@ describe('tab screens', () => {
     expect(screen.queryByText('Scan barcode')).toBeNull();
     expect(screen.getByRole('button', { name: 'Surprise me' })).toBeTruthy();
     expect(screen.queryByText('Surprise me')).toBeNull();
+    expect(screen.getByRole('button', { name: 'About adaptations-only search' })).toBeTruthy();
+    expect(screen.queryByText('Adaptations only')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Search' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Close Add Book' })).toBeNull();
   });

@@ -898,34 +898,54 @@ export function AddBookContent({
                     <GiftIcon color="#FFFFFF" size={24} />
                   )}
                 </Pressable>
-              </View>
-              <Pressable
-                accessibilityLabel="Show search results with screen adaptations only"
-                accessibilityRole="switch"
-                accessibilityState={{ checked: adaptationsOnly }}
-                onPress={() => {
-                  setTransientResult(null);
-                  setTransientResultSource(null);
-                  setDismissedResults(new Set());
-                  setAdaptationsOnly((current) => !current);
-                }}
-                style={({ pressed }) => [styles.adaptationToggle, pressed && styles.pressed]}>
-                <ThemedText type="smallBold" style={styles.adaptationToggleText}>
-                  Adaptations only
-                </ThemedText>
-                <View
-                  style={[
-                    styles.toggleTrack,
-                    adaptationsOnly && styles.toggleTrackActive,
-                  ]}>
-                  <View
-                    style={[
-                      styles.toggleThumb,
-                      adaptationsOnly && styles.toggleThumbActive,
-                    ]}
-                  />
+                <View style={styles.adaptationControl}>
+                  <Pressable
+                    accessibilityLabel="About adaptations-only search"
+                    accessibilityRole="button"
+                    hitSlop={8}
+                    onPress={() =>
+                      Alert.alert(
+                        'Adaptations only',
+                        'Turn this on to search only for books with a known screen adaptation.'
+                      )
+                    }
+                    style={({ pressed }) => [
+                      styles.adaptationInfoButton,
+                      pressed && styles.pressed,
+                    ]}>
+                    <ThemedText type="smallBold" style={styles.adaptationInfoText}>
+                      i
+                    </ThemedText>
+                  </Pressable>
+                  <Pressable
+                    accessibilityLabel="Show search results with screen adaptations only"
+                    accessibilityRole="switch"
+                    accessibilityState={{ checked: adaptationsOnly }}
+                    onPress={() => {
+                      setTransientResult(null);
+                      setTransientResultSource(null);
+                      setDismissedResults(new Set());
+                      setAdaptationsOnly((current) => !current);
+                    }}
+                    style={({ pressed }) => [
+                      styles.adaptationToggle,
+                      pressed && styles.pressed,
+                    ]}>
+                    <View
+                      style={[
+                        styles.toggleTrack,
+                        adaptationsOnly && styles.toggleTrackActive,
+                      ]}>
+                      <View
+                        style={[
+                          styles.toggleThumb,
+                          adaptationsOnly && styles.toggleThumbActive,
+                        ]}
+                      />
+                    </View>
+                  </Pressable>
                 </View>
-              </Pressable>
+              </View>
               {permission?.granted === false && (
                 <ThemedText type="small" style={styles.permissionText}>
                   Camera permission is required to scan. You can still search above.
@@ -1566,21 +1586,40 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     width: 56,
   },
+  adaptationControl: {
+    alignItems: 'center',
+    flexShrink: 0,
+    gap: 2,
+    height: 64,
+    justifyContent: 'center',
+  },
+  adaptationInfoButton: {
+    alignItems: 'center',
+    borderColor: '#60646C',
+    borderRadius: 999,
+    borderWidth: 1,
+    height: 16,
+    justifyContent: 'center',
+    width: 16,
+  },
+  adaptationInfoText: {
+    color: '#60646C',
+    fontSize: 10,
+    lineHeight: 12,
+  },
   adaptationToggle: {
     alignItems: 'center',
-    alignSelf: 'flex-start',
-    flexDirection: 'row',
-    gap: Spacing.two,
-    minHeight: 40,
+    height: 44,
+    justifyContent: 'center',
+    width: 44,
   },
-  adaptationToggleText: { color: '#173E32' },
   toggleTrack: {
     backgroundColor: '#C8CECB',
     borderRadius: 999,
-    height: 24,
-    justifyContent: 'center',
-    paddingHorizontal: 2,
-    width: 42,
+    height: 40,
+    justifyContent: 'flex-end',
+    padding: 2,
+    width: 24,
   },
   toggleTrackActive: { backgroundColor: '#117579' },
   toggleThumb: {
@@ -1589,7 +1628,7 @@ const styles = StyleSheet.create({
     height: 20,
     width: 20,
   },
-  toggleThumbActive: { alignSelf: 'flex-end' },
+  toggleThumbActive: { transform: [{ translateY: -16 }] },
   results: { gap: Spacing.three },
   swipeableResult: { overflow: 'hidden' },
   swipeableResultContent: { backgroundColor: '#FFFFFF' },
