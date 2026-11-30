@@ -425,6 +425,14 @@ describe('tab screens', () => {
     expect(
       screen.getByText('A weary hunter questions humanity while pursuing engineered fugitives.')
     ).toBeTruthy();
+    const like = screen.getByRole('button', { name: 'Like practice' });
+    const dislike = screen.getByRole('button', { name: 'Dislike practice' });
+    await fireEvent.press(like);
+    expect(like.props.accessibilityState).toEqual({ selected: true });
+    await fireEvent.press(dislike);
+    expect(like.props.accessibilityState).toEqual({ selected: false });
+    expect(dislike.props.accessibilityState).toEqual({ selected: true });
+    expect(screen.getByRole('button', { name: 'Close practice' })).toBeTruthy();
 
     practiceSpy.mockRestore();
   });

@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Image } from 'expo-image';
 import { useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import Svg, { Path } from 'react-native-svg';
 
 import { PremiseQuestion } from './premise-question';
 import { StoryPremise } from './story-premise';
@@ -13,6 +14,7 @@ import { resolvePracticeAdaptation } from '@/lib/supabase';
 import { getRoundPotential } from '@/lib/game-engine';
 import { sharePracticeChallenge } from '@/lib/practice-sharing';
 import { useScores } from '@/providers/app-data-provider';
+import { localStorage } from '@/lib/local-storage';
 
 export function AdaptationPractice({
   isbn13,
@@ -50,6 +52,9 @@ export function AdaptationPractice({
   const [hintsUsed, setHintsUsed] = useState(0);
   const [selected, setSelected] = useState<string | null>(null);
   const [shareError, setShareError] = useState<string | null>(null);
+  const [reaction, setReaction] = useState<'like' | 'dislike' | null>(() =>
+    localStorage.get<'like' | 'dislike'>(`practice-reaction-${isbn13}`)
+  );
   const { savePracticeScore } = useScores();
   const scoreSaved = useRef(false);
 
@@ -119,28 +124,61 @@ export function AdaptationPractice({
           </ThemedText>
         </View>
         <StoryPremise text={details.storyPremise} />
-        <PracticeButton
-          label="Share practice"
-          onPress={() => {
-            setShareError(null);
-            void sharePracticeChallenge({
-              isbn13: details.isbn13,
-              title: details.title,
-              author: details.author,
-              movieTitle: details.movieTitle,
-              tmdbId: details.tmdbId ?? undefined,
-            }).catch((error) =>
-              setShareError(error instanceof Error ? error.message : 'Unable to share practice.')
-            );
-          }}
-          accent
-        />
+        <View style={styles.completionActions}>
+          <PracticeAction
+            accessibilityLabel="Like practice"
+            icon="like"
+            label="Like"
+            selected={reaction === 'like'}
+            onPress={() => {
+              const next = reaction === 'like' ? null : 'like';
+              setReaction(next);
+              if (next) localStorage.set(`practice-reaction-${details.isbn13}`, next);
+              else localStorage.remove(`practice-reaction-${details.isbn13}`);
+            }}
+          />
+          <PracticeAction
+            accessibilityLabel="Dislike practice"
+            icon="dislike"
+            label="Dislike"
+            selected={reaction === 'dislike'}
+            onPress={() => {
+              const next = reaction === 'dislike' ? null : 'dislike';
+              setReaction(next);
+              if (next) localStorage.set(`practice-reaction-${details.isbn13}`, next);
+              else localStorage.remove(`practice-reaction-${details.isbn13}`);
+            }}
+          />
+          <PracticeAction
+            accessibilityLabel="Share practice"
+            icon="share"
+            label="Share"
+            accent
+            onPress={() => {
+              setShareError(null);
+              void sharePracticeChallenge({
+                isbn13: details.isbn13,
+                title: details.title,
+                author: details.author,
+                movieTitle: details.movieTitle,
+                tmdbId: details.tmdbId ?? undefined,
+              }).catch((error) =>
+                setShareError(error instanceof Error ? error.message : 'Unable to share practice.')
+              );
+            }}
+          />
+          <PracticeAction
+            accessibilityLabel="Close practice"
+            icon="close"
+            label="Close"
+            onPress={onClose}
+          />
+        </View>
         {shareError ? (
           <ThemedText accessibilityRole="alert" type="small" style={styles.wrong}>
             {shareError}
           </ThemedText>
         ) : null}
-        <PracticeButton label="Close practice" onPress={onClose} />
       </ScrollView>
     );
   }
@@ -203,6 +241,81 @@ function PracticeButton({
   );
 }
 
+function PracticeAction({
+  accessibilityLabel,
+  icon,
+  label,
+  onPress,
+  accent = false,
+  selected = false,
+}: {
+  accessibilityLabel: string;
+  icon: 'like' | 'dislike' | 'share' | 'close';
+  label: string;
+  onPress: () => void;
+  accent?: boolean;
+  selected?: boolean;
+}) {
+  return (
+    <Pressable
+      accessibilityLabel={accessibilityLabel}
+      accessibilityRole="button"
+      accessibilityState={{ selected }}
+      onPress={onPress}
+      style={({ pressed }) => [
+        styles.actionButton,
+        accent && styles.actionButtonAccent,
+        selected && styles.actionButtonSelected,
+        pressed && styles.actionButtonPressed,
+      ]}>
+      <PracticeActionIcon type={icon} />
+      <ThemedText type="smallBold" style={styles.actionButtonText}>
+        {label}
+      </ThemedText>
+    </Pressable>
+  );
+}
+
+function PracticeActionIcon({ type }: { type: 'like' | 'dislike' | 'share' | 'close' }) {
+  if (type === 'close') {
+    return (
+      <Svg aria-hidden fill="none" height={20} viewBox="0 0 24 24" width={20}>
+        <Path d="m6 6 12 12M18 6 6 18" stroke="#FFFFFF" strokeLinecap="round" strokeWidth="2" />
+      </Svg>
+    );
+  }
+  if (type === 'share') {
+    return (
+      <Svg aria-hidden fill="none" height={20} viewBox="0 0 24 24" width={20}>
+        <Path
+          d="M18 8a3 3 0 1 0-2.8-4A3 3 0 0 0 18 8ZM6 15a3 3 0 1 0 0 6 3 3 0 0 0 0-6Zm12 1a3 3 0 1 0 0 6 3 3 0 0 0 0-6ZM8.7 16.5l6.6-3.7M8.7 7.5l6.6 3.7"
+          stroke="#FFFFFF"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          strokeWidth="2"
+        />
+      </Svg>
+    );
+  }
+  return (
+    <Svg
+      aria-hidden
+      fill="none"
+      height={20}
+      style={type === 'dislike' ? styles.dislikeIcon : undefined}
+      viewBox="0 0 24 24"
+      width={20}>
+      <Path
+        d="M7 10v10H3V10h4Zm0 0 4-7c.8 0 2 .7 2 2v3h5.2a2 2 0 0 1 2 2.4l-1.4 7A3.2 3.2 0 0 1 15.7 20H7"
+        stroke="#FFFFFF"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        strokeWidth="2"
+      />
+    </Svg>
+  );
+}
+
 const styles = StyleSheet.create({
   content: { gap: Spacing.three, padding: Spacing.four },
   status: {
@@ -251,4 +364,22 @@ const styles = StyleSheet.create({
   buttonAccent: { backgroundColor: '#A84732' },
   buttonSecondary: { backgroundColor: 'transparent', borderColor: '#173E32', borderWidth: 1 },
   buttonSecondaryText: { color: '#173E32' },
+  completionActions: { flexDirection: 'row', gap: Spacing.two },
+  actionButton: {
+    ...Depth.surface,
+    alignItems: 'center',
+    backgroundColor: '#173E32',
+    borderRadius: 14,
+    flex: 1,
+    gap: Spacing.one,
+    justifyContent: 'center',
+    minHeight: 64,
+    paddingHorizontal: Spacing.one,
+    paddingVertical: Spacing.two,
+  },
+  actionButtonAccent: { backgroundColor: '#A84732' },
+  actionButtonSelected: { backgroundColor: '#117579' },
+  actionButtonPressed: { opacity: 0.72, transform: [{ scale: 0.98 }] },
+  actionButtonText: { color: '#FFFFFF', textAlign: 'center' },
+  dislikeIcon: { transform: [{ rotate: '180deg' }] },
 });
