@@ -22,12 +22,15 @@ export async function completePuzzleJson<T>(request: JsonRequest): Promise<T> {
 async function completeAnthropicJson<T>(request: JsonRequest): Promise<T> {
   const apiKey = Deno.env.get('ANTHROPIC_API_KEY');
   if (!apiKey) throw new Error('Anthropic is not configured');
+  const workspaceId = Deno.env.get('ANTHROPIC_WORKSPACE_ID');
+  if (!workspaceId) throw new Error('Anthropic workspace is not configured');
   const response = await fetch('https://api.anthropic.com/v1/messages', {
     method: 'POST',
     headers: {
       'anthropic-version': '2026-10-21',
       'content-type': 'application/json',
       'x-api-key': apiKey,
+      'anthropic-workspace-id': workspaceId,
     },
     signal: AbortSignal.timeout(60_000),
     body: JSON.stringify({
@@ -96,7 +99,12 @@ function sanitizeAnthropicSchema(value: unknown): unknown {
   if (!value || typeof value !== 'object') return value;
   const sanitized: Record<string, unknown> = {};
   for (const [key, child] of Object.entries(value)) {
-    if (key === 'maxLength' || key === 'minLength') continue;
+    if (
+      key === 'maxLength' ||
+      key === 'minLength' ||
+      key === 'minItems' ||
+      key === 'maxItems'
+    ) continue;
     sanitized[key] = sanitizeAnthropicSchema(child);
   }
   return sanitized;

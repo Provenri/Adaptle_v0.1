@@ -75,15 +75,44 @@ export async function expandCatalog(options: {
   }
 
   const existingState = readExistingState(options.target, options.batchSize);
-  const sourcePairs = existingState
+  let sourcePairs = existingState
     ? readCheckpoint("01-wikidata-pairs-full", WikidataPairSchema)
     : await fetchSourceCandidates();
+  if (
+    existingState &&
+    recentCount(existingState.accepted) < Math.round(options.batchSize * 0.8)
+  ) {
+    sourcePairs = [
+      ...new Map(
+        [...sourcePairs, ...(await fetchRecentSourceCandidates())].map((pair) => [
+          pair.isbn13,
+          pair,
+        ]),
+      ).values(),
+    ];
+    writeCheckpoint("01-wikidata-pairs-full", sourcePairs);
+  }
   const sourceFingerprint = fingerprint(sourcePairs.map((pair) => pair.isbn13));
   const state = readOrCreateState(
     options.target,
     options.batchSize,
     adaptedCount,
     sourceFingerprint,
+  );
+  const retryableRejects = new Set(
+    state.rejected
+      .filter((rejection) => {
+        if (rejection.stage !== "premise") return false;
+        const source = sourcePairs.find((pair) => pair.isbn13 === rejection.isbn13);
+        const rejectionCount = state.rejected.filter(
+          (item) => item.isbn13 === rejection.isbn13 && item.stage === "premise",
+        ).length;
+        return (source?.movieReleaseYear ?? 0) >= 1996 && rejectionCount < 2;
+      })
+      .map((rejection) => rejection.isbn13),
+  );
+  state.processedIsbns = state.processedIsbns.filter(
+    (isbn13) => !retryableRejects.has(isbn13),
   );
   state.accepted = state.accepted.filter(
     (book) =>
@@ -256,6 +285,35 @@ async function fetchSourceCandidates() {
   writeCheckpoint("01-wikidata-pairs-full", pairs);
   writeCheckpoint("01-wikidata-pairs", pairs);
   return pairs;
+}
+
+async function fetchRecentSourceCandidates() {
+  const ranges = [
+    { from: 1996, to: 2005 },
+    { from: 2006, to: 2015 },
+    { from: 2016 },
+  ] as const;
+  const candidates: z.infer<typeof WikidataPairSchema>[] = [];
+  for (const range of ranges) {
+    const query = buildSparqlQuery({
+      limit: SOURCE_LIMIT,
+      englishOnly: true,
+      popularFirst: true,
+      filmYearFrom: range.from,
+      filmYearTo: "to" in range ? range.to : undefined,
+    });
+    const response = await fetchJson<SparqlResponse>(
+      `${SPARQL_ENDPOINT}?query=${encodeURIComponent(query)}`,
+      {
+        headers: { Accept: "application/sparql-results+json" },
+        retries: 4,
+        retryDelayMs: 3_000,
+      },
+    );
+    if (!response) throw new Error("Wikidata returned no recent expansion candidates.");
+    candidates.push(...parseSparqlResults(response));
+  }
+  return [...new Map(candidates.map((pair) => [pair.isbn13, pair])).values()];
 }
 
 async function verifyCandidateWindow(

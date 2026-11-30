@@ -33,6 +33,7 @@ export function createLlmClient(): LlmJsonClient {
 
 function createAnthropicClient(): LlmJsonClient {
   const apiKey = requireEnv('ANTHROPIC_API_KEY');
+  const workspaceId = requireEnv('ANTHROPIC_WORKSPACE_ID');
   const model = optionalEnv('LLM_MODEL', 'claude-haiku-5-5');
   const effort = optionalEnv('LLM_EFFORT', 'medium');
 
@@ -46,6 +47,7 @@ function createAnthropicClient(): LlmJsonClient {
           headers: {
             'x-api-key': apiKey,
             'anthropic-version': '2026-10-21',
+            'anthropic-workspace-id': workspaceId,
           },
           body: {
             model,
@@ -121,7 +123,12 @@ function sanitizeAnthropicSchema(value: unknown): unknown {
   if (!value || typeof value !== 'object') return value;
   const sanitized: Record<string, unknown> = {};
   for (const [key, child] of Object.entries(value)) {
-    if (key === 'maxLength' || key === 'minLength') continue;
+    if (
+      key === 'maxLength' ||
+      key === 'minLength' ||
+      key === 'minItems' ||
+      key === 'maxItems'
+    ) continue;
     sanitized[key] = sanitizeAnthropicSchema(child);
   }
   return sanitized;
