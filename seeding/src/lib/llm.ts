@@ -80,7 +80,7 @@ function createAnthropicClient(): LlmJsonClient {
 
 export function createOpenAiClient(): LlmJsonClient {
   const apiKey = requireEnv('OPENAI_API_KEY');
-  const model = optionalEnv('OPENAI_MODEL', 'gpt-5-mini');
+  const model = optionalEnv('OPENAI_MODEL', 'gpt-6.1-terra');
 
   return {
     model,

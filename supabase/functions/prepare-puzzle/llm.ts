@@ -69,7 +69,7 @@ async function completeOpenAiJson<T>(request: JsonRequest): Promise<T> {
     },
     signal: AbortSignal.timeout(60_000),
     body: JSON.stringify({
-      model: Deno.env.get('OPENAI_MODEL') ?? 'gpt-5-mini',
+      model: Deno.env.get('OPENAI_MODEL') ?? 'gpt-6.1-terra',
       messages: [
         { role: 'system', content: request.system },
         { role: 'user', content: request.prompt },
