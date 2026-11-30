@@ -965,11 +965,17 @@ export function AddBookContent({
                       <View style={styles.resultCard}>
                         {transientResultSource === 'surprise' ? (
                           <View style={styles.surpriseHint}>
-                            <ThemedText type="small" themeColor="textSecondary">
+                            <ThemedText
+                              type="small"
+                              themeColor="textSecondary"
+                              style={styles.surpriseHintText}>
                               Surprise pick, press
                             </ThemedText>
                             <GiftIcon color="#A84732" size={16} />
-                            <ThemedText type="small" themeColor="textSecondary">
+                            <ThemedText
+                              type="small"
+                              themeColor="textSecondary"
+                              style={styles.surpriseHintText}>
                               to retry
                             </ThemedText>
                           </View>
@@ -1590,9 +1596,11 @@ const styles = StyleSheet.create({
   surpriseHint: {
     alignItems: 'center',
     flexDirection: 'row',
+    flexWrap: 'wrap',
     gap: Spacing.one,
     justifyContent: 'center',
   },
+  surpriseHintText: { flexShrink: 0 },
   resultActions: { gap: Spacing.two },
   resultPuzzleButton: {
     alignItems: 'center',
