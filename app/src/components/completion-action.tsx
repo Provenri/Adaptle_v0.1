@@ -1,5 +1,6 @@
 import { Pressable, StyleSheet } from 'react-native';
 import Svg, { Circle, Path } from 'react-native-svg';
+import * as Haptics from 'expo-haptics';
 
 import { ThemedText } from './themed-text';
 
@@ -27,23 +28,29 @@ export function CompletionAction({
       accessibilityLabel={accessibilityLabel}
       accessibilityRole="button"
       accessibilityState={{ selected }}
-      onPress={onPress}
+      onPress={() => {
+        void Haptics.selectionAsync?.();
+        onPress();
+      }}
       style={({ pressed }) => [
         styles.actionButton,
         subtle && styles.actionButtonSubtle,
         accent && (subtle ? styles.actionButtonAccentSubtle : styles.actionButtonAccent),
-        selected && (subtle ? styles.actionButtonSelectedSubtle : styles.actionButtonSelected),
         pressed && styles.actionButtonPressed,
       ]}>
       <CompletionActionIcon
         type={icon}
-        color={subtle ? (accent ? '#A84732' : '#60646C') : '#FFFFFF'}
+        color={
+          selected ? '#117579' : subtle ? (accent ? '#A84732' : '#60646C') : '#FFFFFF'
+        }
+        filled={selected && (icon === 'like' || icon === 'dislike')}
       />
       <ThemedText
         type="smallBold"
         style={[
           styles.actionButtonText,
           subtle && (accent ? styles.actionButtonTextAccent : styles.actionButtonTextSubtle),
+          selected && styles.actionButtonTextSelected,
         ]}>
         {label}
       </ThemedText>
@@ -54,9 +61,11 @@ export function CompletionAction({
 function CompletionActionIcon({
   type,
   color,
+  filled = false,
 }: {
   type: CompletionActionKind;
   color: string;
+  filled?: boolean;
 }) {
   if (type === 'close') {
     return (
@@ -85,6 +94,7 @@ function CompletionActionIcon({
       width={20}>
       <Path
         d="M7 10v10H3V10h4Zm0 0 4-7c.8 0 2 .7 2 2v3h5.2a2 2 0 0 1 2 2.4l-1.4 7A3.2 3.2 0 0 1 15.7 20H7"
+        fill={filled ? color : 'none'}
         stroke={color}
         strokeLinecap="round"
         strokeLinejoin="round"
@@ -113,11 +123,10 @@ const styles = StyleSheet.create({
   },
   actionButtonAccent: { backgroundColor: '#A84732' },
   actionButtonAccentSubtle: { backgroundColor: 'transparent' },
-  actionButtonSelected: { backgroundColor: '#117579' },
-  actionButtonSelectedSubtle: { backgroundColor: '#E6F1ED', borderRadius: 999 },
   actionButtonPressed: { opacity: 0.65, transform: [{ scale: 0.98 }] },
   actionButtonText: { color: '#FFFFFF', textAlign: 'center' },
   actionButtonTextSubtle: { color: '#60646C' },
   actionButtonTextAccent: { color: '#A84732' },
+  actionButtonTextSelected: { color: '#117579' },
   dislikeIcon: { transform: [{ rotate: '180deg' }] },
 });

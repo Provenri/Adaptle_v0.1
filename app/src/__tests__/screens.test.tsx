@@ -28,6 +28,7 @@ let mockCanGoBack = false;
 jest.mock('expo-haptics', () => ({
   ImpactFeedbackStyle: { Medium: 'Medium' },
   impactAsync: jest.fn(async () => undefined),
+  selectionAsync: jest.fn(async () => undefined),
 }));
 
 jest.mock('@/lib/local-storage', () => {
