@@ -164,7 +164,7 @@ Deno.serve(async (request) => {
         ready: false,
       });
     }
-    if (existingJob?.status === 'FAILED' && existingJob.attempt_count >= 3) {
+    if (existingJob?.status === 'FAILED' && existingJob.attempt_count >= 5) {
       return errorResponse('Puzzle preparation failed after multiple attempts.', 409);
     }
     if (await isRateLimited(userId, service)) {
@@ -471,7 +471,7 @@ async function generatePuzzle(catalog: CatalogRow): Promise<GeneratedPuzzle> {
       'Create original, spoiler-free, factual adaptation puzzle content. Never copy publisher blurbs or movie synopses.',
     prompt: buildGenerationPrompt(catalog),
   });
-  const validated = validateGeneratedPuzzle(generated);
+  const validated = validateGeneratedPuzzle(generated, { validateDecoyLength: false });
   const review = await openAiJson<{ premise_decoys: string[] }>({
     apiKey,
     model,
@@ -552,7 +552,7 @@ Return:
 - premise_short: one factual sentence no longer than 70 characters
 - premise_decoys: exactly two false premises, each plausible for the ${
     catalog.genre ?? 'book genre'
-  } and close in length/style
+  }; each must be 60%-150% of the correct premise length
 - premise_keywords: two to four concise spoiler-free phrases
 Do not use the title, author, director, character names, creators, twists, or endings in the answer.`;
 }

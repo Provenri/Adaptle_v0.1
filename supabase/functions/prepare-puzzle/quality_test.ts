@@ -40,3 +40,14 @@ Deno.test('rejects oversized generated fields instead of truncating them', () =>
     })
   );
 });
+
+Deno.test('allows initial long decoys before the review pass', () => {
+  const result = validateGeneratedPuzzle({
+    ...validPuzzle,
+    premise_decoys: [
+      'A large expedition uncovers a forgotten civilization beneath an isolated polar station.',
+      'A gifted engineer travels across a distant moon to rescue a stranded research crew.',
+    ],
+  }, { validateDecoyLength: false });
+  if (result.premise_decoys.length !== 2) throw new Error('Expected two decoys');
+});

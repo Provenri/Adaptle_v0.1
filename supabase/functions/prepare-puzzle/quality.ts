@@ -7,7 +7,10 @@ export type GeneratedPuzzle = {
   premise_keywords: string[];
 };
 
-export function validateGeneratedPuzzle(value: unknown): GeneratedPuzzle {
+export function validateGeneratedPuzzle(
+  value: unknown,
+  options: { validateDecoyLength?: boolean } = {},
+): GeneratedPuzzle {
   if (!value || typeof value !== 'object') throw new Error('Generated puzzle is not an object');
   const raw = value as Record<string, unknown>;
   const puzzle: GeneratedPuzzle = {
@@ -15,7 +18,11 @@ export function validateGeneratedPuzzle(value: unknown): GeneratedPuzzle {
     setting_hint: requiredLine(raw.setting_hint, 120),
     character_hint: requiredLine(raw.character_hint, 160),
     premise_short: requiredLine(raw.premise_short, 70),
-    premise_decoys: requiredStringArray(raw.premise_decoys, 2, 70),
+    premise_decoys: requiredStringArray(
+      raw.premise_decoys,
+      2,
+      options.validateDecoyLength === false ? 240 : 70,
+    ),
     premise_keywords: requiredStringArray(raw.premise_keywords, 4, 24),
   };
   const labels = [puzzle.premise_short, ...puzzle.premise_decoys].map(normalizeLabel);
@@ -28,10 +35,11 @@ export function validateGeneratedPuzzle(value: unknown): GeneratedPuzzle {
     puzzle.premise_decoys.length !== 2 ||
     puzzle.premise_keywords.length < 2 ||
     new Set(labels).size !== 3 ||
-    puzzle.premise_decoys.some((decoy) => {
-      const ratio = decoy.length / puzzle.premise_short.length;
-      return ratio < 0.6 || ratio > 1.5;
-    })
+    (options.validateDecoyLength !== false &&
+      puzzle.premise_decoys.some((decoy) => {
+        const ratio = decoy.length / puzzle.premise_short.length;
+        return ratio < 0.6 || ratio > 1.5;
+      }))
   ) {
     throw new Error('Generated puzzle content failed validation');
   }
