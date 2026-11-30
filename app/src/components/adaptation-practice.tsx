@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Image } from 'expo-image';
 import { useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
-import Svg, { Path } from 'react-native-svg';
+import Svg, { Circle, Path } from 'react-native-svg';
 
 import { PremiseQuestion } from './premise-question';
 import { StoryPremise } from './story-premise';
@@ -287,13 +287,10 @@ function PracticeActionIcon({ type }: { type: 'like' | 'dislike' | 'share' | 'cl
   if (type === 'share') {
     return (
       <Svg aria-hidden fill="none" height={20} viewBox="0 0 24 24" width={20}>
-        <Path
-          d="M18 8a3 3 0 1 0-2.8-4A3 3 0 0 0 18 8ZM6 15a3 3 0 1 0 0 6 3 3 0 0 0 0-6Zm12 1a3 3 0 1 0 0 6 3 3 0 0 0 0-6ZM8.7 16.5l6.6-3.7M8.7 7.5l6.6 3.7"
-          stroke="#FFFFFF"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          strokeWidth="2"
-        />
+        <Path d="m8.7 10.6 6.6-3.8M8.7 13.4l6.6 3.8" stroke="#FFFFFF" strokeWidth="2" />
+        <Circle cx="6" cy="12" r="3" stroke="#FFFFFF" strokeWidth="2" />
+        <Circle cx="18" cy="5" r="3" stroke="#FFFFFF" strokeWidth="2" />
+        <Circle cx="18" cy="19" r="3" stroke="#FFFFFF" strokeWidth="2" />
       </Svg>
     );
   }
