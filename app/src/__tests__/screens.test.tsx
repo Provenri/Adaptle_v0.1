@@ -22,6 +22,7 @@ import type { BookCandidate } from '@/data/library-data';
 
 const mockReplace = jest.fn();
 const mockBack = jest.fn();
+const mockPush = jest.fn();
 let mockCanGoBack = false;
 
 jest.mock('expo-haptics', () => ({
@@ -84,6 +85,7 @@ jest.mock('@/lib/local-storage', () => {
 
 jest.mock('expo-router', () => ({
   Link: ({ children }: { children: React.ReactNode }) => children,
+  router: { push: mockPush },
   useLocalSearchParams: () => ({}),
   useRouter: () => ({
     canGoBack: () => mockCanGoBack,
@@ -312,6 +314,14 @@ describe('tab screens', () => {
     expect(screen.getByLabelText('Adaptle Daily complete header')).toBeTruthy();
     expect(screen.queryByRole('progressbar')).toBeNull();
     expect(screen.queryByText(/books? saved to your shelf today/)).toBeNull();
+    const like = screen.getByRole('button', { name: 'Like daily score' });
+    const dislike = screen.getByRole('button', { name: 'Dislike daily score' });
+    await fireEvent.press(like);
+    expect(like.props.accessibilityState).toEqual({ selected: true });
+    await fireEvent.press(dislike);
+    expect(dislike.props.accessibilityState).toEqual({ selected: true });
+    expect(screen.getByRole('button', { name: 'Share daily score card' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Close daily score' })).toBeTruthy();
   });
 
   it('renders the Library screen without profile links', async () => {

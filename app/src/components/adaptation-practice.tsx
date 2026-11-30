@@ -2,7 +2,6 @@ import { useQuery } from '@tanstack/react-query';
 import { Image } from 'expo-image';
 import { useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
-import Svg, { Circle, Path } from 'react-native-svg';
 
 import { PremiseQuestion } from './premise-question';
 import { StoryPremise } from './story-premise';
@@ -15,6 +14,7 @@ import { getRoundPotential } from '@/lib/game-engine';
 import { sharePracticeChallenge } from '@/lib/practice-sharing';
 import { useScores } from '@/providers/app-data-provider';
 import { localStorage } from '@/lib/local-storage';
+import { CompletionAction } from './completion-action';
 
 export function AdaptationPractice({
   isbn13,
@@ -125,7 +125,7 @@ export function AdaptationPractice({
         </View>
         <StoryPremise text={details.storyPremise} />
         <View style={styles.completionActions}>
-          <PracticeAction
+          <CompletionAction
             accessibilityLabel="Like practice"
             icon="like"
             label="Like"
@@ -137,7 +137,7 @@ export function AdaptationPractice({
               else localStorage.remove(`practice-reaction-${details.isbn13}`);
             }}
           />
-          <PracticeAction
+          <CompletionAction
             accessibilityLabel="Dislike practice"
             icon="dislike"
             label="Dislike"
@@ -149,7 +149,7 @@ export function AdaptationPractice({
               else localStorage.remove(`practice-reaction-${details.isbn13}`);
             }}
           />
-          <PracticeAction
+          <CompletionAction
             accessibilityLabel="Share practice"
             icon="share"
             label="Share"
@@ -167,7 +167,7 @@ export function AdaptationPractice({
               );
             }}
           />
-          <PracticeAction
+          <CompletionAction
             accessibilityLabel="Close practice"
             icon="close"
             label="Close"
@@ -241,78 +241,6 @@ function PracticeButton({
   );
 }
 
-function PracticeAction({
-  accessibilityLabel,
-  icon,
-  label,
-  onPress,
-  accent = false,
-  selected = false,
-}: {
-  accessibilityLabel: string;
-  icon: 'like' | 'dislike' | 'share' | 'close';
-  label: string;
-  onPress: () => void;
-  accent?: boolean;
-  selected?: boolean;
-}) {
-  return (
-    <Pressable
-      accessibilityLabel={accessibilityLabel}
-      accessibilityRole="button"
-      accessibilityState={{ selected }}
-      onPress={onPress}
-      style={({ pressed }) => [
-        styles.actionButton,
-        accent && styles.actionButtonAccent,
-        selected && styles.actionButtonSelected,
-        pressed && styles.actionButtonPressed,
-      ]}>
-      <PracticeActionIcon type={icon} />
-      <ThemedText type="smallBold" style={styles.actionButtonText}>
-        {label}
-      </ThemedText>
-    </Pressable>
-  );
-}
-
-function PracticeActionIcon({ type }: { type: 'like' | 'dislike' | 'share' | 'close' }) {
-  if (type === 'close') {
-    return (
-      <Svg aria-hidden fill="none" height={20} viewBox="0 0 24 24" width={20}>
-        <Path d="m6 6 12 12M18 6 6 18" stroke="#FFFFFF" strokeLinecap="round" strokeWidth="2" />
-      </Svg>
-    );
-  }
-  if (type === 'share') {
-    return (
-      <Svg aria-hidden fill="none" height={20} viewBox="0 0 24 24" width={20}>
-        <Path d="m8.7 10.6 6.6-3.8M8.7 13.4l6.6 3.8" stroke="#FFFFFF" strokeWidth="2" />
-        <Circle cx="6" cy="12" r="3" stroke="#FFFFFF" strokeWidth="2" />
-        <Circle cx="18" cy="5" r="3" stroke="#FFFFFF" strokeWidth="2" />
-        <Circle cx="18" cy="19" r="3" stroke="#FFFFFF" strokeWidth="2" />
-      </Svg>
-    );
-  }
-  return (
-    <Svg
-      aria-hidden
-      fill="none"
-      height={20}
-      style={type === 'dislike' ? styles.dislikeIcon : undefined}
-      viewBox="0 0 24 24"
-      width={20}>
-      <Path
-        d="M7 10v10H3V10h4Zm0 0 4-7c.8 0 2 .7 2 2v3h5.2a2 2 0 0 1 2 2.4l-1.4 7A3.2 3.2 0 0 1 15.7 20H7"
-        stroke="#FFFFFF"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        strokeWidth="2"
-      />
-    </Svg>
-  );
-}
-
 const styles = StyleSheet.create({
   content: { gap: Spacing.three, padding: Spacing.four },
   status: {
@@ -362,21 +290,4 @@ const styles = StyleSheet.create({
   buttonSecondary: { backgroundColor: 'transparent', borderColor: '#173E32', borderWidth: 1 },
   buttonSecondaryText: { color: '#173E32' },
   completionActions: { flexDirection: 'row', gap: Spacing.two },
-  actionButton: {
-    ...Depth.surface,
-    alignItems: 'center',
-    backgroundColor: '#173E32',
-    borderRadius: 14,
-    flex: 1,
-    gap: Spacing.one,
-    justifyContent: 'center',
-    minHeight: 64,
-    paddingHorizontal: Spacing.one,
-    paddingVertical: Spacing.two,
-  },
-  actionButtonAccent: { backgroundColor: '#A84732' },
-  actionButtonSelected: { backgroundColor: '#117579' },
-  actionButtonPressed: { opacity: 0.72, transform: [{ scale: 0.98 }] },
-  actionButtonText: { color: '#FFFFFF', textAlign: 'center' },
-  dislikeIcon: { transform: [{ rotate: '180deg' }] },
 });

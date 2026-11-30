@@ -37,6 +37,8 @@ import {
 import { createDailyScore, currentPuzzleDate } from '@/lib/scores';
 import { localStorage } from '@/lib/local-storage';
 import { useDailyPuzzle, useLibraryData, useScores } from '@/providers/app-data-provider';
+import { CompletionAction } from '@/components/completion-action';
+import { router } from 'expo-router';
 
 type ShelfStatus = 'TO_BE_READ' | 'READING' | 'FINISHED';
 
@@ -704,6 +706,9 @@ function SummaryView({
 }) {
   const scoreCard = useRef<ViewShotRef>(null);
   const [shareError, setShareError] = useState<string | null>(null);
+  const [reaction, setReaction] = useState<'like' | 'dislike' | null>(() =>
+    localStorage.get<'like' | 'dislike'>(`daily-reaction-${puzzleDate}`)
+  );
   const shareText = createScoreShareText(puzzleDate, total, breakdown, streak, savedCount);
 
   const share = async () => {
@@ -744,7 +749,49 @@ function SummaryView({
           </ThemedText>
         </View>
       </ViewShot>
-      <PrimaryButton label="Share daily score card" onPress={share} />
+      <View style={styles.dailyCompletionActions}>
+        <CompletionAction
+          accessibilityLabel="Like daily score"
+          icon="like"
+          label="Like"
+          selected={reaction === 'like'}
+          subtle
+          onPress={() => {
+            const next = reaction === 'like' ? null : 'like';
+            setReaction(next);
+            if (next) localStorage.set(`daily-reaction-${puzzleDate}`, next);
+            else localStorage.remove(`daily-reaction-${puzzleDate}`);
+          }}
+        />
+        <CompletionAction
+          accessibilityLabel="Dislike daily score"
+          icon="dislike"
+          label="Dislike"
+          selected={reaction === 'dislike'}
+          subtle
+          onPress={() => {
+            const next = reaction === 'dislike' ? null : 'dislike';
+            setReaction(next);
+            if (next) localStorage.set(`daily-reaction-${puzzleDate}`, next);
+            else localStorage.remove(`daily-reaction-${puzzleDate}`);
+          }}
+        />
+        <CompletionAction
+          accessibilityLabel="Share daily score card"
+          accent
+          icon="share"
+          label="Share"
+          onPress={() => void share()}
+          subtle
+        />
+        <CompletionAction
+          accessibilityLabel="Close daily score"
+          icon="close"
+          label="Close"
+          onPress={() => router.push('/library')}
+          subtle
+        />
+      </View>
       {shareError ? (
         <ThemedText accessibilityRole="alert" type="small" style={styles.wrongText}>
           {shareError}
@@ -1172,6 +1219,12 @@ const styles = StyleSheet.create({
   },
   summaryStack: {
     gap: Spacing.four,
+  },
+  dailyCompletionActions: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    gap: Spacing.one,
+    paddingHorizontal: Spacing.two,
   },
   shareCard: {
     alignItems: 'center',
