@@ -88,7 +88,7 @@ export default function ProfileScreen() {
                   {puzzleTotalPoints}
                 </ThemedText>
                 <ThemedText type="small" themeColor="textSecondary" style={styles.statLabel}>
-                  Total points
+                  Puzzle total points
                 </ThemedText>
               </View>
               <View style={styles.stat}>

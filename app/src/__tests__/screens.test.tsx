@@ -364,7 +364,7 @@ describe('tab screens', () => {
     expect(await screen.findByText('Atticus 550')).toBeTruthy();
     expect(await screen.findByText('00000000-0000-4000-8000-000000000001')).toBeTruthy();
     expect(screen.getByText('GUEST')).toBeTruthy();
-    expect(screen.getByText('Total points')).toBeTruthy();
+    expect(screen.getByText('Puzzle total points')).toBeTruthy();
     expect(screen.getByText('Puzzles completed')).toBeTruthy();
     expect(screen.getByText('Day streak')).toBeTruthy();
     expect(screen.getByText('Practice total points')).toBeTruthy();
