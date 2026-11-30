@@ -4,7 +4,8 @@ import { type GeneratedPuzzle, validateGeneratedPuzzle } from './quality.ts';
 const MAX_BODY_BYTES = 16_384;
 const RATE_LIMIT = 5;
 const RATE_WINDOW_MS = 24 * 60 * 60 * 1000;
-const GENERATION_TIMEOUT_MS = 45_000;
+const GENERATION_TIMEOUT_MS = 30_000;
+const GENERATION_ATTEMPTS = 2;
 const STALE_JOB_MS = 3 * 60 * 1000;
 
 type JobStatus = 'QUEUED' | 'PROCESSING' | 'READY' | 'FAILED';
@@ -412,7 +413,7 @@ async function processJob(
     if (!row) throw new Error('Catalog item no longer exists');
     const catalog = catalogFromRow(row);
     await verifyTmdbAdaptation(catalog.tmdbId, catalog.movieTitle);
-    const generated = await generatePuzzle(catalog);
+    const generated = await generatePuzzleWithRetry(catalog);
     await saveGeneratedPuzzle(isbn13, generated, service);
     await patchJob(isbn13, {
       status: 'READY',
@@ -481,6 +482,27 @@ async function generatePuzzle(catalog: CatalogRow): Promise<GeneratedPuzzle> {
     prompt: buildReviewPrompt(catalog, validated),
   });
   return validateGeneratedPuzzle({ ...validated, premise_decoys: review.premise_decoys });
+}
+
+async function generatePuzzleWithRetry(catalog: CatalogRow): Promise<GeneratedPuzzle> {
+  let lastError: unknown;
+  for (let attempt = 0; attempt < GENERATION_ATTEMPTS; attempt += 1) {
+    try {
+      return await generatePuzzle(catalog);
+    } catch (error) {
+      lastError = error;
+      if (attempt + 1 < GENERATION_ATTEMPTS) {
+        console.warn(
+          `Puzzle generation retry ${attempt + 1} for ${catalog.isbn13}`,
+          error,
+        );
+        await new Promise((resolve) => setTimeout(resolve, 1_000));
+      }
+    }
+  }
+  throw lastError instanceof Error
+    ? lastError
+    : new Error('Puzzle generation failed after retries');
 }
 
 async function openAiJson<T>(options: {
