@@ -796,11 +796,7 @@ function SummaryView({
         <ThemedText accessibilityRole="alert" type="small" style={styles.wrongText}>
           {shareError}
         </ThemedText>
-      ) : (
-        <ThemedText type="small" themeColor="textSecondary" style={styles.centered}>
-          Shares the generated score image when supported.
-        </ThemedText>
-      )}
+      ) : null}
       <View style={styles.breakdownSection}>
         <View style={styles.shareDivider} />
         <ThemedText type="smallBold" themeColor="textSecondary" style={styles.centered}>
