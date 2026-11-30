@@ -882,22 +882,6 @@ export function AddBookContent({
                   style={[styles.searchInput, styles.modalSearchInput]}
                   value={query}
                 />
-                <Pressable
-                  accessibilityLabel="Surprise me"
-                  accessibilityRole="button"
-                  accessibilityState={{ busy: isSurprising }}
-                  disabled={isSurprising}
-                  onPress={() => void showSurpriseBook()}
-                  style={({ pressed }) => [
-                    styles.surpriseButton,
-                    pressed && styles.pressed,
-                  ]}>
-                  {isSurprising ? (
-                    <ActivityIndicator color="#FFFFFF" size="small" />
-                  ) : (
-                    <GiftIcon color="#FFFFFF" size={24} />
-                  )}
-                </Pressable>
                 <View style={styles.adaptationControl}>
                   <Pressable
                     accessibilityLabel="About adaptations-only search"
@@ -945,6 +929,22 @@ export function AddBookContent({
                     </View>
                   </Pressable>
                 </View>
+                <Pressable
+                  accessibilityLabel="Surprise me"
+                  accessibilityRole="button"
+                  accessibilityState={{ busy: isSurprising }}
+                  disabled={isSurprising}
+                  onPress={() => void showSurpriseBook()}
+                  style={({ pressed }) => [
+                    styles.surpriseButton,
+                    pressed && styles.pressed,
+                  ]}>
+                  {isSurprising ? (
+                    <ActivityIndicator color="#FFFFFF" size="small" />
+                  ) : (
+                    <GiftIcon color="#FFFFFF" size={24} />
+                  )}
+                </Pressable>
               </View>
               {permission?.granted === false && (
                 <ThemedText type="small" style={styles.permissionText}>
