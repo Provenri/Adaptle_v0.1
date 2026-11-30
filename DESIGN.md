@@ -163,14 +163,21 @@ components:
 - `Find a Book` is a dedicated catalog page that reuses the Add Book search, filters, surprise, scan, and result layout.
 - The Find search field does not autofocus; the software keyboard opens only after the user taps it.
 - Adding a book from `Find a Book` keeps the user on the catalog page.
-- Surprise and scan are equal-width pill actions below the search bar, with icons and labels: wrapped gift in terracotta and barcode in teal.
+- The Find catalog includes an `Adaptations only` switch. When enabled, the server first checks
+  playable `catalog_items`, then searches external book sources and resolves confirmed
+  adaptations before returning results.
+- The Scan barcode action is a circular icon-only button aligned with the Find a Book header. The
+  Surprise action is a circular terracotta gift-icon button aligned beside the search field.
 - Completed shared practices offer replay, sharing, and a platform-aware Continue in Adaptle action; native external links fall back to the store when needed.
 - Completed shared practice actions use a full-width primary Share button followed by equal-width secondary actions in one aligned action group.
 - Find shows Popular on Adaptle as a horizontal compact-card row with All time and This week views. Cold-start cards are labeled recommended and show no fabricated reader count.
 - Search and Surprise me results appear above the popular row, within the vertically scrollable Find page.
-- Transient Search, Scan, and Surprise results use the Library paired-card format: 112px typographic source-book artwork and TMDB poster (or typographic fallback), followed by a prominent Add to library state.
+- Transient Search, Scan, and Surprise results use the Library paired-card format: 112px typographic source-book artwork and TMDB poster (or a clearly labeled no-adaptation placeholder), followed by a prominent Add to library state.
 - Source-book artwork uses the existing typographic covers; do not request or display external publisher cover images.
 - Search, barcode, and Surprise me result cards can be swiped left to dismiss without changing the saved Library.
+- Search results with confirmed adaptation metadata but incomplete puzzle content offer `Prepare
+  Puzzle`. Preparation runs in the background, reports progress without blocking navigation, and
+  becomes `Puzzle` only after all required hints, choices, and keywords pass validation.
 
 ### Primary button
 
@@ -205,7 +212,7 @@ components:
 - Library cards are collapsed by default into a one-line title/status summary with an expand control.
 - Keep collapsed Library cards separated by a compact 8px list gap.
 - Collapsed Library cards can be long-pressed and dragged vertically to change shelf order; expanded cards remain stationary while their actions are in use. Dragging near the list edge scrolls the shelf, and the new local order is saved on drop.
-- Expanded Library cards use two equal columns: `SOURCE BOOK` on the left with typographic artwork and Status; `SCREEN` on the right with the TMDB poster (or typographic fallback) and Puzzle. Metadata is not repeated below either artwork.
+- Expanded Library cards use two equal columns: `SOURCE BOOK` on the left with typographic artwork and Status; `SCREEN` on the right with the TMDB poster (or a clearly labeled no-adaptation/unavailable-poster placeholder) and Puzzle. Metadata is not repeated below either artwork.
 - Keep both Library artwork areas and their white Status and Puzzle pill actions at 112px wide, with the artwork at a 2:3 ratio. Do not show streaming providers until book and movie availability can be presented together.
 - Find Search, Scan, and Surprise results use paired typographic-book/TMDB artwork. Popular and Recommended cards use typographic book covers only; puzzle/practice source-book artwork remains typographic.
 - Leave a small gap between the Library header and its four shelf filter pills.

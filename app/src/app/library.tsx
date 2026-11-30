@@ -37,9 +37,12 @@ import {
   type ShelfStatus,
 } from '@/data/library-data';
 import {
+  fetchPuzzlePreparationStatus,
   fetchPopularBooks,
   getSurpriseBook,
   searchBookCatalog,
+  startPuzzlePreparation,
+  type PuzzlePreparationStatus,
   type PopularBook,
 } from '@/lib/supabase';
 import { useLibraryData } from '@/providers/app-data-provider';
@@ -520,9 +523,6 @@ function LibraryBookCard({
             SCREEN
           </ThemedText>
           <BookPosterCover
-            author={book.author}
-            coverTheme={book.coverTheme}
-            genre={book.genre}
             title={book.title}
             moviePosterPath={book.moviePosterPath}
             movieTitle={book.movieTitle}
@@ -611,23 +611,37 @@ export function AddBookContent({
   const [query, setQuery] = useState('');
   const [submittedQuery, setSubmittedQuery] = useState('');
   const [transientResult, setTransientResult] = useState<BookCandidate | null>(null);
+  const [transientResultSource, setTransientResultSource] = useState<'scan' | 'surprise' | null>(
+    null
+  );
   const [dismissedResults, setDismissedResults] = useState<Set<string>>(() => new Set());
   const [isSurprising, setIsSurprising] = useState(false);
   const [scanning, setScanning] = useState(false);
+  const [adaptationsOnly, setAdaptationsOnly] = useState(false);
   const [popularWindow, setPopularWindow] = useState<'all' | 'week'>('all');
   const [scanError, setScanError] = useState<string | null>(null);
+  const [preparationJobs, setPreparationJobs] = useState<
+    Record<string, PuzzlePreparationStatus>
+  >({});
+  const [practiceCandidate, setPracticeCandidate] = useState<BookCandidate | null>(null);
   const [permission, requestPermission] = useCameraPermissions();
   const searchQuery = useQuery({
-    queryKey: ['book-search', submittedQuery],
-    queryFn: ({ signal }) => searchBookCatalog(submittedQuery, false, false, signal),
+    queryKey: ['book-search', submittedQuery, adaptationsOnly],
+    queryFn: ({ signal }) => searchBookCatalog(submittedQuery, adaptationsOnly, false, signal),
     enabled: submittedQuery.length >= 2,
     staleTime: 5 * 60 * 1000,
   });
   const results = (transientResult ? [transientResult] : (searchQuery.data ?? []))
     .filter((candidate) => !dismissedResults.has(candidate.isbn13))
+    .filter((candidate) => Boolean(transientResult) || !adaptationsOnly || candidate.hasAdaptation)
     .filter(
       (candidate, index, all) => all.findIndex((item) => item.isbn13 === candidate.isbn13) === index
     );
+  const incompleteAdaptationsKey = results
+    .filter((candidate) => candidate.hasAdaptation && !hasPlayableAdaptation(candidate))
+    .map((candidate) => candidate.isbn13)
+    .sort()
+    .join('|');
   const popularQuery = useQuery({
     queryKey: ['popular-books', popularWindow],
     queryFn: ({ signal }) => fetchPopularBooks(popularWindow === 'week' ? 7 : null, signal),
@@ -637,6 +651,98 @@ export function AddBookContent({
   const popularTitle = popularBooks.some((book) => book.rankingSource === 'organic')
     ? 'Popular on Adaptle'
     : 'Recommended to get started';
+
+  useEffect(() => {
+    const isbns = incompleteAdaptationsKey.split('|').filter(Boolean);
+    if (isbns.length === 0) return;
+    let disposed = false;
+    void Promise.all(
+      isbns.map(async (isbn13) => {
+        try {
+          const job = await fetchPuzzlePreparationStatus(isbn13);
+          return job ? ([isbn13, job] as const) : null;
+        } catch (error) {
+          console.warn('Unable to load puzzle preparation status', error);
+          return null;
+        }
+      })
+    ).then((entries) => {
+      if (disposed) return;
+      const jobs = Object.fromEntries(
+        entries.filter(
+          (entry): entry is readonly [string, PuzzlePreparationStatus] => entry !== null
+        )
+      ) as Record<
+        string,
+        PuzzlePreparationStatus
+      >;
+      setPreparationJobs((current) => ({ ...current, ...jobs }));
+    });
+    return () => {
+      disposed = true;
+    };
+  }, [incompleteAdaptationsKey]);
+
+  useEffect(() => {
+    const pendingIsbns = Object.values(preparationJobs)
+      .filter((job) => job.status === 'QUEUED' || job.status === 'PROCESSING')
+      .map((job) => job.isbn13);
+    if (pendingIsbns.length === 0) return;
+    let disposed = false;
+    const timer = setInterval(() => {
+      void Promise.all(
+        pendingIsbns.map(async (isbn13) => {
+          try {
+            return await fetchPuzzlePreparationStatus(isbn13);
+          } catch (error) {
+            console.warn('Unable to refresh puzzle preparation status', error);
+            return null;
+          }
+        })
+      ).then((jobs) => {
+        if (disposed) return;
+        setPreparationJobs((current) => ({
+          ...current,
+          ...Object.fromEntries(
+            jobs
+              .filter((job): job is PuzzlePreparationStatus => job !== null)
+              .map((job) => [job.isbn13, job])
+          ),
+        }));
+      });
+    }, 3_000);
+    return () => {
+      disposed = true;
+      clearInterval(timer);
+    };
+  }, [preparationJobs]);
+
+  const preparePuzzle = async (candidate: BookCandidate) => {
+    setPreparationJobs((current) => ({
+      ...current,
+      [candidate.isbn13]: {
+        isbn13: candidate.isbn13,
+        status: 'QUEUED',
+        errorMessage: null,
+        updatedAt: new Date().toISOString(),
+      },
+    }));
+    try {
+      const job = await startPuzzlePreparation(candidate);
+      setPreparationJobs((current) => ({ ...current, [candidate.isbn13]: job }));
+    } catch (error) {
+      setPreparationJobs((current) => ({
+        ...current,
+        [candidate.isbn13]: {
+          isbn13: candidate.isbn13,
+          status: 'FAILED',
+          errorMessage:
+            error instanceof Error ? error.message : 'Unable to prepare this puzzle right now.',
+          updatedAt: new Date().toISOString(),
+        },
+      }));
+    }
+  };
 
   const startScanning = async () => {
     setScanError(null);
@@ -649,6 +755,7 @@ export function AddBookContent({
   const submitSearch = () => {
     if (query.trim().length < 2) return;
     setTransientResult(null);
+    setTransientResultSource(null);
     setDismissedResults(new Set());
     if (query.trim() === submittedQuery) {
       void searchQuery.refetch();
@@ -663,7 +770,9 @@ export function AddBookContent({
     try {
       const candidate = await getSurpriseBook();
       if (candidate) {
+        setDismissedResults(new Set());
         setTransientResult(candidate);
+        setTransientResultSource('surprise');
         setSubmittedQuery('');
       } else {
         setScanError('No surprise adaptation is available right now.');
@@ -682,7 +791,9 @@ export function AddBookContent({
     try {
       const candidates = await searchBookCatalog(isbn13);
       if (candidates[0]) {
+        setDismissedResults(new Set());
         setTransientResult(candidates[0]);
+        setTransientResultSource('scan');
         setSubmittedQuery('');
       } else {
         setScanError('No book was found for that ISBN.');
@@ -730,7 +841,18 @@ export function AddBookContent({
                     Find a Book
                   </ThemedText>
                 </View>
-                <View style={styles.headingAction} />
+                <View style={styles.headingAction}>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="Scan barcode"
+                    onPress={startScanning}
+                    style={({ pressed }) => [
+                      styles.headerScanButton,
+                      pressed && styles.pressed,
+                    ]}>
+                    <BarcodeIcon color="#163C32" size={28} />
+                  </Pressable>
+                </View>
               </View>
               <View style={styles.searchRow}>
                 <TextInput
@@ -744,43 +866,49 @@ export function AddBookContent({
                   value={query}
                 />
                 <Pressable
+                  accessibilityLabel="Surprise me"
                   accessibilityRole="button"
-                  accessibilityState={{ disabled: query.trim().length < 2 }}
-                  onPress={submitSearch}
+                  accessibilityState={{ busy: isSurprising }}
+                  disabled={isSurprising}
+                  onPress={() => void showSurpriseBook()}
                   style={({ pressed }) => [
-                    styles.searchButton,
-                    query.trim().length < 2 && styles.disabledButton,
+                    styles.surpriseButton,
                     pressed && styles.pressed,
                   ]}>
-                  <ThemedText type="smallBold" style={styles.lightText}>
-                    Search
-                  </ThemedText>
+                  {isSurprising ? (
+                    <ActivityIndicator color="#FFFFFF" size="small" />
+                  ) : (
+                    <GiftIcon color="#FFFFFF" size={24} />
+                  )}
                 </Pressable>
               </View>
-            <View style={styles.discoveryActions}>
-                <Pressable
-                accessibilityRole="button"
-                onPress={startScanning}
-                style={({ pressed }) => [styles.scanButton, pressed && styles.pressed]}>
-                <BarcodeIcon color="#FFFFFF" size={22} />
-                <ThemedText type="smallBold" style={styles.discoveryActionText}>
-                  Scan barcode
-                  </ThemedText>
-                </Pressable>
-                <Pressable
-                accessibilityRole="button"
-                onPress={() => void showSurpriseBook()}
-                style={({ pressed }) => [styles.surpriseButton, pressed && styles.pressed]}>
-                {isSurprising ? (
-                  <ActivityIndicator color="#FFFFFF" size="small" />
-                ) : (
-                  <GiftIcon color="#FFFFFF" size={22} />
-                )}
-                <ThemedText type="smallBold" style={styles.discoveryActionText}>
-                  Surprise me
-                  </ThemedText>
+              <Pressable
+                accessibilityLabel="Show search results with screen adaptations only"
+                accessibilityRole="switch"
+                accessibilityState={{ checked: adaptationsOnly }}
+                onPress={() => {
+                  setTransientResult(null);
+                  setTransientResultSource(null);
+                  setDismissedResults(new Set());
+                  setAdaptationsOnly((current) => !current);
+                }}
+                style={({ pressed }) => [styles.adaptationToggle, pressed && styles.pressed]}>
+                <ThemedText type="smallBold" style={styles.adaptationToggleText}>
+                  Adaptations only
+                </ThemedText>
+                <View
+                  style={[
+                    styles.toggleTrack,
+                    adaptationsOnly && styles.toggleTrackActive,
+                  ]}>
+                  <View
+                    style={[
+                      styles.toggleThumb,
+                      adaptationsOnly && styles.toggleThumbActive,
+                    ]}
+                  />
+                </View>
               </Pressable>
-                  </View>
               {permission?.granted === false && (
                 <ThemedText type="small" style={styles.permissionText}>
                   Camera permission is required to scan. You can still search above.
@@ -817,6 +945,15 @@ export function AddBookContent({
                 ) : null}
                 {results.map((candidate) => {
                   const added = isBookAdded(candidate);
+                  const preparationJob = preparationJobs[candidate.isbn13];
+                  const puzzleReady =
+                    hasPlayableAdaptation(candidate) || preparationJob?.status === 'READY';
+                  const puzzlePending =
+                    preparationJob?.status === 'QUEUED' ||
+                    preparationJob?.status === 'PROCESSING';
+                  const canPrepare =
+                    Boolean(candidate.hasAdaptation && candidate.tmdbId && candidate.movieTitle) &&
+                    !puzzleReady;
                   return (
                     <SwipeableResult
                       onDismiss={() =>
@@ -824,6 +961,17 @@ export function AddBookContent({
                       }
                       key={candidate.isbn13}>
                       <View style={styles.resultCard}>
+                        {transientResultSource === 'surprise' ? (
+                          <View style={styles.surpriseHint}>
+                            <ThemedText type="small" themeColor="textSecondary">
+                              Surprise pick, press
+                            </ThemedText>
+                            <GiftIcon color="#A84732" size={16} />
+                            <ThemedText type="small" themeColor="textSecondary">
+                              to retry
+                            </ThemedText>
+                          </View>
+                        ) : null}
                         <View style={styles.bookCardTop}>
                           <View style={styles.libraryWorkColumn}>
                             <ThemedText type="smallBold" style={styles.libraryWorkLabel}>
@@ -843,9 +991,6 @@ export function AddBookContent({
                               SCREEN
                             </ThemedText>
                             <BookPosterCover
-                              author={candidate.author}
-                              coverTheme={candidate.coverTheme}
-                              genre={candidate.genre}
                               title={candidate.title}
                               moviePosterPath={candidate.moviePosterPath}
                               movieTitle={candidate.movieTitle}
@@ -853,22 +998,77 @@ export function AddBookContent({
                             />
                           </View>
                         </View>
-                        <Pressable
-                          accessibilityRole="button"
-                          accessibilityState={{ disabled: added }}
-                          disabled={added}
-                          onPress={() => onAdd(candidate)}
-                          style={({ pressed }) => [
-                            styles.resultAddButton,
-                            added && styles.resultAddButtonAdded,
-                            pressed && !added && styles.pressed,
-                          ]}>
+                        <View style={styles.resultActions}>
+                          {puzzleReady ? (
+                            <Pressable
+                              accessibilityLabel="Puzzle"
+                              accessibilityRole="button"
+                              onPress={() => setPracticeCandidate(candidate)}
+                              style={({ pressed }) => [
+                                styles.resultPuzzleButton,
+                                pressed && styles.pressed,
+                              ]}>
+                              <ThemedText type="smallBold" style={styles.resultAddText}>
+                                Puzzle
+                              </ThemedText>
+                            </Pressable>
+                          ) : canPrepare ? (
+                            <Pressable
+                              accessibilityRole="button"
+                              accessibilityState={{
+                                busy: puzzlePending,
+                                disabled: puzzlePending,
+                              }}
+                              disabled={puzzlePending}
+                              onPress={() => void preparePuzzle(candidate)}
+                              style={({ pressed }) => [
+                                styles.resultPuzzleButton,
+                                puzzlePending && styles.disabledButton,
+                                pressed && !puzzlePending && styles.pressed,
+                              ]}>
+                              <ThemedText type="smallBold" style={styles.resultAddText}>
+                                {puzzlePending
+                                  ? 'Preparing puzzle…'
+                                  : preparationJob?.status === 'FAILED'
+                                    ? 'Retry puzzle preparation'
+                                    : 'Prepare Puzzle'}
+                              </ThemedText>
+                            </Pressable>
+                          ) : null}
+                          <Pressable
+                            accessibilityRole="button"
+                            accessibilityState={{ disabled: added }}
+                            disabled={added}
+                            onPress={() => onAdd(candidate)}
+                            style={({ pressed }) => [
+                              styles.resultAddButton,
+                              added && styles.resultAddButtonAdded,
+                              pressed && !added && styles.pressed,
+                            ]}>
+                            <ThemedText
+                              type="smallBold"
+                              style={added ? styles.resultAddTextAdded : styles.resultAddText}>
+                              {added ? 'Added to library' : 'Add to library'}
+                            </ThemedText>
+                          </Pressable>
+                        </View>
+                        {puzzlePending ? (
                           <ThemedText
-                            type="smallBold"
-                            style={added ? styles.resultAddTextAdded : styles.resultAddText}>
-                            {added ? 'Added to library' : 'Add to library'}
+                            accessibilityLiveRegion="polite"
+                            type="small"
+                            themeColor="textSecondary"
+                            style={styles.centered}>
+                            Preparing your puzzle. This can take about a minute.
                           </ThemedText>
-                        </Pressable>
+                        ) : preparationJob?.status === 'FAILED' &&
+                          preparationJob.errorMessage ? (
+                          <ThemedText
+                            accessibilityRole="alert"
+                            type="small"
+                            style={styles.errorText}>
+                            {preparationJob.errorMessage}
+                          </ThemedText>
+                        ) : null}
                       </View>
                     </SwipeableResult>
                   );
@@ -946,6 +1146,23 @@ export function AddBookContent({
             </ScrollView>
                   )}
       </SafeAreaView>
+      <Modal
+        animationType="slide"
+        onRequestClose={() => setPracticeCandidate(null)}
+        presentationStyle="fullScreen"
+        visible={practiceCandidate !== null}>
+        {practiceCandidate ? (
+          <SafeAreaView style={styles.modalSafeArea}>
+            <AdaptationPractice
+              author={practiceCandidate.author}
+              isbn13={practiceCandidate.isbn13}
+              onClose={() => setPracticeCandidate(null)}
+              title={practiceCandidate.title}
+              tmdbId={practiceCandidate.tmdbId}
+            />
+          </SafeAreaView>
+        ) : null}
+      </Modal>
     </ThemedView>
   );
 }
@@ -1296,17 +1513,15 @@ const styles = StyleSheet.create({
     flex: 1,
     minWidth: 0,
   },
-  searchButton: {
-    ...Depth.raised,
+  headerScanButton: {
     alignItems: 'center',
-    alignSelf: 'stretch',
-    backgroundColor: '#117579',
-    borderRadius: 14,
+    backgroundColor: '#FFFFFF',
+    borderColor: '#D9DFDB',
+    borderRadius: 999,
+    borderWidth: 1,
+    height: 56,
     justifyContent: 'center',
-    paddingHorizontal: Spacing.three,
-  },
-  disabledButton: {
-    opacity: 0.45,
+    width: 56,
   },
   loadingRow: {
     alignItems: 'center',
@@ -1315,29 +1530,39 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     padding: Spacing.three,
   },
-  scanButton: {
-    alignItems: 'center',
-    backgroundColor: '#117579',
-    borderRadius: 999,
-    flex: 1,
-    flexDirection: 'row',
-    gap: Spacing.two,
-    height: 56,
-    justifyContent: 'center',
-    paddingHorizontal: Spacing.three,
-  },
   surpriseButton: {
+    ...Depth.raised,
     alignItems: 'center',
     backgroundColor: '#A84732',
     borderRadius: 999,
-    flex: 1,
-    flexDirection: 'row',
-    gap: Spacing.two,
     height: 56,
     justifyContent: 'center',
-    paddingHorizontal: Spacing.three,
+    width: 56,
   },
-  discoveryActionText: { color: '#FFFFFF' },
+  adaptationToggle: {
+    alignItems: 'center',
+    alignSelf: 'flex-start',
+    flexDirection: 'row',
+    gap: Spacing.two,
+    minHeight: 40,
+  },
+  adaptationToggleText: { color: '#173E32' },
+  toggleTrack: {
+    backgroundColor: '#C8CECB',
+    borderRadius: 999,
+    height: 24,
+    justifyContent: 'center',
+    paddingHorizontal: 2,
+    width: 42,
+  },
+  toggleTrackActive: { backgroundColor: '#117579' },
+  toggleThumb: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 999,
+    height: 20,
+    width: 20,
+  },
+  toggleThumbActive: { alignSelf: 'flex-end' },
   results: { gap: Spacing.three },
   swipeableResult: { overflow: 'hidden' },
   swipeableResultContent: { backgroundColor: '#FFFFFF' },
@@ -1360,12 +1585,28 @@ const styles = StyleSheet.create({
     gap: Spacing.three,
     padding: Spacing.three,
   },
+  surpriseHint: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    gap: Spacing.one,
+    justifyContent: 'center',
+  },
+  resultActions: { gap: Spacing.two },
+  resultPuzzleButton: {
+    alignItems: 'center',
+    backgroundColor: '#173E32',
+    borderRadius: 999,
+    justifyContent: 'center',
+    minHeight: 40,
+    paddingHorizontal: Spacing.three,
+    width: '100%',
+  },
+  disabledButton: { opacity: 0.6 },
   resultAddButton: {
     alignItems: 'center',
     backgroundColor: '#117579',
     borderRadius: 999,
     justifyContent: 'center',
-    marginTop: Spacing.one,
     minHeight: 40,
     paddingHorizontal: Spacing.three,
     width: '100%',

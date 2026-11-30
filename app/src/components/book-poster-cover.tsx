@@ -3,26 +3,23 @@ import { useState } from 'react';
 import type { DimensionValue } from 'react-native';
 import { StyleSheet, View } from 'react-native';
 
-import { TypographicCover, type CoverTheme } from './typographic-cover';
+import { ThemedText } from './themed-text';
 
 export function BookPosterCover({
   moviePosterPath,
   movieTitle,
   title,
-  author,
-  genre,
-  coverTheme,
   width,
 }: {
   moviePosterPath?: string | null;
   movieTitle?: string | null;
   title: string;
-  author: string;
-  genre?: string | null;
-  coverTheme: CoverTheme;
   width: DimensionValue;
 }) {
   const [failed, setFailed] = useState(false);
+  const unavailableText = movieTitle
+    ? 'Screen poster unavailable'
+    : 'No screen adaptation available';
   if (moviePosterPath && !failed) {
     return (
       <View style={[styles.poster, { width }]}>
@@ -37,17 +34,29 @@ export function BookPosterCover({
     );
   }
   return (
-    <TypographicCover
-      author={author}
-      coverTheme={coverTheme}
-      genre={genre}
-      title={title}
-      width={width}
-    />
+    <View
+      accessibilityLabel={unavailableText}
+      accessibilityRole="image"
+      style={[styles.unavailable, { width }]}>
+      <ThemedText type="smallBold" style={styles.unavailableText}>
+        {unavailableText}
+      </ThemedText>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
   poster: { aspectRatio: 2 / 3, borderRadius: 8, overflow: 'hidden' },
   image: { height: '100%', width: '100%' },
+  unavailable: {
+    alignItems: 'center',
+    aspectRatio: 2 / 3,
+    backgroundColor: '#F4EEE6',
+    borderColor: '#D9DFDB',
+    borderRadius: 8,
+    borderWidth: 1,
+    justifyContent: 'center',
+    padding: 12,
+  },
+  unavailableText: { color: '#60646C', textAlign: 'center' },
 });

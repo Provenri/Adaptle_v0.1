@@ -41,7 +41,10 @@ Verify:
 - Schedule the service-only ISBN cover cleanup function and test the ISBN block operation against a non-user-facing sample.
 - Every future scheduled day has exactly five playable books, a 3 recent / 2 older mix, and exactly one eligible Common Thread; use `hybrid-schedule` and `generate-schedule-threads` before any schedule apply.
 - Anonymous authentication is enabled.
-- `booksearch-proxy` and `tmdb-proxy` are active.
+- `booksearch-proxy`, `tmdb-proxy`, and `prepare-puzzle` are active.
+- The `prepare-puzzle` Edge Function has service-role, TMDB, and OpenAI secrets configured server-side.
+- Verify puzzle preparation is idempotent, returns immediately, becomes ready within the timeout,
+  and exposes no partial content or server secrets.
 - Verify a playable library practice exposes “Share practice” and its universal `/practice?isbn=...` URL works on a clean browser without exposing premises or hints in share metadata.
 - RLS still limits personal tables to the authenticated user.
 - The development-only replay control is absent from production behavior.

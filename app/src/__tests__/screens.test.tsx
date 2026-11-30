@@ -18,6 +18,7 @@ import * as supabaseModule from '@/lib/supabase';
 import { queryClient } from '@/lib/query-client';
 import { createScoreShareText } from '@/lib/score-sharing';
 import { AppDataProvider } from '@/providers/app-data-provider';
+import type { BookCandidate } from '@/data/library-data';
 
 const mockReplace = jest.fn();
 const mockBack = jest.fn();
@@ -106,7 +107,7 @@ jest.mock('@/lib/supabase', () => ({
       { name: 'Apple TV', logoPath: null, regionCount: 38 },
     ],
   }),
-  searchBookCatalog: jest.fn(async () => [
+  searchBookCatalog: jest.fn(async (_query: string, adaptationsOnly = false) => [
     {
       isbn13: '9780385547345',
       title: 'Project Hail Mary',
@@ -117,8 +118,23 @@ jest.mock('@/lib/supabase', () => ({
       publicationYear: 2021,
       subjects: ['Science fiction', 'Space'],
       source: 'openlibrary_manual',
+      ...(adaptationsOnly
+        ? {
+            hasAdaptation: true,
+            tmdbId: 84773,
+            movieTitle: 'Project Hail Mary',
+            releaseYear: 2026,
+          }
+        : {}),
     },
   ]),
+  fetchPuzzlePreparationStatus: jest.fn(async () => null),
+  startPuzzlePreparation: jest.fn(async (candidate: BookCandidate) => ({
+    isbn13: candidate.isbn13,
+    status: 'QUEUED' as const,
+    errorMessage: null,
+    updatedAt: new Date().toISOString(),
+  })),
   fetchPopularBooks: async () => [
     {
       isbn13: '9780441172719',
@@ -205,6 +221,11 @@ describe('tab screens', () => {
 
     expect(screen.getByText('Find a Book')).toBeTruthy();
     expect(screen.getByLabelText('Search book catalog').props.autoFocus).not.toBe(true);
+    expect(screen.getByRole('button', { name: 'Scan barcode' })).toBeTruthy();
+    expect(screen.queryByText('Scan barcode')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Surprise me' })).toBeTruthy();
+    expect(screen.queryByText('Surprise me')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Search' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Close Add Book' })).toBeNull();
   });
 
@@ -407,7 +428,7 @@ describe('tab screens', () => {
   it('adds a book from search results', async () => {
     const screen = await renderScreen(<FindScreen />);
     await fireEvent.changeText(screen.getByLabelText('Search book catalog'), 'Project Hail Mary');
-    await fireEvent.press(screen.getByRole('button', { name: 'Search' }));
+    await fireEvent(screen.getByLabelText('Search book catalog'), 'submitEditing');
     expect(await screen.findByText('SOURCE BOOK')).toBeTruthy();
     expect(screen.queryByText('Andy Weir · 2021')).toBeNull();
     await fireEvent.press(await screen.findByRole('button', { name: 'Add to library' }));
@@ -422,13 +443,46 @@ describe('tab screens', () => {
     search.mockClear();
     const screen = await renderScreen(<FindScreen />);
     await fireEvent.changeText(screen.getByLabelText('Search book catalog'), 'Dune');
-    await fireEvent.press(screen.getByRole('button', { name: 'Search' }));
+    await fireEvent(screen.getByLabelText('Search book catalog'), 'submitEditing');
     await waitFor(() =>
       expect(search).toHaveBeenCalledWith('Dune', false, false, expect.anything())
     );
-    expect(screen.queryByRole('switch')).toBeNull();
+    expect(
+      screen.getByRole('switch', {
+        name: 'Show search results with screen adaptations only',
+      })
+    ).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Surprise me' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Scan barcode' })).toBeTruthy();
+  });
+
+  it('restores adaptation-only catalog searching and queues missing puzzle content', async () => {
+    const search = jest.mocked(supabaseModule.searchBookCatalog);
+    const prepare = jest.mocked(supabaseModule.startPuzzlePreparation);
+    search.mockClear();
+    prepare.mockClear();
+    const screen = await renderScreen(<FindScreen />);
+    const adaptationsOnly = screen.getByRole('switch', {
+      name: 'Show search results with screen adaptations only',
+    });
+    expect(adaptationsOnly.props.accessibilityState).toEqual({ checked: false });
+
+    await fireEvent.press(adaptationsOnly);
+    await fireEvent.changeText(screen.getByLabelText('Search book catalog'), 'Project Hail Mary');
+    await fireEvent(screen.getByLabelText('Search book catalog'), 'submitEditing');
+
+    await waitFor(() =>
+      expect(search).toHaveBeenCalledWith('Project Hail Mary', true, false, expect.anything())
+    );
+    const prepareButton = await screen.findByRole('button', { name: 'Prepare Puzzle' });
+    await fireEvent.press(prepareButton);
+    expect(prepare).toHaveBeenCalledWith(
+      expect.objectContaining({ isbn13: '9780385547345' })
+    );
+    expect(await screen.findByText('Preparing puzzle…')).toBeTruthy();
+    expect(
+      screen.getByText('Preparing your puzzle. This can take about a minute.')
+    ).toBeTruthy();
   });
 
   it('adds a popular book from the compact recommendation row', async () => {
@@ -446,6 +500,8 @@ describe('tab screens', () => {
     const screen = await renderScreen(<FindScreen />);
     await fireEvent.press(screen.getByRole('button', { name: /Surprise me/ }));
 
+    expect(await screen.findByText('Surprise pick, press')).toBeTruthy();
+    expect(screen.getByText('to retry')).toBeTruthy();
     expect(
       (await screen.findAllByLabelText('Dune, by Frank Herbert, Science fiction')).length
     ).toBeGreaterThan(0);
@@ -454,10 +510,12 @@ describe('tab screens', () => {
   it('supports dismissing a transient search result without adding it', async () => {
     const screen = await renderScreen(<FindScreen />);
     await fireEvent.changeText(screen.getByLabelText('Search book catalog'), 'Project Hail Mary');
-    await fireEvent.press(screen.getByRole('button', { name: 'Search' }));
+    await fireEvent(screen.getByLabelText('Search book catalog'), 'submitEditing');
     expect(
       await screen.findAllByLabelText('Project Hail Mary, by Andy Weir, Science fiction')
-    ).toHaveLength(2);
+    ).toHaveLength(1);
+    expect(screen.getByLabelText('No screen adaptation available')).toBeTruthy();
+    expect(screen.queryByText('Surprise pick, press')).toBeNull();
     expect(screen.getByText('Dismiss')).toBeTruthy();
   });
 

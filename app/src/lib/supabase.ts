@@ -522,6 +522,115 @@ export async function searchBookCatalog(
   return payload.items;
 }
 
+export type PuzzlePreparationStatus = {
+  isbn13: string;
+  status: 'QUEUED' | 'PROCESSING' | 'READY' | 'FAILED';
+  errorMessage: string | null;
+  updatedAt: string;
+};
+
+export async function startPuzzlePreparation(
+  candidate: BookCandidate,
+  signal?: AbortSignal
+): Promise<PuzzlePreparationStatus> {
+  const supabase = getSupabaseClient();
+  if (!supabase) throw new Error('Supabase is not configured');
+  await initializeAnonymousSession();
+  const {
+    data: { session },
+    error,
+  } = await supabase.auth.getSession();
+  if (error) throw error;
+  if (!session) throw new Error('A signed-in session is required to prepare a puzzle');
+
+  const baseUrl = process.env.EXPO_PUBLIC_SUPABASE_URL;
+  if (!baseUrl) throw new Error('Supabase URL is not configured');
+  const { response, payload } = await fetchJson(
+    `${baseUrl}/functions/v1/prepare-puzzle`,
+    {
+      method: 'POST',
+      signal,
+      headers: {
+        Authorization: `Bearer ${session.access_token}`,
+        apikey: process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY ?? '',
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        isbn13: candidate.isbn13,
+        title: candidate.title,
+        author: candidate.author,
+        genre: candidate.genre,
+        coverTheme: candidate.coverTheme,
+        publicationYear: candidate.publicationYear,
+        numberOfPages: candidate.numberOfPages,
+        tmdbId: candidate.tmdbId,
+        movieTitle: candidate.movieTitle,
+        releaseYear: candidate.releaseYear,
+        director: candidate.director,
+        moviePosterPath: candidate.moviePosterPath,
+        leadActors: candidate.leadActors,
+        leadCharacters: candidate.leadCharacters,
+      }),
+    }
+  );
+  if (!response.ok) {
+    const errorPayload = payload as { error?: unknown };
+    throw new Error(
+      typeof errorPayload.error === 'string'
+        ? errorPayload.error
+        : 'Unable to prepare this puzzle right now.'
+    );
+  }
+  const result = payload as { isbn13: string; status: PuzzlePreparationStatus['status'] };
+  return { ...result, errorMessage: null, updatedAt: new Date().toISOString() };
+}
+
+export async function fetchPuzzlePreparationStatus(
+  isbn13: string
+): Promise<PuzzlePreparationStatus | null> {
+  const supabase = getSupabaseClient();
+  if (!supabase) return null;
+  await initializeAnonymousSession();
+  const {
+    data: { session },
+    error,
+  } = await supabase.auth.getSession();
+  if (error) throw error;
+  if (!session) throw new Error('A signed-in session is required to check puzzle preparation');
+  const baseUrl = process.env.EXPO_PUBLIC_SUPABASE_URL;
+  if (!baseUrl) throw new Error('Supabase URL is not configured');
+  const { response, payload } = await fetchJson(
+    `${baseUrl}/functions/v1/prepare-puzzle?isbn13=${encodeURIComponent(isbn13)}`,
+    {
+      headers: {
+        Authorization: `Bearer ${session.access_token}`,
+        apikey: process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY ?? '',
+      },
+    }
+  );
+  if (!response.ok) {
+    const errorPayload = payload as { error?: unknown };
+    throw new Error(
+      typeof errorPayload.error === 'string'
+        ? errorPayload.error
+        : 'Unable to load puzzle preparation status.'
+    );
+  }
+  if (!payload) return null;
+  const data = payload as PuzzlePreparationStatus;
+  const status = data.status;
+  const isStale =
+    (status === 'QUEUED' || status === 'PROCESSING') &&
+    Date.parse(data.updatedAt) < Date.now() - 3 * 60 * 1000;
+  return {
+    ...data,
+    status: isStale ? 'FAILED' : status,
+    errorMessage: isStale
+      ? 'Puzzle preparation took too long. Please retry.'
+      : data.errorMessage,
+  };
+}
+
 export async function getSurpriseBook(): Promise<BookCandidate | null> {
   const payload = await invokeBookSearch('?action=random');
   return payload.items[0] ?? null;

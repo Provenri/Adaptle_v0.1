@@ -60,7 +60,18 @@ export const SHELF_LABELS: Record<ShelfStatus, string> = {
   FINISHED: 'Finished',
 };
 
-export function hasPlayableAdaptation(book: LibraryBook): boolean {
+export function hasPlayableAdaptation(
+  book: Pick<
+    LibraryBook,
+    | 'tmdbId'
+    | 'movieTitle'
+    | 'settingHint'
+    | 'characterHint'
+    | 'premiseShort'
+    | 'premiseDecoys'
+    | 'premiseKeywords'
+  >
+): boolean {
   return Boolean(
     book.tmdbId &&
     book.movieTitle &&
