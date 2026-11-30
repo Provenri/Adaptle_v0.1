@@ -366,11 +366,11 @@ async function isRateLimited(
   const url = new URL(`${service.supabaseUrl}/rest/v1/puzzle_preparation_jobs`);
   url.searchParams.set('requested_by', `eq.${userId}`);
   url.searchParams.set('created_at', `gte.${new Date(Date.now() - RATE_WINDOW_MS).toISOString()}`);
-  url.searchParams.set('select', 'attempt_count');
+  url.searchParams.set('select', 'isbn13');
   const response = await fetch(url, { headers: serviceHeaders(service) });
   if (!response.ok) throw new Error(`Rate-limit query failed: ${response.status}`);
-  const attempts = (await response.json()) as Array<{ attempt_count: number }>;
-  return attempts.reduce((total, job) => total + Math.max(1, job.attempt_count), 0) >= RATE_LIMIT;
+  const jobs = (await response.json()) as Array<{ isbn13: string }>;
+  return jobs.length >= RATE_LIMIT;
 }
 
 function scheduleProcessing(
