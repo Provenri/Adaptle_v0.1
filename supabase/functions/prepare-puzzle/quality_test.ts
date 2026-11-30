@@ -51,3 +51,15 @@ Deno.test('allows initial long decoys before the review pass', () => {
   }, { validateDecoyLength: false });
   if (result.premise_decoys.length !== 2) throw new Error('Expected two decoys');
 });
+
+Deno.test('rejects decoys from an unrelated story world', () => {
+  assertThrows(() =>
+    validateGeneratedPuzzle({
+      ...validPuzzle,
+      premise_decoys: [
+        'A surgeon uncovers corruption inside a seaside hospital.',
+        'A detective tracks art thieves through Victorian London.',
+      ],
+    })
+  );
+});

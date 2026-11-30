@@ -39,7 +39,15 @@ export function validateGeneratedPuzzle(
       puzzle.premise_decoys.some((decoy) => {
         const ratio = decoy.length / puzzle.premise_short.length;
         return ratio < 0.6 || ratio > 1.5;
-      }))
+      })) ||
+    (options.validateDecoyLength !== false &&
+      puzzle.premise_decoys.some(
+        (decoy) =>
+          !hasRelevantAnchor(
+            decoy,
+            `${puzzle.premise_short} ${puzzle.setting_hint} ${puzzle.character_hint}`,
+          ),
+      ))
   ) {
     throw new Error('Generated puzzle content failed validation');
   }
@@ -68,4 +76,41 @@ function normalizeLabel(value: string): string {
 
 function wordCount(value: string): number {
   return value.trim().split(/\s+/).filter(Boolean).length;
+}
+
+function hasRelevantAnchor(decoy: string, reference: string): boolean {
+  const stopWords = new Set([
+    'about',
+    'after',
+    'alone',
+    'another',
+    'before',
+    'being',
+    'broad',
+    'could',
+    'from',
+    'have',
+    'into',
+    'must',
+    'only',
+    'their',
+    'there',
+    'these',
+    'they',
+    'through',
+    'using',
+    'with',
+    'world',
+  ]);
+  const stems = (value: string) =>
+    new Set(
+      value
+        .toLocaleLowerCase()
+        .replace(/[^a-z0-9]+/g, ' ')
+        .split(/\s+/)
+        .filter((word) => word.length >= 5 && !stopWords.has(word))
+        .map((word) => word.replace(/(?:ing|ers|ies|ed|s)$/u, '')),
+    );
+  const referenceStems = stems(reference);
+  return [...stems(decoy)].some((word) => referenceStems.has(word));
 }

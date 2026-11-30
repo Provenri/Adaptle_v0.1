@@ -544,7 +544,7 @@ async function openAiJson<T>(options: {
 }
 
 function buildGenerationPrompt(catalog: CatalogRow): string {
-  return `Create puzzle content for "${catalog.title}" by ${catalog.author}, adapted as "${catalog.movieTitle}".
+  return `Create puzzle content for "${catalog.title}" by ${catalog.author}.
 Return:
 - story_premise: 14-24 spoiler-free words
 - setting_hint: 4-8 words
@@ -552,9 +552,10 @@ Return:
 - premise_short: one factual sentence no longer than 70 characters
 - premise_decoys: exactly two false premises, each plausible for the ${
     catalog.genre ?? 'book genre'
-  }; each must be 60%-150% of the correct premise length
+  }; each must preserve the same broad setting and protagonist category as the correct story while changing only the central conflict, objective, or story role; each must be 60%-150% of the correct premise length
 - premise_keywords: two to four concise spoiler-free phrases
-Do not use the title, author, director, character names, creators, twists, or endings in the answer.`;
+Do not use the title, author, director, character names, creators, twists, or endings in the answer.
+Reject decoys that would let a reader identify the answer merely because only one choice belongs to the same story world.`;
 }
 
 function buildReviewPrompt(catalog: CatalogRow, puzzle: GeneratedPuzzle): string {
@@ -564,7 +565,8 @@ Decoy 1: "${puzzle.premise_decoys[0]}"
 Decoy 2: "${puzzle.premise_decoys[1]}"
 Setting: "${puzzle.setting_hint}"
 Characters: "${puzzle.character_hint}"
-Return exactly two final false premises. Reject anything that could also be true, synonyms with the answer, obvious cross-genre choices, spoilers, or creator/character names. Keep each within 60%-150% of the correct premise length and 70 characters.`;
+Return exactly two final false premises. Each decoy must plausibly belong to the same broad setting and protagonist category as the correct story, while changing its central conflict, objective, or role. If either candidate moves to an obviously different story world, rewrite it completely.
+Reject anything that could also be true, synonyms with the answer, cross-genre choices, spoilers, creator/character names, or choices that make the correct answer obvious through setting alone. Keep each within 60%-150% of the correct premise length and 70 characters.`;
 }
 
 async function saveGeneratedPuzzle(
