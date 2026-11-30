@@ -368,7 +368,7 @@ describe('tab screens', () => {
     await fireEvent.press(screen.getByRole('button', { name: 'Reading' }));
     expect(screen.getByRole('button', { name: 'Reading 1' })).toBeTruthy();
     await fireEvent.press(screen.getByRole('button', { name: 'Reading 1' }));
-    expect(screen.getByRole('button', { name: 'Puzzle' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Practice' })).toBeTruthy();
   });
 
   it('shows the guest identity and legal links on Profile', async () => {
@@ -408,7 +408,7 @@ describe('tab screens', () => {
         name: 'Expand details for Do Androids Dream of Electric Sheep?',
       })
     );
-    await fireEvent.press(screen.getByRole('button', { name: 'Puzzle' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Practice' }));
     expect(await screen.findByText("What is the story's one-line premise?")).toBeTruthy();
     expect(screen.getAllByText('Screen').length).toBeGreaterThan(0);
     expect(
@@ -555,7 +555,7 @@ describe('tab screens', () => {
     await fireEvent(screen.getByLabelText('Search book catalog'), 'submitEditing');
 
     expect(await screen.findByText('Add to library')).toBeTruthy();
-    expect(screen.queryByRole('button', { name: 'Puzzle' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Practice' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Prepare Puzzle' })).toBeNull();
   });
 

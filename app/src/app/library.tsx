@@ -530,12 +530,12 @@ function LibraryBookCard({
           />
           {onPractice ? (
             <Pressable
-              accessibilityLabel="Puzzle"
+              accessibilityLabel="Practice"
               accessibilityRole="button"
               onPress={onPractice}
               style={({ pressed }) => [styles.libraryActionButton, pressed && styles.pressed]}>
               <ThemedText type="smallBold">
-                Puzzle
+                Practice
               </ThemedText>
             </Pressable>
           ) : null}
@@ -1048,7 +1048,7 @@ export function AddBookContent({
                         <View style={styles.resultActions}>
                           {puzzleReady ? (
                             <Pressable
-                              accessibilityLabel="Puzzle"
+                              accessibilityLabel="Practice"
                               accessibilityRole="button"
                               onPress={() => setPracticeCandidate(candidate)}
                               style={({ pressed }) => [
@@ -1056,7 +1056,7 @@ export function AddBookContent({
                                 pressed && styles.pressed,
                               ]}>
                               <ThemedText type="smallBold" style={styles.resultAddText}>
-                                Puzzle
+                                Practice
                               </ThemedText>
                             </Pressable>
                           ) : canPrepare ? (
