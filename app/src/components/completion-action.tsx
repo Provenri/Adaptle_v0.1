@@ -95,7 +95,7 @@ function CompletionActionIcon({
       <Path
         d="M7 10v10H3V10h4Zm0 0 4-7c.8 0 2 .7 2 2v3h5.2a2 2 0 0 1 2 2.4l-1.4 7A3.2 3.2 0 0 1 15.7 20H7"
         fill={filled ? color : 'none'}
-        stroke={color}
+        stroke={filled ? '#FFFFFF' : color}
         strokeLinecap="round"
         strokeLinejoin="round"
         strokeWidth="2"
