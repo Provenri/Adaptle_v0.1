@@ -30,9 +30,8 @@ export default function ProfileScreen() {
   const [aliasDraft, setAliasDraft] = useState('');
   const [aliasError, setAliasError] = useState<string | null>(null);
   const { currentStreak, practiceScores, scores } = useScores();
-  const accumulatedPoints =
-    scores.reduce((total, score) => total + score.totalPoints, 0) +
-    practiceScores.reduce((total, score) => total + score.points, 0);
+  const puzzleTotalPoints = scores.reduce((total, score) => total + score.totalPoints, 0);
+  const practiceTotalPoints = practiceScores.reduce((total, score) => total + score.points, 0);
 
   useEffect(() => {
     void getGuestIdentity()
@@ -86,7 +85,7 @@ export default function ProfileScreen() {
             <View style={styles.statsRow}>
               <View style={styles.stat}>
                 <ThemedText type="subtitle" style={styles.statValue}>
-                  {accumulatedPoints}
+                  {puzzleTotalPoints}
                 </ThemedText>
                 <ThemedText type="small" themeColor="textSecondary" style={styles.statLabel}>
                   Total points
@@ -108,6 +107,14 @@ export default function ProfileScreen() {
                   Day streak
                 </ThemedText>
               </View>
+            </View>
+            <View style={styles.practicePointsRow}>
+              <ThemedText type="smallBold" themeColor="textSecondary" style={styles.practicePointsLabel}>
+                Practice total points
+              </ThemedText>
+              <ThemedText type="subtitle" style={styles.practicePointsValue}>
+                {practiceTotalPoints}
+              </ThemedText>
             </View>
             <View style={styles.userIdBlock}>
               <ThemedText type="smallBold" themeColor="textSecondary">
@@ -314,6 +321,23 @@ const styles = StyleSheet.create({
   },
   statValue: { color: '#163C32', fontSize: 24, lineHeight: 32, textAlign: 'center' },
   statLabel: { textAlign: 'center' },
+  practicePointsRow: {
+    alignItems: 'center',
+    backgroundColor: '#F8F4EE',
+    borderRadius: 14,
+    flexDirection: 'row',
+    gap: Spacing.three,
+    justifyContent: 'space-between',
+    paddingHorizontal: Spacing.three,
+    paddingVertical: Spacing.two,
+  },
+  practicePointsLabel: { flex: 1 },
+  practicePointsValue: {
+    color: '#163C32',
+    flexShrink: 0,
+    fontSize: 24,
+    lineHeight: 32,
+  },
   userIdBlock: {
     borderTopColor: '#E0D8CF',
     borderTopWidth: 1,

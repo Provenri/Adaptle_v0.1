@@ -367,6 +367,7 @@ describe('tab screens', () => {
     expect(screen.getByText('Total points')).toBeTruthy();
     expect(screen.getByText('Puzzles completed')).toBeTruthy();
     expect(screen.getByText('Day streak')).toBeTruthy();
+    expect(screen.getByText('Practice total points')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Contact' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Privacy Policy' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Impressum' })).toBeTruthy();
