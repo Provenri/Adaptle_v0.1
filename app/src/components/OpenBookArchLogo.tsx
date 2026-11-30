@@ -19,7 +19,7 @@ export function OpenBookArchLogo({
       accessibilityRole="image"
       style={{ height: size, width: size }}
       testID="open-book-arch-logo">
-      <Svg accessibilityElementsHidden fill="none" height={size} viewBox="0 0 200 200" width={size}>
+      <Svg aria-hidden fill="none" height={size} viewBox="0 0 200 200" width={size}>
         <Path
           d="M 48 118 L 87 38 C 93 26, 107 26, 113 38 L 152 118 L 127 118 L 100 61 L 73 118 Z"
           fill={color}

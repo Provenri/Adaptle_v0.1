@@ -13,7 +13,7 @@ export function TabPlayIcon({
   if (!active) {
     return (
       <Svg
-        accessibilityElementsHidden
+        aria-hidden
         fill="none"
         height={size}
         stroke={color}
@@ -32,7 +32,7 @@ export function TabPlayIcon({
     );
   }
   return (
-    <Svg accessibilityElementsHidden fill="none" height={size} viewBox="0 0 24 24" width={size}>
+    <Svg aria-hidden fill="none" height={size} viewBox="0 0 24 24" width={size}>
       <Defs>
         <Mask id="book-play-cutout" maskUnits="userSpaceOnUse">
           <Rect fill="white" height="24" width="24" />
@@ -52,7 +52,7 @@ export function TabPlayIcon({
 export function TabLibraryIcon({ color, active = false }: { color: string; active?: boolean }) {
   if (active) {
     return (
-      <Svg accessibilityElementsHidden fill={color} height={24} viewBox="0 0 24 24" width={24}>
+      <Svg aria-hidden fill={color} height={24} viewBox="0 0 24 24" width={24}>
         <Rect height="16" rx="1" width="3.8" x="3" y="4" />
         <Rect height="14" rx="1" width="3.8" x="8.5" y="6" />
         <Path d="M14.1 6.8a1 1 0 0 1 .7-1.2l1.9-.5a1 1 0 0 1 1.2.7l3.3 12.5a1 1 0 0 1-.7 1.2l-1.9.5a1 1 0 0 1-1.2-.7L14.1 6.8z" />
@@ -61,7 +61,7 @@ export function TabLibraryIcon({ color, active = false }: { color: string; activ
   }
   return (
     <Svg
-      accessibilityElementsHidden
+      aria-hidden
       fill="none"
       height={24}
       stroke={color}
@@ -87,7 +87,7 @@ export function TabFindIcon({
 }) {
   return (
     <Svg
-      accessibilityElementsHidden
+      aria-hidden
       fill="none"
       height={size}
       stroke={color}
@@ -105,7 +105,7 @@ export function TabFindIcon({
 export function TabProfileIcon({ color, active = false }: { color: string; active?: boolean }) {
   return (
     <Svg
-      accessibilityElementsHidden
+      aria-hidden
       fill="none"
       height={24}
       stroke={color}
@@ -123,7 +123,7 @@ export function TabProfileIcon({ color, active = false }: { color: string; activ
 export function GiftIcon({ color, size = 24 }: { color: string; size?: number }) {
   return (
     <Svg
-      accessibilityElementsHidden
+      aria-hidden
       fill="none"
       height={size}
       stroke={color}
@@ -142,7 +142,7 @@ export function GiftIcon({ color, size = 24 }: { color: string; size?: number })
 export function BarcodeIcon({ color, size = 24 }: { color: string; size?: number }) {
   return (
     <Svg
-      accessibilityElementsHidden
+      aria-hidden
       fill="none"
       height={size}
       stroke={color}

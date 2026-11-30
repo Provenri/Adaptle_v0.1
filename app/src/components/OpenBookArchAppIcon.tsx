@@ -21,7 +21,7 @@ export function OpenBookArchAppIcon({
       accessibilityRole="image"
       style={{ height: size, width: size }}
       testID="open-book-arch-app-icon">
-      <Svg accessibilityElementsHidden fill="none" height={size} viewBox="0 0 200 200" width={size}>
+      <Svg aria-hidden fill="none" height={size} viewBox="0 0 200 200" width={size}>
         <Rect x="10" y="10" width="180" height="180" rx="42" fill={backgroundColor} />
         <G transform="translate(26, 26) scale(0.74)">
           <Path
