@@ -9,17 +9,16 @@ export async function resolveAdaptations(
   candidates: BookCandidate[],
 ): Promise<BookCandidate[]> {
   const known = await lookupKnownAdaptations(candidates);
-  const unresolved = known.some((candidate) => candidate.hasAdaptation)
-    ? []
-    : known.filter((candidate) => !candidate.hasAdaptation).slice(0, 5);
+  const unresolved = known.filter((candidate) => !candidate.hasAdaptation).slice(0, 5);
   const resolved = await mapLimited(unresolved, 3, async (candidate) => {
     try {
       const tmdbId = await Promise.race([
         findWikidataTmdbId(candidate),
-        new Promise<null>((resolve) => setTimeout(() => resolve(null), 8_000)),
+        new Promise<null>((resolve) => setTimeout(() => resolve(null), 5_000)),
       ]);
-      if (!tmdbId) return candidate;
-      const adaptation = await fetchTmdbFacts(tmdbId);
+      const resolvedTmdbId = tmdbId ?? await findTmdbFallbackId(candidate);
+      if (!resolvedTmdbId) return candidate;
+      const adaptation = await fetchTmdbFacts(resolvedTmdbId);
       return adaptation ? { ...candidate, hasAdaptation: true, ...adaptation } : candidate;
     } catch {
       return candidate;
@@ -95,6 +94,50 @@ LIMIT 1`.trim();
   const raw = data.results?.bindings?.[0]?.tmdb?.value;
   const tmdbId = Number.parseInt(raw ?? '', 10);
   return Number.isFinite(tmdbId) && tmdbId > 0 ? tmdbId : null;
+}
+
+export function chooseTmdbFallbackId(
+  candidate: BookCandidate,
+  movies: Array<{
+    id?: number;
+    title?: string;
+    original_title?: string;
+    release_date?: string;
+  }>,
+): number | null {
+  const bookTitle = normalizeLabel(candidate.title);
+  const exactMatches = movies.filter((movie) => {
+    const title = normalizeLabel(movie.title ?? '');
+    const originalTitle = normalizeLabel(movie.original_title ?? '');
+    return title === bookTitle || originalTitle === bookTitle;
+  });
+  const chronologicalMatches = exactMatches.filter((movie) => {
+    const releaseYear = Number.parseInt(movie.release_date?.slice(0, 4) ?? '', 10);
+    return Number.isFinite(movie.id) && movie.id! > 0 &&
+      (!candidate.publicationYear ||
+        (Number.isInteger(releaseYear) && releaseYear >= candidate.publicationYear));
+  });
+  return chronologicalMatches.length === 1 ? chronologicalMatches[0].id! : null;
+}
+
+async function findTmdbFallbackId(candidate: BookCandidate): Promise<number | null> {
+  const apiKey = Deno.env.get('TMDB_API_KEY');
+  if (!apiKey) return null;
+  const url = new URL(`${TMDB}/search/movie`);
+  url.searchParams.set('query', candidate.title);
+  const headers: Record<string, string> = { Accept: 'application/json' };
+  if (apiKey.startsWith('eyJ')) {
+    headers.Authorization = `Bearer ${apiKey}`;
+  } else {
+    url.searchParams.set('api_key', apiKey);
+  }
+  const response = await fetch(url, {
+    headers,
+    signal: AbortSignal.timeout(5_000),
+  });
+  if (!response.ok) return null;
+  const payload = await response.json();
+  return chooseTmdbFallbackId(candidate, Array.isArray(payload.results) ? payload.results : []);
 }
 
 async function lookupKnownAdaptations(candidates: BookCandidate[]): Promise<BookCandidate[]> {
