@@ -9,7 +9,7 @@ import {
   useRef,
   useState,
 } from 'react';
-import { AppState } from 'react-native';
+import { AppState, Platform } from 'react-native';
 
 import { type BookCandidate, type LibraryBook, type ShelfStatus } from '@/data/library-data';
 import { fetchDailyPuzzle, type ProductionDailyPuzzle } from '@/lib/daily-puzzle';
@@ -81,30 +81,51 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
 
 function LibraryProvider({ children }: { children: ReactNode }) {
   const [books, setBooks] = useState<LibraryBook[]>(() =>
-    (localStorage.get<LibraryBook[]>(LIBRARY_KEY) ?? []).filter(
-      (book) => (book as { status: string }).status !== 'SNOOZE'
-    )
+    Platform.OS === 'web'
+      ? []
+      : (localStorage.get<LibraryBook[]>(LIBRARY_KEY) ?? []).filter(
+          (book) => (book as { status: string }).status !== 'SNOOZE'
+        )
   );
   const [libraryError, setLibraryError] = useState<string | null>(null);
   const [isLibraryLoading, setIsLibraryLoading] = useState(process.env.NODE_ENV !== 'test');
   const [scores, setScores] = useState<DailyScore[]>(
-    () => localStorage.get<DailyScore[]>(SCORES_KEY) ?? []
+    () => (Platform.OS === 'web' ? [] : (localStorage.get<DailyScore[]>(SCORES_KEY) ?? []))
   );
   const [practiceScores, setPracticeScores] = useState<PracticeScore[]>(
-    () => localStorage.get<PracticeScore[]>(PRACTICE_SCORES_KEY) ?? []
+    () =>
+      Platform.OS === 'web' ? [] : (localStorage.get<PracticeScore[]>(PRACTICE_SCORES_KEY) ?? [])
   );
+  const localDataHydratedRef = useRef(Platform.OS !== 'web');
   const syncTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const syncRef = useRef<() => void>(() => undefined);
 
   useEffect(() => {
+    if (Platform.OS !== 'web') return;
+    queueMicrotask(() => {
+      setBooks(
+        (localStorage.get<LibraryBook[]>(LIBRARY_KEY) ?? []).filter(
+          (book) => (book as { status: string }).status !== 'SNOOZE'
+        )
+      );
+      setScores(localStorage.get<DailyScore[]>(SCORES_KEY) ?? []);
+      setPracticeScores(localStorage.get<PracticeScore[]>(PRACTICE_SCORES_KEY) ?? []);
+      localDataHydratedRef.current = true;
+    });
+  }, []);
+
+  useEffect(() => {
+    if (!localDataHydratedRef.current) return;
     localStorage.set(LIBRARY_KEY, books);
   }, [books]);
 
   useEffect(() => {
+    if (!localDataHydratedRef.current) return;
     localStorage.set(SCORES_KEY, scores);
   }, [scores]);
 
   useEffect(() => {
+    if (!localDataHydratedRef.current) return;
     localStorage.set(PRACTICE_SCORES_KEY, practiceScores);
   }, [practiceScores]);
 

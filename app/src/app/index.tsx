@@ -2,6 +2,7 @@ import { Image } from 'expo-image';
 import { useEffect, useReducer, useRef, useState } from 'react';
 import {
   Modal,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -46,10 +47,23 @@ export default function PlayScreen() {
   const puzzleQuery = useDailyPuzzle();
   const { currentStreak, scores } = useScores();
   const today = currentPuzzleDate();
-  const previousLandingDate = localStorage.get<string>('play-landing-seen');
-  const [showLanding, setShowLanding] = useState(previousLandingDate !== today);
+  const [previousLandingDate, setPreviousLandingDate] = useState<string | null>(
+    () => (Platform.OS === 'web' ? null : localStorage.get<string>('play-landing-seen'))
+  );
+  const [showLanding, setShowLanding] = useState(
+    () => Platform.OS === 'web' || previousLandingDate !== today
+  );
   const [forceReturning, setForceReturning] = useState(false);
   const completedScore = scores.find((score) => score.puzzleDate === today);
+
+  useEffect(() => {
+    if (Platform.OS !== 'web') return;
+    queueMicrotask(() => {
+      const storedLandingDate = localStorage.get<string>('play-landing-seen');
+      setPreviousLandingDate(storedLandingDate);
+      setShowLanding(storedLandingDate !== today);
+    });
+  }, [today]);
 
   if (showLanding) {
     return (
