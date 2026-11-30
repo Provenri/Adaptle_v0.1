@@ -1015,7 +1015,7 @@ export function AddBookContent({
                               type="small"
                               themeColor="textSecondary"
                               style={styles.surpriseHintText}>
-                              to retry
+                              to refresh
                             </ThemedText>
                           </View>
                         ) : null}

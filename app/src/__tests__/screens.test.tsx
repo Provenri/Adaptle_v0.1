@@ -575,7 +575,7 @@ describe('tab screens', () => {
     await fireEvent.press(screen.getByRole('button', { name: /Surprise me/ }));
 
     expect(await screen.findByText('Surprise pick, press')).toBeTruthy();
-    expect(screen.getByText('to retry')).toBeTruthy();
+    expect(screen.getByText('to refresh')).toBeTruthy();
     expect(
       (await screen.findAllByLabelText('Dune, by Frank Herbert, Science fiction')).length
     ).toBeGreaterThan(0);
