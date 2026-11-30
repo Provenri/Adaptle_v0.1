@@ -1380,6 +1380,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     flexDirection: 'row',
     gap: Spacing.two,
+    marginBottom: Spacing.two,
     marginTop: Spacing.one,
   },
   filterItem: {
