@@ -176,8 +176,10 @@ components:
 - Source-book artwork uses the existing typographic covers; do not request or display external publisher cover images.
 - Search, barcode, and Surprise me result cards can be swiped left to dismiss without changing the saved Library.
 - Search results with confirmed adaptation metadata but incomplete puzzle content offer `Prepare
-  Puzzle`. Preparation runs in the background, reports progress without blocking navigation, and
-  becomes `Puzzle` only after all required hints, choices, and keywords pass validation.
+  Puzzle` only when the work is not already in Adaptle's catalog. Catalog results offer `Add to
+  library` without a puzzle action, so users save known works before playing from their Library.
+  Preparation runs in the background, reports progress without blocking navigation, and becomes
+  `Puzzle` only after all required hints, choices, and keywords pass validation.
 
 ### Primary button
 

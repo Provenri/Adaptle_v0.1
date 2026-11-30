@@ -407,6 +407,7 @@ export async function fetchPopularBooks(
     numberOfPages: null,
     subjects: [],
     source: 'openlibrary_manual',
+    inCatalog: true,
     hasAdaptation: Boolean(row.tmdb_id && row.movie_title),
     tmdbId: row.tmdb_id ?? undefined,
     movieTitle: row.movie_title ?? undefined,

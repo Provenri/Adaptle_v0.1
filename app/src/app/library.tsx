@@ -947,11 +947,13 @@ export function AddBookContent({
                   const added = isBookAdded(candidate);
                   const preparationJob = preparationJobs[candidate.isbn13];
                   const puzzleReady =
-                    hasPlayableAdaptation(candidate) || preparationJob?.status === 'READY';
+                    candidate.inCatalog === false &&
+                    (hasPlayableAdaptation(candidate) || preparationJob?.status === 'READY');
                   const puzzlePending =
                     preparationJob?.status === 'QUEUED' ||
                     preparationJob?.status === 'PROCESSING';
                   const canPrepare =
+                    candidate.inCatalog === false &&
                     Boolean(candidate.hasAdaptation && candidate.tmdbId && candidate.movieTitle) &&
                     !puzzleReady;
                   return (

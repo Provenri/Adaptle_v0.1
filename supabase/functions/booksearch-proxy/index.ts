@@ -349,6 +349,7 @@ function catalogRowToCandidate(row: Record<string, unknown>): BookCandidate {
   const tmdbId = typeof row.tmdb_id === 'number' ? row.tmdb_id : undefined;
   return {
     isbn13: String(row.isbn13),
+    inCatalog: true,
     title: String(row.book_title),
     author: String(row.author),
     publicationYear: typeof row.publication_year === 'number' ? row.publication_year : null,
@@ -432,6 +433,7 @@ async function randomAdaptation(): Promise<BookCandidate | null> {
   if (!row) return null;
   return {
     isbn13: row.isbn13,
+    inCatalog: true,
     title: row.book_title,
     author: row.author,
     numberOfPages: row.number_of_pages,

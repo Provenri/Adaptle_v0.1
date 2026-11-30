@@ -1,4 +1,4 @@
-export const BOOK_SEARCH_CACHE_VERSION = 3;
+export const BOOK_SEARCH_CACHE_VERSION = 4;
 
 export type BookSearchCacheDescriptor = {
   action: string;

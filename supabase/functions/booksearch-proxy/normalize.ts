@@ -17,6 +17,7 @@ export interface BookCandidate {
   genre: string | null;
   coverTheme: CoverTheme;
   source: 'openlibrary_manual' | 'googlebooks_manual';
+  inCatalog?: boolean;
   popularityScore?: number;
   isPopular?: boolean;
   readingLogCount?: number;

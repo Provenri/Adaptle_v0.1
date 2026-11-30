@@ -46,6 +46,7 @@ export type BookCandidate = Omit<
   publicationYear: number | null;
   subjects: readonly string[];
   source: 'openlibrary_manual' | 'googlebooks_manual';
+  inCatalog?: boolean;
   popularityScore?: number;
   isPopular?: boolean;
   readingLogCount?: number;

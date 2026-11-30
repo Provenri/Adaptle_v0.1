@@ -139,6 +139,7 @@ async function lookupKnownAdaptations(candidates: BookCandidate[]): Promise<Book
     rows.map((row) => [
       row.isbn13,
       {
+        inCatalog: true,
         hasAdaptation: true,
         tmdbId: row.tmdb_id,
         movieTitle: row.movie_title,
@@ -159,6 +160,7 @@ async function lookupKnownAdaptations(candidates: BookCandidate[]): Promise<Book
   return candidates.map((candidate) => ({
     ...candidate,
     ...(byIsbn.get(candidate.isbn13) ?? {}),
+    inCatalog: byIsbn.has(candidate.isbn13) ? true : (candidate.inCatalog ?? false),
   }));
 }
 

@@ -121,6 +121,7 @@ jest.mock('@/lib/supabase', () => ({
       ...(adaptationsOnly
         ? {
             hasAdaptation: true,
+            inCatalog: false,
             tmdbId: 84773,
             movieTitle: 'Project Hail Mary',
             releaseYear: 2026,
@@ -483,6 +484,35 @@ describe('tab screens', () => {
     expect(
       screen.getByText('Preparing your puzzle. This can take about a minute.')
     ).toBeTruthy();
+  });
+
+  it('does not expose Puzzle for a book already in the catalog', async () => {
+    const search = jest.mocked(supabaseModule.searchBookCatalog);
+    search.mockResolvedValueOnce([
+      {
+        isbn13: '9780307588388',
+        title: 'Gone Girl',
+        author: 'Gillian Flynn',
+        genre: 'Thriller',
+        coverTheme: 'thriller_navy',
+        numberOfPages: 432,
+        publicationYear: 2012,
+        subjects: ['Thriller'],
+        source: 'openlibrary_manual',
+        inCatalog: true,
+        hasAdaptation: true,
+        tmdbId: 210577,
+        movieTitle: 'Gone Girl',
+        releaseYear: 2014,
+      },
+    ]);
+    const screen = await renderScreen(<FindScreen />);
+    await fireEvent.changeText(screen.getByLabelText('Search book catalog'), 'Gone Girl');
+    await fireEvent(screen.getByLabelText('Search book catalog'), 'submitEditing');
+
+    expect(await screen.findByText('Add to library')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Puzzle' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Prepare Puzzle' })).toBeNull();
   });
 
   it('adds a popular book from the compact recommendation row', async () => {
