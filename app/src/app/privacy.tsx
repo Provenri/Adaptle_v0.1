@@ -13,7 +13,7 @@ import { LEGAL_CONFIG } from '@/lib/legal';
 import { useStandaloneBack } from '@/hooks/use-standalone-back';
 
 const CONTACT_EMAIL = LEGAL_CONFIG.contactEmail;
-const EFFECTIVE_DATE = '29 November 2026';
+const EFFECTIVE_DATE = '30 November 2026';
 
 export default function PrivacyPolicyScreen() {
   return <PrivacyPolicyContent onBack={useStandaloneBack()} />;
@@ -107,9 +107,18 @@ export function PrivacyPolicyContent({ onBack }: { onBack: () => void }) {
             </PolicyText>
             <PolicyText>
               <PolicyStrong>Local device storage.</PolicyStrong> Cached puzzles, your library,
-              scores, recent search responses, pending offline changes, the
-              anonymous session, and your optional guest alias are stored locally with MMKV so the
-              app works across restarts and offline.
+              scores, recent search responses, pending offline changes, the anonymous session,
+              your optional guest alias, and your Like or Dislike selections for daily puzzles and
+              practices are stored locally with MMKV so the app works across restarts and
+              offline. Reactions are local UI preferences and are not currently synchronized to
+              Supabase.
+            </PolicyText>
+            <PolicyText>
+              <PolicyStrong>Puzzle preparation data.</PolicyStrong> When you ask Adaptle to prepare
+              a puzzle for a discovered adaptation, the backend records the book ISBN, anonymous
+              requester ID, job status, attempt count, safe error message, and request timestamps.
+              The resulting factual puzzle text becomes part of the shared catalog after it passes
+              validation.
             </PolicyText>
           </PolicySection>
 
@@ -118,8 +127,8 @@ export function PrivacyPolicyContent({ onBack }: { onBack: () => void }) {
               We use information only to provide and secure the app: authenticate anonymous
               sessions, load daily puzzles, save and synchronize your shelf and scores, calculate
               streaks, process book searches and ISBN lookups, retrieve factual movie information
-              and artwork, maintain service reliability, and respond to support or privacy
-              requests.
+              and artwork, prepare missing puzzle content, remember local Like/Dislike
+              selections, maintain service reliability, and respond to support or privacy requests.
             </PolicyText>
             <PolicyText>
               Adaptle does not sell personal information and does not use your data for behavioral
@@ -153,6 +162,16 @@ export function PrivacyPolicyContent({ onBack }: { onBack: () => void }) {
               <Link href="https://policies.google.com/privacy">Google privacy</Link>.
             </PolicyText>
             <PolicyText>
+              <PolicyStrong>Anthropic</PolicyStrong> and, as a fallback,{' '}
+              <PolicyStrong>OpenAI</PolicyStrong> process limited book metadata and Adaptle&apos;s
+              puzzle-review prompts when missing puzzle content is prepared. This is limited to
+              book title, author, genre, generated hints, premises, and review instructions.
+              Adaptle does not send TMDB overview text, poster data, or other movie prose to these
+              providers. Generated content is validated before being stored. See{' '}
+              <Link href="https://www.anthropic.com/privacy">Anthropic privacy</Link> and{' '}
+              <Link href="https://openai.com/privacy">OpenAI privacy</Link>.
+            </PolicyText>
+            <PolicyText>
               <PolicyStrong>Expo and Google Play</PolicyStrong> provide app builds, distribution,
               updates, and platform delivery. Their systems may process required installation,
               connection, and account information. See{' '}
@@ -175,8 +194,10 @@ export function PrivacyPolicyContent({ onBack }: { onBack: () => void }) {
               Removing a book from your library deletes its personal shelf row, while the
               copyright-safe catalog facts remain available to other users. Server-side score data
               and any remaining library data is retained until you request deletion or the service
-              must retain a limited record for legal, security, or operational reasons. Local cached
-              data remains until you clear the app&apos;s storage or uninstall the app.
+              must retain a limited record for legal, security, or operational reasons.
+              Puzzle-preparation job records are retained for security, rate limiting, diagnostics,
+              and service reliability. Local cached data, including reactions, remains until you
+              clear the app&apos;s storage or uninstall the app.
             </PolicyText>
           </PolicySection>
 

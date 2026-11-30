@@ -648,7 +648,9 @@ describe('tab screens', () => {
     const screen = await render(<PrivacyPolicyScreen />, { wrapper: AppDataProvider });
 
     expect(screen.getByText('Privacy Policy')).toBeTruthy();
-    expect(screen.getByText(/Effective 29 November 2026/)).toBeTruthy();
+    expect(screen.getByText(/Effective 30 November 2026/)).toBeTruthy();
+    expect(screen.getByText(/Like or Dislike selections/)).toBeTruthy();
+    expect(screen.getByText(/Anthropic privacy/)).toBeTruthy();
     expect(
       screen.getByText(/does not store or upload camera images or video/)
     ).toBeTruthy();
