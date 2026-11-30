@@ -965,19 +965,18 @@ export function AddBookContent({
                       <View style={styles.resultCard}>
                         {transientResultSource === 'surprise' ? (
                           <View style={styles.surpriseHint}>
-                            <ThemedText
-                              type="small"
-                              themeColor="textSecondary"
-                              style={styles.surpriseHintText}>
-                              Surprise pick, press
+                            <ThemedText type="small" themeColor="textSecondary">
+                              Surprise pick
                             </ThemedText>
-                            <GiftIcon color="#A84732" size={16} />
-                            <ThemedText
-                              type="small"
-                              themeColor="textSecondary"
-                              style={styles.surpriseHintText}>
-                              to retry
-                            </ThemedText>
+                            <View style={styles.surpriseHintInstruction}>
+                              <ThemedText type="small" themeColor="textSecondary">
+                                Press
+                              </ThemedText>
+                              <GiftIcon color="#A84732" size={16} />
+                              <ThemedText type="small" themeColor="textSecondary">
+                                to retry
+                              </ThemedText>
+                            </View>
                           </View>
                         ) : null}
                         <View style={styles.bookCardTop}>
@@ -1595,12 +1594,14 @@ const styles = StyleSheet.create({
   },
   surpriseHint: {
     alignItems: 'center',
-    flexDirection: 'row',
-    flexWrap: 'wrap',
     gap: Spacing.one,
     justifyContent: 'center',
   },
-  surpriseHintText: { flexShrink: 0 },
+  surpriseHintInstruction: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    gap: Spacing.one,
+  },
   resultActions: { gap: Spacing.two },
   resultPuzzleButton: {
     alignItems: 'center',

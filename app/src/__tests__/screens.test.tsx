@@ -530,7 +530,8 @@ describe('tab screens', () => {
     const screen = await renderScreen(<FindScreen />);
     await fireEvent.press(screen.getByRole('button', { name: /Surprise me/ }));
 
-    expect(await screen.findByText('Surprise pick, press')).toBeTruthy();
+    expect(await screen.findByText('Surprise pick')).toBeTruthy();
+    expect(screen.getByText('Press')).toBeTruthy();
     expect(screen.getByText('to retry')).toBeTruthy();
     expect(
       (await screen.findAllByLabelText('Dune, by Frank Herbert, Science fiction')).length
@@ -545,7 +546,7 @@ describe('tab screens', () => {
       await screen.findAllByLabelText('Project Hail Mary, by Andy Weir, Science fiction')
     ).toHaveLength(1);
     expect(screen.getByLabelText('No screen adaptation available')).toBeTruthy();
-    expect(screen.queryByText('Surprise pick, press')).toBeNull();
+    expect(screen.queryByText('Surprise pick')).toBeNull();
     expect(screen.getByText('Dismiss')).toBeTruthy();
   });
 
