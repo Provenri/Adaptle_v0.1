@@ -2,7 +2,7 @@ import { z } from "zod";
 
 import { readCheckpoint, writeCheckpoint } from "../lib/checkpoint.js";
 import { mapConcurrent } from "../lib/concurrency.js";
-import { createOpenAiClient, type LlmJsonClient } from "../lib/llm.js";
+import { createLlmClient, type LlmJsonClient } from "../lib/llm.js";
 import {
   HintedBookSchema,
   TmdbEnrichedSchema,
@@ -118,7 +118,7 @@ export async function generateHints(options: {
   limit?: number;
   client?: LlmJsonClient;
 }): Promise<string> {
-  const client = options.client ?? createOpenAiClient();
+  const client = options.client ?? createLlmClient();
   const books = readCheckpoint("03-tmdb-enriched", TmdbEnrichedSchema);
   const slice = options.limit ? books.slice(0, options.limit) : books;
   console.log(

@@ -23,13 +23,13 @@ Steps:
   fetch-wikidata        Query Wikidata for verified book-to-movie pairs (CC0)
   enrich-openlibrary    Add CC0 bibliographic facts + cover themes from Open Library
   enrich-tmdb           Add movie facts + lead characters from TMDB (needs TMDB_API_KEY)
-  generate-hints        Generate setting/character hints via LLM (needs OPENAI_API_KEY)
-  generate-threads      Generate Round 6 common-thread pairs via LLM (needs OPENAI_API_KEY)
+  generate-hints        Generate setting/character hints via LLM (needs ANTHROPIC_API_KEY)
+  generate-threads      Generate Round 6 common-thread pairs via LLM (needs ANTHROPIC_API_KEY)
   schedule-and-upload   Assign scheduled dates (5 books + 1 thread per day) and
                         upsert into Supabase (needs SUPABASE_URL + SUPABASE_SERVICE_ROLE_KEY)
   backfill-adaptations  Resolve missing catalog adaptations; dry-run by default
   popular-catalog-batch Prepare new popular adapted books + premise content
-                        (needs OPENAI_API_KEY); dry-run by default
+                        (needs ANTHROPIC_API_KEY); dry-run by default
   reshuffle-schedule    Rebalance book dates while preserving bonus eligibility
   rebalance-threads     Move bonuses to prioritize prior book exposure
   backfill-premise-puzzles Generate tailored premise answers, two decoys + keyword hints; dry-run by default

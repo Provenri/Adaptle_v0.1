@@ -1,5 +1,6 @@
 import { corsHeaders, errorResponse, jsonResponse } from '../_shared/http.ts';
 import { type GeneratedPuzzle, validateGeneratedPuzzle } from './quality.ts';
+import { completePuzzleJson } from './llm.ts';
 
 const MAX_BODY_BYTES = 16_384;
 const RATE_LIMIT = 5;
@@ -459,12 +460,7 @@ async function verifyTmdbAdaptation(tmdbId: number, expectedTitle: string): Prom
 }
 
 async function generatePuzzle(catalog: CatalogRow): Promise<GeneratedPuzzle> {
-  const apiKey = Deno.env.get('OPENAI_API_KEY');
-  if (!apiKey) throw new Error('OpenAI is not configured');
-  const model = Deno.env.get('OPENAI_MODEL') ?? 'gpt-5-mini';
-  const generated = await openAiJson<GeneratedPuzzle>({
-    apiKey,
-    model,
+  const generated = await completePuzzleJson<GeneratedPuzzle>({
     schemaName: 'puzzle_content',
     schema: JSON_SCHEMA as unknown as Record<string, unknown>,
     system:
@@ -472,9 +468,7 @@ async function generatePuzzle(catalog: CatalogRow): Promise<GeneratedPuzzle> {
     prompt: buildGenerationPrompt(catalog),
   });
   const validated = validateGeneratedPuzzle(generated, { validateDecoyLength: false });
-  const review = await openAiJson<{ premise_decoys: string[] }>({
-    apiKey,
-    model,
+  const review = await completePuzzleJson<{ premise_decoys: string[] }>({
     schemaName: 'premise_decoy_review',
     schema: REVIEW_SCHEMA as unknown as Record<string, unknown>,
     system:
@@ -503,44 +497,6 @@ async function generatePuzzleWithRetry(catalog: CatalogRow): Promise<GeneratedPu
   throw lastError instanceof Error
     ? lastError
     : new Error('Puzzle generation failed after retries');
-}
-
-async function openAiJson<T>(options: {
-  apiKey: string;
-  model: string;
-  schemaName: string;
-  schema: Record<string, unknown>;
-  system: string;
-  prompt: string;
-}): Promise<T> {
-  const response = await fetch('https://api.openai.com/v1/chat/completions', {
-    method: 'POST',
-    headers: {
-      Authorization: `Bearer ${options.apiKey}`,
-      'Content-Type': 'application/json',
-    },
-    signal: AbortSignal.timeout(GENERATION_TIMEOUT_MS),
-    body: JSON.stringify({
-      model: options.model,
-      messages: [
-        { role: 'system', content: options.system },
-        { role: 'user', content: options.prompt },
-      ],
-      response_format: {
-        type: 'json_schema',
-        json_schema: {
-          name: options.schemaName,
-          strict: true,
-          schema: options.schema,
-        },
-      },
-    }),
-  });
-  if (!response.ok) throw new Error(`OpenAI generation failed: ${response.status}`);
-  const payload = await response.json();
-  const content = payload?.choices?.[0]?.message?.content;
-  if (typeof content !== 'string') throw new Error('OpenAI returned no puzzle content');
-  return JSON.parse(content) as T;
 }
 
 function buildGenerationPrompt(catalog: CatalogRow): string {

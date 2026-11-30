@@ -2,7 +2,7 @@ import { z } from "zod";
 
 import { mapConcurrent } from "../lib/concurrency.js";
 import { requireEnv } from "../lib/env.js";
-import { createOpenAiClient, type LlmJsonClient } from "../lib/llm.js";
+import { createLlmClient, type LlmJsonClient } from "../lib/llm.js";
 import { fetchJson } from "../lib/http.js";
 import { writeCheckpoint } from "../lib/checkpoint.js";
 import { hasComparableLength, reviewPremiseDecoys } from "./premise-quality.js";
@@ -83,7 +83,7 @@ export async function backfillPremisePuzzles(options: {
   isbn13?: string;
   client?: LlmJsonClient;
 }): Promise<void> {
-  const client = options.client ?? createOpenAiClient();
+  const client = options.client ?? createLlmClient();
   const baseUrl = requireEnv("SUPABASE_URL").replace(/\/$/, "");
   const serviceKey = requireEnv("SUPABASE_SERVICE_ROLE_KEY");
   const limit = options.limit ?? 500;

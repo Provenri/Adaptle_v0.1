@@ -20,6 +20,64 @@ interface OpenAiChatResponse {
   choices?: { message?: { content?: string | null; refusal?: string | null } }[];
 }
 
+type AnthropicMessageResponse = {
+  content?: Array<{ type?: string; text?: string }>;
+  stop_reason?: string;
+};
+
+export function createLlmClient(): LlmJsonClient {
+  return optionalEnv('LLM_PROVIDER', 'anthropic') === 'openai'
+    ? createOpenAiClient()
+    : createAnthropicClient();
+}
+
+function createAnthropicClient(): LlmJsonClient {
+  const apiKey = requireEnv('ANTHROPIC_API_KEY');
+  const model = optionalEnv('LLM_MODEL', 'claude-haiku-5-5');
+  const effort = optionalEnv('LLM_EFFORT', 'medium');
+
+  return {
+    model,
+    async completeJson({ system, prompt, jsonSchema }) {
+      const response = await fetchJson<AnthropicMessageResponse>(
+        'https://api.anthropic.com/v1/messages',
+        {
+          method: 'POST',
+          headers: {
+            'x-api-key': apiKey,
+            'anthropic-version': '2026-10-21',
+          },
+          body: {
+            model,
+            max_tokens: 2_000,
+            thinking: { type: 'adaptive' },
+            system,
+            messages: [{ role: 'user', content: prompt }],
+            output_config: {
+              effort,
+              format: {
+                type: 'json_schema',
+                schema: sanitizeAnthropicSchema(jsonSchema),
+              },
+            },
+          },
+          retries: 4,
+          retryDelayMs: 3_000,
+        }
+      );
+      if (response?.stop_reason === 'refusal') {
+        throw new Error('LLM refused the request');
+      }
+      const content = response?.content
+        ?.filter((block) => block.type === 'text')
+        .map((block) => block.text)
+        .find((text) => typeof text === 'string');
+      if (!content) throw new Error('LLM returned no text content.');
+      return JSON.parse(content);
+    },
+  };
+}
+
 export function createOpenAiClient(): LlmJsonClient {
   const apiKey = requireEnv('OPENAI_API_KEY');
   const model = optionalEnv('OPENAI_MODEL', 'gpt-5-mini');
@@ -56,4 +114,15 @@ export function createOpenAiClient(): LlmJsonClient {
       return JSON.parse(message.content);
     },
   };
+}
+
+function sanitizeAnthropicSchema(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(sanitizeAnthropicSchema);
+  if (!value || typeof value !== 'object') return value;
+  const sanitized: Record<string, unknown> = {};
+  for (const [key, child] of Object.entries(value)) {
+    if (key === 'maxLength' || key === 'minLength') continue;
+    sanitized[key] = sanitizeAnthropicSchema(child);
+  }
+  return sanitized;
 }

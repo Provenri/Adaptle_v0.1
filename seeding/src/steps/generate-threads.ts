@@ -2,7 +2,7 @@ import { z } from 'zod';
 
 import { readCheckpoint, writeCheckpoint } from '../lib/checkpoint.js';
 import { mapConcurrent } from '../lib/concurrency.js';
-import { createOpenAiClient, type LlmJsonClient } from '../lib/llm.js';
+import { createLlmClient, type LlmJsonClient } from '../lib/llm.js';
 import {
   CommonThreadSchema,
   HintedBookSchema,
@@ -196,7 +196,7 @@ export async function generateThreads(options: {
   count: number;
   client?: LlmJsonClient;
 }): Promise<string> {
-  const client = options.client ?? createOpenAiClient();
+  const client = options.client ?? createLlmClient();
   const books = readCheckpoint('04-hinted-books', HintedBookSchema);
   const candidates = selectCandidatePairs(books, options.count);
   console.log(

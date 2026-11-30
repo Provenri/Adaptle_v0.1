@@ -3,7 +3,7 @@ import { z } from "zod";
 import { readCheckpoint, writeCheckpoint } from "../lib/checkpoint.js";
 import { requireEnv } from "../lib/env.js";
 import { fetchJson } from "../lib/http.js";
-import { createOpenAiClient, type LlmJsonClient } from "../lib/llm.js";
+import { createLlmClient, type LlmJsonClient } from "../lib/llm.js";
 import { mapConcurrent } from "../lib/concurrency.js";
 
 type ScheduleBook = {
@@ -86,7 +86,7 @@ export async function generateScheduleThreads(options: {
   limit?: number;
   client?: LlmJsonClient;
 }): Promise<void> {
-  const client = options.client ?? createOpenAiClient();
+  const client = options.client ?? createLlmClient();
   const [report] = readCheckpoint(
     "10-hybrid-future-schedule",
     z.custom<ScheduleReport>((value) =>
