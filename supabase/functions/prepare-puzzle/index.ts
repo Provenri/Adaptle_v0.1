@@ -4,7 +4,7 @@ import { type GeneratedPuzzle, validateGeneratedPuzzle } from './quality.ts';
 const MAX_BODY_BYTES = 16_384;
 const RATE_LIMIT = 5;
 const RATE_WINDOW_MS = 24 * 60 * 60 * 1000;
-const GENERATION_TIMEOUT_MS = 30_000;
+const GENERATION_TIMEOUT_MS = 60_000;
 const GENERATION_ATTEMPTS = 2;
 const STALE_JOB_MS = 3 * 60 * 1000;
 
@@ -47,19 +47,19 @@ type CatalogRow = CandidatePayload & {
 const JSON_SCHEMA = {
   type: 'object',
   properties: {
-    story_premise: { type: 'string' },
-    setting_hint: { type: 'string' },
-    character_hint: { type: 'string' },
-    premise_short: { type: 'string' },
+    story_premise: { type: 'string', maxLength: 240 },
+    setting_hint: { type: 'string', maxLength: 120 },
+    character_hint: { type: 'string', maxLength: 160 },
+    premise_short: { type: 'string', maxLength: 70 },
     premise_decoys: {
       type: 'array',
-      items: { type: 'string' },
+      items: { type: 'string', maxLength: 240 },
       minItems: 2,
       maxItems: 2,
     },
     premise_keywords: {
       type: 'array',
-      items: { type: 'string' },
+      items: { type: 'string', maxLength: 24 },
       minItems: 2,
       maxItems: 4,
     },
@@ -80,7 +80,7 @@ const REVIEW_SCHEMA = {
   properties: {
     premise_decoys: {
       type: 'array',
-      items: { type: 'string' },
+      items: { type: 'string', maxLength: 70 },
       minItems: 2,
       maxItems: 2,
     },
@@ -164,7 +164,7 @@ Deno.serve(async (request) => {
         ready: false,
       });
     }
-    if (existingJob?.status === 'FAILED' && existingJob.attempt_count >= 5) {
+    if (existingJob?.status === 'FAILED' && existingJob.attempt_count >= 8) {
       return errorResponse('Puzzle preparation failed after multiple attempts.', 409);
     }
     if (await isRateLimited(userId, service)) {
