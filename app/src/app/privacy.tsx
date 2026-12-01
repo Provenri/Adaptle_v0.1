@@ -13,7 +13,7 @@ import { LEGAL_CONFIG } from '@/lib/legal';
 import { useStandaloneBack } from '@/hooks/use-standalone-back';
 
 const CONTACT_EMAIL = LEGAL_CONFIG.contactEmail;
-const EFFECTIVE_DATE = '30 November 2026';
+const EFFECTIVE_DATE = '1 December 2026';
 
 export default function PrivacyPolicyScreen() {
   return <PrivacyPolicyContent onBack={useStandaloneBack()} />;
@@ -146,12 +146,22 @@ export function PrivacyPolicyContent({ onBack }: { onBack: () => void }) {
               <Link href="https://supabase.com/privacy">supabase.com/privacy</Link>.
             </PolicyText>
             <PolicyText>
-              <PolicyStrong>The Movie Database (TMDB)</PolicyStrong> receives movie IDs to retrieve
-              factual movie information. Loading TMDB poster images also contacts TMDB
-              image-delivery services, which receive connection information such as your IP address.
-              This product uses the TMDB API but is not endorsed or certified by TMDB. See{' '}
+              <PolicyStrong>The Movie Database (TMDB)</PolicyStrong> receives book titles to search
+              for possible adaptations and movie IDs to retrieve factual movie information. Loading
+              TMDB poster images also contacts TMDB image-delivery services, which receive
+              connection information such as your IP address. This product uses the TMDB API but is
+              not endorsed or certified by TMDB. See{' '}
               <Link href="https://www.themoviedb.org/privacy-policy">
                 themoviedb.org/privacy-policy
+              </Link>
+              .
+            </PolicyText>
+            <PolicyText>
+              <PolicyStrong>Wikidata</PolicyStrong> receives book titles, author names, and, when
+              verifying a selected adaptation, its TMDB ID from the Adaptle backend to identify
+              book-to-film relationships. Its service receives backend connection information. See{' '}
+              <Link href="https://foundation.wikimedia.org/wiki/Policy:Privacy_policy">
+                Wikimedia privacy policy
               </Link>
               .
             </PolicyText>
@@ -198,8 +208,8 @@ export function PrivacyPolicyContent({ onBack }: { onBack: () => void }) {
               score data and any remaining library data is retained until you request deletion or
               the service must retain a limited record for legal, security, or operational reasons.
               Puzzle-preparation job records are retained for security, rate limiting, diagnostics,
-              and service reliability. Local cached data, including reactions, remains until you
-              clear the app&apos;s storage or uninstall the app.
+              and service reliability. Local cached data remains until you clear the app&apos;s
+              storage or uninstall the app, except for old reactions removed by the updated app.
             </PolicyText>
           </PolicySection>
 

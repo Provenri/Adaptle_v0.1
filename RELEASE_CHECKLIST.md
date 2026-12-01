@@ -77,6 +77,7 @@ The EAS production environment must contain only:
 - Hosted through Expo Router Web on EAS Hosting.
 - The `/privacy` route is standalone and must not render inside the Play/My Library tab navigator.
 - Before Play Console submission, verify the URL returns HTTP 200, stays on `/privacy` after hydration, and displays `contact@adaptle.app`.
+- Review Google Play Data safety and, if releasing on iOS, App Store privacy disclosures against the current data flows and public policy, including recommendations, anonymous identifiers, and third-party lookups.
 - Redeploy after policy-content changes:
 
 ```bash

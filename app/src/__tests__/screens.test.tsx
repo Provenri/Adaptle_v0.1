@@ -1075,9 +1075,12 @@ describe('tab screens', () => {
     const screen = await render(<PrivacyPolicyScreen />, { wrapper: AppDataProvider });
 
     expect(screen.getByText('Privacy Policy')).toBeTruthy();
-    expect(screen.getByText(/Effective 30 November 2026/)).toBeTruthy();
+    expect(screen.getByText(/Effective 1 December 2026/)).toBeTruthy();
     expect(screen.getByText(/Like or Dislike selections/)).toBeTruthy();
     expect(screen.getByText(/movie recommendations/)).toBeTruthy();
+    expect(screen.getByText(/receives book titles to search/)).toBeTruthy();
+    expect(screen.getByText(/Wikidata/)).toBeTruthy();
+    expect(screen.getByText(/Wikimedia privacy policy/)).toBeTruthy();
     expect(screen.getByText(/Anthropic privacy/)).toBeTruthy();
     expect(screen.getByText(/does not store or upload camera images or video/)).toBeTruthy();
     expect(screen.getAllByText(/contact@adaptle\.app/).length).toBeGreaterThan(0);
