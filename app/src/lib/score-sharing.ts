@@ -15,7 +15,7 @@ export function createScoreShareText(
 
   return [
     `Adaptle — ${date}`,
-    `I scored ${total}/18 🎬📖${savedLine}.`,
+    `I scored ${total}/18 📖🎬${savedLine}.`,
     '',
     `🔥 ${streak}-day streak`,
     scoreEmoji,

@@ -1,8 +1,10 @@
 # Adaptle — Product & Technical Architecture Blueprint (Final)
 
+> Historical blueprint: reading-status references and related wireframes below have been superseded. Saved books now have optional Book, Movie, or Both recommendations, not reading statuses. See `DESIGN.md` for the current Library.
+
 ## 1. Core Concept & Product Strategy
 
-**Adaptle** is a mobile-first, Wordle-style daily book-to-movie trivia game paired with an organic personal reading tracker (**`To be read`**, **`Reading`**, and **`Finished`**). Instead of confronting new players with an empty shelf or copyrighted book summaries, users immediately play a **5-round daily story-premise challenge** plus a **Round 6 Common Thread Bonus**—building their reading list and streaming watchlist one tap at a time from every reveal card.
+**Adaptle** is a mobile-first, Wordle-style daily book-to-movie trivia game paired with a personal library of optional book and movie recommendations. Instead of confronting new players with an empty shelf or copyrighted book summaries, users immediately play a **5-round daily story-premise challenge** plus a **Round 6 Common Thread Bonus**—saving books from reveal cards.
 
 Completed library adaptation practices can also be shared as a universal
 `https://adaptle.app/practice?...` challenge. The recipient can play the
@@ -112,7 +114,7 @@ _(Note: Official **TMDB Movie Posters** are displayed on the Reveal Card and in 
    - **Hint 2 — Character Roles:** Drops round potential to **1 Point** (e.g., _"A weary detective and an experimental android"_).
    - **Hint 3 — Premise Keywords:** Stays at **1 Point** as a final rescue clue (e.g., _"humanity · engineered fugitives"_).
    - **Wrong Guess:** **0 Points** (still displays the Reveal Card).
-3. **The Reveal Card:** Displays the correct premise, the movie poster, release year, director, cast, longer story premise, and streaming providers (via TMDB), plus 1-tap shelf buttons (**`To be read`**, **`Reading`**, **`Finished`**).
+3. **The Reveal Card:** Displays the correct premise, the movie poster, release year, director, cast, longer story premise, and TMDB attribution, plus a one-tap library save action.
 
 ### Part 2: Round 6 — Common Thread Bonus (+3 Points Max)
 

@@ -82,15 +82,18 @@ export function PrivacyPolicyContent({ onBack }: { onBack: () => void }) {
             </PolicyText>
             <PolicyText>
               <PolicyStrong>Your library and game data.</PolicyStrong> We store book ISBNs and
-              factual catalog metadata such as publication year, your shelf status, daily and
-              practice puzzle results, points, round breakdown, and completion time.
+              factual catalog metadata such as publication year, your book or movie recommendations,
+              daily and practice puzzle results, points, round breakdown, and completion time.
+              Library update records store the anonymous account ID, old and new ISBNs, operation
+              ID, outcome, and time to safely retry or cancel updates; they are deleted with the
+              account.
             </PolicyText>
             <PolicyText>
               <PolicyStrong>Search and ISBN data.</PolicyStrong> Book searches and scanned or typed
               ISBNs are sent to the Adaptle backend to obtain factual book metadata. Search data is
-              not used for advertising. When you use barcode scanning, the camera is processed
-              on your device to decode the barcode. Adaptle does not store or upload camera images
-              or video.
+              not used for advertising. When you use barcode scanning, the camera is processed on
+              your device to decode the barcode. Adaptle does not store or upload camera images or
+              video.
             </PolicyText>
             <PolicyText>
               <PolicyStrong>Technical data.</PolicyStrong> Backend and distribution services may
@@ -107,11 +110,11 @@ export function PrivacyPolicyContent({ onBack }: { onBack: () => void }) {
             </PolicyText>
             <PolicyText>
               <PolicyStrong>Local device storage.</PolicyStrong> Cached puzzles, your library,
-              scores, recent search responses, pending offline changes, the anonymous session,
-              your optional guest alias, and your Like or Dislike selections for daily puzzles and
-              practices are stored locally with MMKV so the app works across restarts and
-              offline. Reactions are local UI preferences and are not currently synchronized to
-              Supabase.
+              recommendations, scores, recent search responses, pending offline changes, the
+              anonymous session, and your optional guest alias are stored locally with MMKV so the
+              app works across restarts and offline. The updated app removes old local Like or
+              Dislike selections; devices that have not yet run it may still retain them. These
+              selections are not synchronized to Supabase.
             </PolicyText>
             <PolicyText>
               <PolicyStrong>Puzzle preparation data.</PolicyStrong> When you ask Adaptle to prepare
@@ -125,10 +128,10 @@ export function PrivacyPolicyContent({ onBack }: { onBack: () => void }) {
           <PolicySection title="3. How information is used">
             <PolicyText>
               We use information only to provide and secure the app: authenticate anonymous
-              sessions, load daily puzzles, save and synchronize your shelf and scores, calculate
-              streaks, process book searches and ISBN lookups, retrieve factual movie information
-              and artwork, prepare missing puzzle content, remember local Like/Dislike
-              selections, maintain service reliability, and respond to support or privacy requests.
+              sessions, load daily puzzles, save and synchronize your shelf, recommendations, and
+              scores, calculate streaks, process book searches and ISBN lookups, retrieve factual
+              movie information and artwork, prepare missing puzzle content, maintain service
+              reliability, and respond to support or privacy requests.
             </PolicyText>
             <PolicyText>
               Adaptle does not sell personal information and does not use your data for behavioral
@@ -145,9 +148,8 @@ export function PrivacyPolicyContent({ onBack }: { onBack: () => void }) {
             <PolicyText>
               <PolicyStrong>The Movie Database (TMDB)</PolicyStrong> receives movie IDs to retrieve
               factual movie information. Loading TMDB poster images also contacts TMDB
-              image-delivery services, which receive connection information such as your IP
-              address. This product uses the TMDB API but is not endorsed or certified by TMDB.
-              See{' '}
+              image-delivery services, which receive connection information such as your IP address.
+              This product uses the TMDB API but is not endorsed or certified by TMDB. See{' '}
               <Link href="https://www.themoviedb.org/privacy-policy">
                 themoviedb.org/privacy-policy
               </Link>
@@ -164,10 +166,10 @@ export function PrivacyPolicyContent({ onBack }: { onBack: () => void }) {
             <PolicyText>
               <PolicyStrong>Anthropic</PolicyStrong> and, as a fallback,{' '}
               <PolicyStrong>OpenAI</PolicyStrong> process limited book metadata and Adaptle&apos;s
-              puzzle-review prompts when missing puzzle content is prepared. This is limited to
-              book title, author, genre, generated hints, premises, and review instructions.
-              Adaptle does not send TMDB overview text, poster data, or other movie prose to these
-              providers. Generated content is validated before being stored. See{' '}
+              puzzle-review prompts when missing puzzle content is prepared. This is limited to book
+              title, author, genre, generated hints, premises, and review instructions. Adaptle does
+              not send TMDB overview text, poster data, or other movie prose to these providers.
+              Generated content is validated before being stored. See{' '}
               <Link href="https://www.anthropic.com/privacy">Anthropic privacy</Link> and{' '}
               <Link href="https://openai.com/privacy">OpenAI privacy</Link>.
             </PolicyText>
@@ -191,10 +193,10 @@ export function PrivacyPolicyContent({ onBack }: { onBack: () => void }) {
               the anonymous user.
             </PolicyText>
             <PolicyText>
-              Removing a book from your library deletes its personal shelf row, while the
-              copyright-safe catalog facts remain available to other users. Server-side score data
-              and any remaining library data is retained until you request deletion or the service
-              must retain a limited record for legal, security, or operational reasons.
+              Removing a book from your library deletes its personal shelf row and recommendation,
+              while the copyright-safe catalog facts remain available to other users. Server-side
+              score data and any remaining library data is retained until you request deletion or
+              the service must retain a limited record for legal, security, or operational reasons.
               Puzzle-preparation job records are retained for security, rate limiting, diagnostics,
               and service reliability. Local cached data, including reactions, remains until you
               clear the app&apos;s storage or uninstall the app.

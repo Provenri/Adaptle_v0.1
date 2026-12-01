@@ -170,9 +170,11 @@ components:
   Surprise action is a circular terracotta gift-icon button aligned beside the search field.
 - Completed shared practices offer replay, sharing, and a platform-aware Continue in Adaptle action; native external links fall back to the store when needed.
 - Completed shared practice actions use a full-width primary Share button followed by equal-width secondary actions in one aligned action group.
-- Find shows Popular on Adaptle as a horizontal compact-card row with All time and This week views. Cold-start cards are labeled recommended and show no fabricated reader count.
+- Find shows Popular on Adaptle as a horizontal Library-style compact-card row with All time and This week views. Cold-start cards are labeled recommended and show no fabricated reader count.
 - Search and Surprise me results appear above the popular row, within the vertically scrollable Find page.
-- Transient Search, Scan, and Surprise results use the Library paired-card format: 112px typographic source-book artwork and TMDB poster (or a clearly labeled no-adaptation placeholder), followed by a prominent Add to library state.
+- Search, Scan, Surprise, and Popular results use the Library card's poster thumbnail, title, film line, Play icon, and recommendation pill, with an Add to library state. Recommendations are enabled only after saving.
+- A saved match without adaptation details offers `Update saved book` when a result has an adaptation. Confirmation is required on every platform. Same-ISBN updates independently verify shared catalog facts; different-ISBN updates replace the edition only after sync and retain its recommendation. Pending updates can be retried or cancelled; changing the affected saved book is paused while an update is pending.
+- Same-ISBN verification requires a Wikidata book-to-film relationship for the selected adaptation; a discovery result based only on title matching may therefore remain unverified. Cancellation of a queued update requires connectivity to prevent an in-flight request from applying afterward.
 - Source-book artwork uses the existing typographic covers; do not request or display external publisher cover images.
 - Search, barcode, and Surprise me result cards can be swiped left to dismiss without changing the saved Library.
 - Search results with confirmed adaptation metadata but incomplete puzzle content offer `Prepare
@@ -186,14 +188,14 @@ components:
 - Full-width or section-width deep-forest pill with white 14px bold text and 16px vertical padding.
 - Keep labels as implemented by the screen; do not rewrite behaviorally significant copy.
 - Practice Share uses terracotta `#A84732` to distinguish it from mint premise feedback and forest close actions.
+- Daily score and Practice result actions offer Share and Close without Like or Dislike buttons.
 
 ### Puzzle question
 
 - Header: app icon, `Round <n> of 5` or `Common Thread`, and compact streak pill.
 - The Puzzle does not show a progress bar during active play or the completed Daily complete state.
 - Keep the round header as the visible round count and expose the actual `getRoundPotential()` value through its accessibility label.
-- Paired works use two equal columns, a 16px gap, and 2:3 artwork at 8px radius.
-- Paired-work captions show the book author and publication year on the left, and the director and release year on the right; do not repeat the movie title beneath the poster.
+- Daily Puzzle and Practice questions use an informational Library-style card with a poster thumbnail, book title, film title, author, publication year, director, and release year when available. It has no Play or recommendation controls.
 - Hint cards and answer cards use parchment `#F4EEE6`, 14px corners, and 16px padding.
 - The `Need a clue?` section is a collapsed-by-default, accessible expandable control and resets closed for each round.
 - Answer badges are 30px terracotta circles.
@@ -202,21 +204,21 @@ components:
 
 - Correct result banner uses `#2F7D5D`; incorrect uses `#A84732`.
 - Keep adaptation poster 112px wide at 2:3 ratio inside the reveal card.
-- Show the repository-provided director, cast, characters, correct premise, story premise, TMDB attribution, shelf actions, and next-round label.
+- Show the repository-provided director, cast, characters, correct premise, story premise, TMDB attribution, a status-free library save action, and next-round label.
 - Never replace these with invented dates, ranks, solve times, accuracy scores, or editorial metadata.
 
 ### Library
 
 - Header uses the app icon and `Library`, with a magnifying-glass action that reveals the shelf search field on demand.
-- Filters are four standalone 48px pill buttons: All, To read, Reading, Finished. The selected filter is deep forest; unselected pills are white with a subtle border.
+- Filters are four 48px pill buttons: All, Unrated, Book, and Movie. Counts reflect the whole library, and Both recommendations count under Book and Movie.
 - Search is hidden by default and appears as a muted parchment 14px-radius field when the header magnifier is pressed.
 - Add Book belongs to the `Find` tab's catalog page, not the Library header or empty state.
-- Library cards are collapsed by default into a one-line title/status summary with an expand control.
-- Keep collapsed Library cards separated by a compact 8px list gap.
-- Collapsed Library cards can be long-pressed and dragged vertically to change shelf order; expanded cards remain stationary while their actions are in use. Dragging near the list edge scrolls the shelf, and the new local order is saved on drop.
-- Expanded Library cards use two equal columns: `SOURCE BOOK` on the left with typographic artwork and Status; `SCREEN` on the right with the TMDB poster (or a clearly labeled no-adaptation/unavailable-poster placeholder) and Puzzle. Metadata is not repeated below either artwork.
-- Keep both Library artwork areas and their white Status and Puzzle pill actions at 112px wide, with the artwork at a 2:3 ratio. Do not show streaming providers until book and movie availability can be presented together.
-- Find Search, Scan, and Surprise results use paired typographic-book/TMDB artwork. Popular and Recommended cards use typographic book covers only; puzzle/practice source-book artwork remains typographic.
+- Compact Library cards show a TMDB poster thumbnail or accessible placeholder, prominent book title, smaller `Film:` line, direct Practice icon, and recommendation pill.
+- Recommendation pills use forest for Book, terracotta for Movie, amber for Both, and an outlined heart-plus for Unrated. The dialog saves Book, Movie, Both, or Clear immediately; Movie and Both are disabled without a known adaptation.
+- Cards remain separated by a compact 8px list gap and can be long-pressed and dragged vertically to change shelf order. Dragging near the list edge scrolls the shelf, and the new local order is saved on drop.
+- Removal remains available with confirmation in the recommendation dialog. The Practice icon is disabled when the adaptation is not playable.
+- Books are saved without reading statuses. Players can recommend the book, movie, or both from the Library.
+- Find results and Popular cards reuse the Library card; Puzzle and Practice questions reuse its compact work presentation without controls.
 - Leave a small gap between the Library header and its four shelf filter pills.
 - Profile presents anonymous users as Guest with a persisted, book-inspired alias, accumulated points, completed puzzles, current streak, and selectable Supabase user ID.
 - Profile aliases can be customized locally, with a generated book-inspired suggestion and validation for 3–24 safe characters.

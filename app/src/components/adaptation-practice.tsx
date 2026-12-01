@@ -13,7 +13,6 @@ import { resolvePracticeAdaptation } from '@/lib/supabase';
 import { getRoundPotential } from '@/lib/game-engine';
 import { sharePracticeChallenge } from '@/lib/practice-sharing';
 import { useScores } from '@/providers/app-data-provider';
-import { localStorage } from '@/lib/local-storage';
 import { CompletionAction } from './completion-action';
 
 export function AdaptationPractice({
@@ -52,9 +51,6 @@ export function AdaptationPractice({
   const [hintsUsed, setHintsUsed] = useState(0);
   const [selected, setSelected] = useState<string | null>(null);
   const [shareError, setShareError] = useState<string | null>(null);
-  const [reaction, setReaction] = useState<'like' | 'dislike' | null>(() =>
-    localStorage.get<'like' | 'dislike'>(`practice-reaction-${isbn13}`)
-  );
   const { savePracticeScore } = useScores();
   const scoreSaved = useRef(false);
 
@@ -125,32 +121,6 @@ export function AdaptationPractice({
         </View>
         <StoryPremise text={details.storyPremise} />
         <View style={styles.completionActions}>
-          <CompletionAction
-            accessibilityLabel="Like practice"
-            icon="like"
-            label="Like"
-            selected={reaction === 'like'}
-            subtle
-            onPress={() => {
-              const next = reaction === 'like' ? null : 'like';
-              setReaction(next);
-              if (next) localStorage.set(`practice-reaction-${details.isbn13}`, next);
-              else localStorage.remove(`practice-reaction-${details.isbn13}`);
-            }}
-          />
-          <CompletionAction
-            accessibilityLabel="Dislike practice"
-            icon="dislike"
-            label="Dislike"
-            selected={reaction === 'dislike'}
-            subtle
-            onPress={() => {
-              const next = reaction === 'dislike' ? null : 'dislike';
-              setReaction(next);
-              if (next) localStorage.set(`practice-reaction-${details.isbn13}`, next);
-              else localStorage.remove(`practice-reaction-${details.isbn13}`);
-            }}
-          />
           <CompletionAction
             accessibilityLabel="Share practice"
             icon="share"

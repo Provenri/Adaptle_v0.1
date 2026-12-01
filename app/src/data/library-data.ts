@@ -1,6 +1,10 @@
 import type { CoverTheme } from '@/components/typographic-cover';
 
-export type ShelfStatus = 'TO_BE_READ' | 'READING' | 'FINISHED';
+export type Recommendation = 'BOOK' | 'MOVIE' | 'BOTH';
+
+export function isRecommendation(value: unknown): value is Recommendation {
+  return value === 'BOOK' || value === 'MOVIE' || value === 'BOTH';
+}
 
 export type LibraryBook = {
   isbn13: string;
@@ -9,7 +13,7 @@ export type LibraryBook = {
   publicationYear?: number;
   genre: string | null;
   coverTheme: CoverTheme;
-  status: ShelfStatus;
+  recommendation?: Recommendation | null;
   savedAt?: number;
   tmdbId?: number;
   moviePosterPath?: string | null;
@@ -28,7 +32,7 @@ export type LibraryBook = {
 
 export type BookCandidate = Omit<
   LibraryBook,
-  'status' | 'publicationYear' | 'movieTitle' | 'movieYear' | 'tmdbId' | 'moviePosterPath'
+  'recommendation' | 'publicationYear' | 'movieTitle' | 'movieYear' | 'tmdbId' | 'moviePosterPath'
 > & {
   hasAdaptation?: boolean;
   tmdbId?: number;
@@ -53,12 +57,6 @@ export type BookCandidate = Omit<
   ratingsCount?: number;
   editionCount?: number;
   ratingsAverage?: number;
-};
-
-export const SHELF_LABELS: Record<ShelfStatus, string> = {
-  TO_BE_READ: 'To be read',
-  READING: 'Reading',
-  FINISHED: 'Finished',
 };
 
 export function hasPlayableAdaptation(
@@ -93,6 +91,18 @@ export function findExistingLibraryMatch(
 
   const identity = normalizeBookIdentity(candidate.title, candidate.author);
   return books.find((book) => normalizeBookIdentity(book.title, book.author) === identity);
+}
+
+export function canUpdateSavedBook(
+  savedBook: LibraryBook | undefined,
+  candidate: BookCandidate
+): boolean {
+  return Boolean(
+    savedBook &&
+    !savedBook.tmdbId &&
+    !savedBook.movieTitle &&
+    (candidate.tmdbId || candidate.movieTitle)
+  );
 }
 
 function normalizeBookIdentity(title: string, author: string): string {

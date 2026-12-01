@@ -1,7 +1,7 @@
 import type { ReactElement } from 'react';
 import * as Haptics from 'expo-haptics';
-import { Alert, Linking, StyleSheet } from 'react-native';
-import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
+import { Alert, Linking, Pressable, StyleSheet, Text } from 'react-native';
+import { act, fireEvent, render, waitFor, within } from '@testing-library/react-native';
 
 import PlayScreen from '@/app/index';
 import LibraryScreen from '@/app/library';
@@ -17,8 +17,9 @@ import * as dailyPuzzleModule from '@/lib/daily-puzzle';
 import * as supabaseModule from '@/lib/supabase';
 import { queryClient } from '@/lib/query-client';
 import { createScoreShareText } from '@/lib/score-sharing';
-import { AppDataProvider } from '@/providers/app-data-provider';
-import type { BookCandidate } from '@/data/library-data';
+import { AppDataProvider, useLibraryData } from '@/providers/app-data-provider';
+import type { BookCandidate, LibraryBook } from '@/data/library-data';
+import { localStorage } from '@/lib/local-storage';
 
 const mockReplace = jest.fn();
 const mockBack = jest.fn();
@@ -30,6 +31,14 @@ jest.mock('expo-haptics', () => ({
   impactAsync: jest.fn(async () => undefined),
   selectionAsync: jest.fn(async () => undefined),
 }));
+
+jest.mock('expo-camera', () => {
+  const { View } = jest.requireActual<typeof import('react-native')>('react-native');
+  return {
+    CameraView: View,
+    useCameraPermissions: () => [{ granted: true }, jest.fn()],
+  };
+});
 
 jest.mock('@/lib/local-storage', () => {
   const today = new Intl.DateTimeFormat('en-CA', {
@@ -76,6 +85,13 @@ jest.mock('@/lib/local-storage', () => {
       set: (key: string, value: unknown) => values.set(key, value),
       remove: (key: string) => values.delete(key),
     },
+    removeLegacyReactions: () => {
+      for (const key of values.keys()) {
+        if (key.startsWith('daily-reaction-') || key.startsWith('practice-reaction-')) {
+          values.delete(key);
+        }
+      }
+    },
     mmkvSupabaseStorage: {
       getItem: async () => null,
       setItem: async () => undefined,
@@ -102,6 +118,9 @@ jest.mock('@/lib/supabase', () => ({
   fetchDailyScores: async () => [],
   fetchPracticeScores: async () => [],
   deleteDailyScore: async () => undefined,
+  fetchLibraryIsbns: jest.fn(async () => []),
+  cancelLibraryReplacement: jest.fn(async () => false),
+  cancelLibraryAdaptationUpdate: jest.fn(async () => false),
   fetchUserLibrary: jest.fn(async () => []),
   fetchTmdbProviders: async () => ({
     region: 'GLOBAL',
@@ -152,6 +171,9 @@ jest.mock('@/lib/supabase', () => ({
       source: 'openlibrary_manual',
       hasAdaptation: true,
       tmdbId: 438631,
+      movieTitle: 'Dune: Part One',
+      releaseYear: 2021,
+      moviePosterPath: '/dune.jpg',
       rankingSource: 'curated',
       readerCount: null,
     },
@@ -168,6 +190,9 @@ jest.mock('@/lib/supabase', () => ({
     source: 'openlibrary_manual',
     hasAdaptation: true,
     tmdbId: 438631,
+    movieTitle: 'Dune: Part One',
+    releaseYear: 2021,
+    moviePosterPath: '/dune.jpg',
   }),
 }));
 
@@ -233,6 +258,7 @@ describe('tab screens', () => {
     expect(screen.queryByText('Adaptations only')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Search' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Close Add Book' })).toBeNull();
+    expect(await screen.findByText('Adaptle pick')).toBeTruthy();
   });
 
   it('renders the Play screen', async () => {
@@ -243,10 +269,15 @@ describe('tab screens', () => {
     expect(getByLabelText('Round 1 of 5, 3 points available')).toBeTruthy();
     expect(queryByText(/Current round potential/)).toBeNull();
     expect(getByText("What is the story's one-line premise?")).toBeTruthy();
-    expect(getByText('Source book')).toBeTruthy();
-    expect(getByText('Screen')).toBeTruthy();
-    expect(getAllByText('Philip K. Dick')).toHaveLength(1);
-    expect(getByText('1968')).toBeTruthy();
+    expect(queryByText('Source book')).toBeNull();
+    expect(queryByText('Screen')).toBeNull();
+    expect(getByText('Do Androids Dream of Electric Sheep?')).toBeTruthy();
+    expect(getByLabelText('Blade Runner poster')).toBeTruthy();
+    expect(getAllByText('Philip K. Dick · 1968')).toHaveLength(1);
+    expect(getByText('Film: Blade Runner (1982)')).toBeTruthy();
+    expect(getByText('Dir. Ridley Scott')).toBeTruthy();
+    expect(queryByLabelText('Practice Do Androids Dream of Electric Sheep?')).toBeNull();
+    expect(queryByLabelText(/Recommendation for/)).toBeNull();
     expect(
       getByText('A weary hunter questions humanity while pursuing engineered fugitives.')
     ).toBeTruthy();
@@ -267,6 +298,25 @@ describe('tab screens', () => {
     ).toBeTruthy();
   });
 
+  it('saves a revealed book without a reading status', async () => {
+    const original = localStorage.get<LibraryBook[]>('library-v1');
+    localStorage.set('library-v1', []);
+    const screen = await renderScreen(<PlayScreen />);
+    await fireEvent.press(screen.getByLabelText(/Answer A:/));
+    await fireEvent.press(screen.getByRole('button', { name: 'Add to library' }));
+    expect(
+      screen.getByRole('button', { name: '✓ Added to library' }).props.accessibilityState.disabled
+    ).toBe(true);
+    await waitFor(() => {
+      const saved = localStorage.get<LibraryBook[]>('library-v1') ?? [];
+      expect(saved).toHaveLength(1);
+      expect(saved[0]).not.toHaveProperty('status');
+      expect(saved[0].recommendation).toBeNull();
+    });
+    await screen.unmount();
+    if (original) localStorage.set('library-v1', original);
+  });
+
   it('unlocks hints and progresses the full Play flow', async () => {
     const screen = await renderScreen(<PlayScreen />);
 
@@ -276,9 +326,8 @@ describe('tab screens', () => {
     expect(clueToggle.props.accessibilityState).toEqual({ expanded: true });
     await fireEvent.press(screen.getByRole('button', { name: 'Unlock · -1 pt' }));
     expect(screen.getByText('Dystopian 2019 Los Angeles')).toBeTruthy();
-    expect(screen.getByText('Screen')).toBeTruthy();
-    expect(screen.getByText('Ridley Scott')).toBeTruthy();
-    expect(screen.queryByText('Blade Runner')).toBeNull();
+    expect(screen.getByText('Film: Blade Runner (1982)')).toBeTruthy();
+    expect(screen.getByText('Dir. Ridley Scott')).toBeTruthy();
 
     await fireEvent.press(
       screen.getByLabelText(
@@ -286,18 +335,14 @@ describe('tab screens', () => {
       )
     );
     expect(screen.getByText('✓ Correct! · +2 pts')).toBeTruthy();
-    expect(
-      screen.getByText('Already in your library. Choose another status to update it.')
-    ).toBeTruthy();
+    expect(screen.getByText('Already in your library. You can recommend it there.')).toBeTruthy();
     expect(screen.getByText('Dir. Ridley Scott')).toBeTruthy();
     expect(screen.queryByText(/Stream:/)).toBeNull();
 
-    await fireEvent.press(screen.getByRole('button', { name: 'Finished' }));
     expect(
-      screen.getByRole('button', { name: '✓ Finished' }).props.accessibilityState
+      screen.getByRole('button', { name: '✓ Added to library' }).props.accessibilityState
     ).toMatchObject({
       disabled: true,
-      selected: true,
     });
 
     for (let round = 1; round < 5; round += 1) {
@@ -312,15 +357,12 @@ describe('tab screens', () => {
     );
     await fireEvent.press(screen.getByRole('button', { name: 'See daily score' }));
     expect(screen.getByText('17 / 18 PTS')).toBeTruthy();
+    expect(screen.getByText(/I scored 17\/18 📖🎬/)).toBeTruthy();
     expect(screen.getByLabelText('Adaptle Daily complete header')).toBeTruthy();
     expect(screen.queryByRole('progressbar')).toBeNull();
     expect(screen.queryByText(/books? saved to your shelf today/)).toBeNull();
-    const like = screen.getByRole('button', { name: 'Like daily score' });
-    const dislike = screen.getByRole('button', { name: 'Dislike daily score' });
-    await fireEvent.press(like);
-    expect(like.props.accessibilityState).toEqual({ selected: true });
-    await fireEvent.press(dislike);
-    expect(dislike.props.accessibilityState).toEqual({ selected: true });
+    expect(screen.queryByRole('button', { name: 'Like daily score' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Dislike daily score' })).toBeNull();
     expect(screen.getByRole('button', { name: 'Share daily score card' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Close daily score' })).toBeTruthy();
   });
@@ -336,18 +378,10 @@ describe('tab screens', () => {
     expect(screen.queryByText('YOUR SHELF')).toBeNull();
     expect(screen.queryByText('1 playable')).toBeNull();
     expect(screen.getByText('Do Androids Dream of Electric Sheep?')).toBeTruthy();
-    expect(screen.queryByText('1982')).toBeNull();
+    expect(screen.getByText('Film: Blade Runner (1982)')).toBeTruthy();
     expect(screen.queryByText('Director unavailable')).toBeNull();
-    expect(screen.queryByText('Blade Runner (1982)')).toBeNull();
     expect(screen.queryByText('SOURCE BOOK')).toBeNull();
     expect(screen.queryByText('SCREEN')).toBeNull();
-    await fireEvent.press(
-      screen.getByRole('button', {
-        name: 'Expand details for Do Androids Dream of Electric Sheep?',
-      })
-    );
-    expect(screen.getByText('SOURCE BOOK')).toBeTruthy();
-    expect(screen.getByText('SCREEN')).toBeTruthy();
     expect(screen.getByLabelText('Blade Runner poster')).toBeTruthy();
 
     await fireEvent.press(screen.getByRole('button', { name: 'Search my library' }));
@@ -358,18 +392,89 @@ describe('tab screens', () => {
     await fireEvent.press(screen.getByRole('button', { name: 'All 1' }));
     await fireEvent.press(
       screen.getByRole('button', {
-        name: 'Expand details for Do Androids Dream of Electric Sheep?',
+        name: 'Recommendation for Do Androids Dream of Electric Sheep?: unrated',
       })
     );
+    await fireEvent.press(screen.getByRole('button', { name: 'Recommend book' }));
+    expect(screen.getByRole('button', { name: 'Book 1' })).toBeTruthy();
+    await fireEvent.press(screen.getByRole('button', { name: 'Book 1' }));
+    expect(
+      screen.getByRole('button', { name: 'Practice Do Androids Dream of Electric Sheep?' })
+    ).toBeTruthy();
     await fireEvent.press(
       screen.getByRole('button', {
-        name: 'Change status for Do Androids Dream of Electric Sheep?',
+        name: 'Recommendation for Do Androids Dream of Electric Sheep?: book',
       })
     );
-    await fireEvent.press(screen.getByRole('button', { name: 'Reading' }));
-    expect(screen.getByRole('button', { name: 'Reading 1' })).toBeTruthy();
-    await fireEvent.press(screen.getByRole('button', { name: 'Reading 1' }));
-    expect(screen.getByRole('button', { name: 'Practice' })).toBeTruthy();
+    await fireEvent.press(screen.getByRole('button', { name: 'Clear recommendation' }));
+  });
+
+  it('migrates cached reading statuses without losing books or recommendations', async () => {
+    const original = localStorage.get<LibraryBook[]>('library-v1') ?? [];
+    localStorage.set('library-v1', [
+      { ...original[0], status: 'FINISHED', recommendation: 'BOOK' },
+    ]);
+    const screen = await renderScreen(<LibraryScreen />);
+    expect(await screen.findByRole('button', { name: 'Book 1' })).toBeTruthy();
+    await waitFor(() => {
+      const saved = localStorage.get<LibraryBook[]>('library-v1') ?? [];
+      expect(saved).toHaveLength(1);
+      expect(saved[0]).not.toHaveProperty('status');
+      expect(saved[0].recommendation).toBe('BOOK');
+    });
+    await screen.unmount();
+    localStorage.set('library-v1', original);
+  });
+
+  it('filters both recommendations inclusively and disables unavailable options', async () => {
+    const original = localStorage.get<LibraryBook[]>('library-v1') ?? [];
+    const adapted = { ...original[0], recommendation: null };
+    const manual: LibraryBook = {
+      isbn13: '9780000000009',
+      title: 'Unadapted book',
+      author: 'An Author',
+      genre: null,
+      coverTheme: 'literary_terracotta',
+    };
+    localStorage.set('library-v1', [adapted, manual]);
+    let screen = await renderScreen(<LibraryScreen />);
+    expect(await screen.findByText('Unadapted book')).toBeTruthy();
+    expect(screen.getByText('Film: No known adaptation')).toBeTruthy();
+    expect(
+      screen.getByRole('button', { name: 'Practice Unadapted book' }).props.accessibilityState
+        .disabled
+    ).toBe(true);
+    await fireEvent.press(
+      screen.getByRole('button', { name: 'Recommendation for Unadapted book: unrated' })
+    );
+    expect(
+      screen.getByRole('button', { name: 'Recommend movie' }).props.accessibilityState.disabled
+    ).toBe(true);
+    expect(
+      screen.getByRole('button', { name: 'Recommend both book and movie' }).props.accessibilityState
+        .disabled
+    ).toBe(true);
+    await fireEvent.press(screen.getByRole('button', { name: 'Recommend book' }));
+    await fireEvent.press(screen.getByRole('button', { name: /Recommendation for Do Androids/ }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Recommend both book and movie' }));
+    await screen.unmount();
+    screen = await renderScreen(<LibraryScreen />);
+    expect(await screen.findByRole('button', { name: 'Book 2' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Movie 1' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Unrated 0' })).toBeTruthy();
+    await fireEvent.press(screen.getByRole('button', { name: 'Search my library' }));
+    await fireEvent.changeText(screen.getByLabelText('Search my library'), 'Unadapted');
+    expect(screen.getByRole('button', { name: 'Book 2' })).toBeTruthy();
+    await fireEvent.changeText(screen.getByLabelText('Search my library'), '');
+    await fireEvent.press(screen.getByRole('button', { name: 'Movie 1' }));
+    expect(screen.queryByText('Unadapted book')).toBeNull();
+    expect(screen.getByText('Do Androids Dream of Electric Sheep?')).toBeTruthy();
+    await fireEvent.press(screen.getByRole('button', { name: /Recommendation for Do Androids/ }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Clear recommendation' }));
+    expect(screen.queryByText('Do Androids Dream of Electric Sheep?')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Unrated 1' })).toBeTruthy();
+    await screen.unmount();
+    localStorage.set('library-v1', original);
   });
 
   it('shows the guest identity and legal links on Profile', async () => {
@@ -405,13 +510,15 @@ describe('tab screens', () => {
     const screen = await renderScreen(<LibraryScreen />);
 
     await fireEvent.press(
-      screen.getByRole('button', {
-        name: 'Expand details for Do Androids Dream of Electric Sheep?',
-      })
+      screen.getByRole('button', { name: 'Practice Do Androids Dream of Electric Sheep?' })
     );
-    await fireEvent.press(screen.getByRole('button', { name: 'Practice' }));
     expect(await screen.findByText("What is the story's one-line premise?")).toBeTruthy();
-    expect(screen.getAllByText('Screen').length).toBeGreaterThan(0);
+    const workCard = within(screen.getByTestId('question-work-card'));
+    expect(workCard.getByText('Do Androids Dream of Electric Sheep?')).toBeTruthy();
+    expect(workCard.getByText('Film: Blade Runner (1982)')).toBeTruthy();
+    expect(workCard.getByText('Philip K. Dick · 1968')).toBeTruthy();
+    expect(workCard.getByText('Dir. Ridley Scott')).toBeTruthy();
+    expect(workCard.queryByRole('button', { name: /Recommendation for/ })).toBeNull();
     expect(
       screen.queryByText(
         'A weary hunter questions what it means to be human while pursuing dangerous replicants.'
@@ -436,29 +543,43 @@ describe('tab screens', () => {
     expect(
       screen.getByText('A weary hunter questions humanity while pursuing engineered fugitives.')
     ).toBeTruthy();
-    const like = screen.getByRole('button', { name: 'Like practice' });
-    const dislike = screen.getByRole('button', { name: 'Dislike practice' });
-    await fireEvent.press(like);
-    expect(like.props.accessibilityState).toEqual({ selected: true });
-    await fireEvent.press(dislike);
-    expect(like.props.accessibilityState).toEqual({ selected: false });
-    expect(dislike.props.accessibilityState).toEqual({ selected: true });
+    expect(screen.queryByRole('button', { name: 'Like practice' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Dislike practice' })).toBeNull();
     expect(screen.getByRole('button', { name: 'Close practice' })).toBeTruthy();
 
     practiceSpy.mockRestore();
   });
 
   it('adds a book from search results', async () => {
+    const original = localStorage.get<LibraryBook[]>('library-v1');
+    localStorage.set('library-v1', []);
     const screen = await renderScreen(<FindScreen />);
     await fireEvent.changeText(screen.getByLabelText('Search book catalog'), 'Project Hail Mary');
     await fireEvent(screen.getByLabelText('Search book catalog'), 'submitEditing');
-    expect(await screen.findByText('SOURCE BOOK')).toBeTruthy();
-    expect(screen.queryByText('Andy Weir · 2021')).toBeNull();
+    const recommendation = await screen.findByRole('button', {
+      name: 'Recommendation for Project Hail Mary: unrated',
+    });
+    expect(recommendation.props.accessibilityState.disabled).toBe(true);
+    expect(screen.getByText('Film: No known adaptation')).toBeTruthy();
+    expect(screen.queryByText('SOURCE BOOK')).toBeNull();
     await fireEvent.press(await screen.findByRole('button', { name: 'Add to library' }));
 
     expect(screen.getByLabelText('Search book catalog')).toBeTruthy();
     expect(await screen.findByText('Added to library')).toBeTruthy();
+    await fireEvent.press(
+      screen.getByRole('button', {
+        name: 'Recommendation for Project Hail Mary: unrated',
+      })
+    );
+    await fireEvent.press(screen.getByRole('button', { name: 'Recommend book' }));
+    expect(
+      screen.getByRole('button', {
+        name: 'Recommendation for Project Hail Mary: book',
+      })
+    ).toBeTruthy();
     expect(mockReplace).not.toHaveBeenCalled();
+    await screen.unmount();
+    if (original) localStorage.set('library-v1', original);
   });
 
   it('searches the catalog without result filters', async () => {
@@ -470,6 +591,7 @@ describe('tab screens', () => {
     await waitFor(() =>
       expect(search).toHaveBeenCalledWith('Dune', false, false, expect.anything())
     );
+    expect(await screen.findByText('Project Hail Mary')).toBeTruthy();
     expect(
       screen.getByRole('switch', {
         name: 'Show search results with screen adaptations only',
@@ -499,18 +621,19 @@ describe('tab screens', () => {
     );
     const prepareButton = await screen.findByRole('button', { name: 'Prepare Puzzle' });
     await fireEvent.press(prepareButton);
-    expect(prepare).toHaveBeenCalledWith(
-      expect.objectContaining({ isbn13: '9780385547345' })
-    );
+    expect(prepare).toHaveBeenCalledWith(expect.objectContaining({ isbn13: '9780385547345' }));
     expect(await screen.findByText('Preparing puzzle…')).toBeTruthy();
-    expect(
-      screen.getByText('Preparing your puzzle. This can take about a minute.')
-    ).toBeTruthy();
+    expect(screen.getByText('Preparing your puzzle. This can take about a minute.')).toBeTruthy();
   });
 
   it('refreshes saved library metadata when puzzle preparation becomes ready', async () => {
     const refreshLibrary = jest.mocked(supabaseModule.fetchUserLibrary);
     const prepare = jest.mocked(supabaseModule.startPuzzlePreparation);
+    const practice = jest.spyOn(dailyPuzzleModule, 'fetchAdaptationPractice').mockResolvedValue({
+      details: { ...demoRoundDetails['blade-runner'], tmdbId: 78 },
+      choices: [...demoPuzzle.rounds[0].choices],
+      correctChoiceId: demoPuzzle.rounds[0].correctChoiceId,
+    });
     refreshLibrary.mockClear();
     prepare.mockResolvedValueOnce({
       isbn13: '9780385547345',
@@ -529,6 +652,28 @@ describe('tab screens', () => {
     await fireEvent.press(await screen.findByRole('button', { name: 'Prepare Puzzle' }));
 
     await waitFor(() => expect(refreshLibrary).toHaveBeenCalledTimes(1));
+    expect(
+      screen.getByRole('button', { name: 'Practice Project Hail Mary' }).props.accessibilityState
+        .disabled
+    ).toBe(false);
+    await fireEvent.press(screen.getByRole('button', { name: 'Practice Project Hail Mary' }));
+    expect(await screen.findByText("What is the story's one-line premise?")).toBeTruthy();
+    practice.mockRestore();
+  });
+
+  it('keeps puzzle preparation failures visible and retryable on compact cards', async () => {
+    const prepare = jest.mocked(supabaseModule.startPuzzlePreparation);
+    prepare.mockRejectedValueOnce(new Error('Preparation failed'));
+    const screen = await renderScreen(<FindScreen />);
+    await fireEvent.press(
+      screen.getByRole('switch', { name: 'Show search results with screen adaptations only' })
+    );
+    await fireEvent.changeText(screen.getByLabelText('Search book catalog'), 'Project Hail Mary');
+    await fireEvent(screen.getByLabelText('Search book catalog'), 'submitEditing');
+    await fireEvent.press(await screen.findByRole('button', { name: 'Prepare Puzzle' }));
+    expect(await screen.findByText('Preparation failed')).toBeTruthy();
+    await fireEvent.press(screen.getByRole('button', { name: 'Retry puzzle preparation' }));
+    expect(await screen.findByText('Preparing puzzle…')).toBeTruthy();
   });
 
   it('does not expose Puzzle for a book already in the catalog', async () => {
@@ -556,45 +701,326 @@ describe('tab screens', () => {
     await fireEvent(screen.getByLabelText('Search book catalog'), 'submitEditing');
 
     expect(await screen.findByText('Add to library')).toBeTruthy();
-    expect(screen.queryByRole('button', { name: 'Practice' })).toBeNull();
+    expect(
+      screen.getByRole('button', { name: 'Practice Gone Girl' }).props.accessibilityState.disabled
+    ).toBe(true);
     expect(screen.queryByRole('button', { name: 'Prepare Puzzle' })).toBeNull();
   });
 
   it('adds a popular book from the compact recommendation row', async () => {
+    const original = localStorage.get<LibraryBook[]>('library-v1');
+    localStorage.set('library-v1', []);
     const screen = await renderScreen(<FindScreen />);
     expect(await screen.findByText('Recommended to get started')).toBeTruthy();
-    expect(screen.getByText('Frank Herbert')).toBeTruthy();
-    expect(screen.getByText('1965')).toBeTruthy();
+    expect(await screen.findByText('Film: Dune: Part One (2021)')).toBeTruthy();
+    expect(screen.getByLabelText('Dune: Part One poster')).toBeTruthy();
     expect(screen.getByText('Adaptle pick')).toBeTruthy();
 
     await fireEvent.press(screen.getByRole('button', { name: '+ Add' }));
     expect(await screen.findByText('Added')).toBeTruthy();
+    await fireEvent.press(screen.getByRole('button', { name: 'Recommendation for Dune: unrated' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Recommend movie' }));
+    expect(screen.getByRole('button', { name: 'Recommendation for Dune: movie' })).toBeTruthy();
+    await screen.unmount();
+    if (original) localStorage.set('library-v1', original);
   });
 
   it('shows a surprise adaptation candidate without search input', async () => {
+    const original = localStorage.get<LibraryBook[]>('library-v1');
+    localStorage.set('library-v1', []);
     const screen = await renderScreen(<FindScreen />);
     await fireEvent.press(screen.getByRole('button', { name: /Surprise me/ }));
 
     expect(await screen.findByText('Surprise pick, press')).toBeTruthy();
     expect(screen.getByText('to refresh')).toBeTruthy();
-    expect(
-      (await screen.findAllByLabelText('Dune, by Frank Herbert, Science fiction')).length
-    ).toBeGreaterThan(0);
+    await waitFor(() => expect(screen.getAllByText('Film: Dune: Part One (2021)')).toHaveLength(2));
+    await fireEvent.press(screen.getByRole('button', { name: 'Add to library' }));
+    const pills = screen.getAllByRole('button', { name: 'Recommendation for Dune: unrated' });
+    expect(pills).toHaveLength(2);
+    await fireEvent.press(pills[0]);
+    await fireEvent.press(screen.getByRole('button', { name: 'Recommend both book and movie' }));
+    expect(screen.getAllByRole('button', { name: 'Recommendation for Dune: both' })).toHaveLength(
+      2
+    );
+    await screen.unmount();
+    if (original) localStorage.set('library-v1', original);
   });
 
   it('supports dismissing a transient search result without adding it', async () => {
     const screen = await renderScreen(<FindScreen />);
     await fireEvent.changeText(screen.getByLabelText('Search book catalog'), 'Project Hail Mary');
     await fireEvent(screen.getByLabelText('Search book catalog'), 'submitEditing');
-    expect(
-      await screen.findAllByLabelText('Project Hail Mary, by Andy Weir, Science fiction')
-    ).toHaveLength(1);
+    expect(await screen.findByText('Project Hail Mary')).toBeTruthy();
     expect(screen.getByLabelText('No screen adaptation available')).toBeTruthy();
     expect(screen.queryByText('Surprise pick, press')).toBeNull();
     expect(screen.getByText('Dismiss')).toBeTruthy();
   });
 
+  it('uses the saved edition recommendation for a matching search result', async () => {
+    const original = localStorage.get<LibraryBook[]>('library-v1');
+    localStorage.set('library-v1', [
+      {
+        isbn13: '9780000000009',
+        title: 'Project Hail Mary',
+        author: 'Andy Weir',
+        genre: 'Science fiction',
+        coverTheme: 'scifi_teal',
+        recommendation: 'BOOK',
+      },
+    ]);
+    const screen = await renderScreen(<FindScreen />);
+    await fireEvent.changeText(screen.getByLabelText('Search book catalog'), 'Project Hail Mary');
+    await fireEvent(screen.getByLabelText('Search book catalog'), 'submitEditing');
+    await fireEvent.press(
+      await screen.findByRole('button', {
+        name: 'Recommendation for Project Hail Mary: book',
+      })
+    );
+    await fireEvent.press(screen.getByRole('button', { name: 'Clear recommendation' }));
+    await waitFor(() => {
+      const saved = localStorage.get<LibraryBook[]>('library-v1') ?? [];
+      expect(saved[0].isbn13).toBe('9780000000009');
+      expect(saved[0].recommendation).toBeNull();
+    });
+    await screen.unmount();
+    if (original) localStorage.set('library-v1', original);
+  });
+
+  it.each(['search', 'scan', 'surprise', 'popular'])(
+    'offers confirmation for an eligible saved match from %s',
+    async (source) => {
+      const original = localStorage.get<LibraryBook[]>('library-v1');
+      const originalQueue = localStorage.get('offline-mutations');
+      localStorage.set('offline-mutations', []);
+      const isDune = source === 'surprise' || source === 'popular';
+      const saved: LibraryBook = {
+        isbn13: '9780000000009',
+        title: isDune ? 'Dune' : 'Project Hail Mary',
+        author: isDune ? 'Frank Herbert' : 'Andy Weir',
+        genre: null,
+        coverTheme: 'scifi_teal',
+        recommendation: 'BOOK',
+      };
+      localStorage.set('library-v1', [saved]);
+      if (!isDune) {
+        jest.mocked(supabaseModule.searchBookCatalog).mockResolvedValueOnce([
+          {
+            ...saved,
+            isbn13: '9780385547345',
+            numberOfPages: null,
+            publicationYear: 2021,
+            subjects: [],
+            source: 'openlibrary_manual',
+            tmdbId: 84773,
+            movieTitle: 'Project Hail Mary',
+            hasAdaptation: true,
+          },
+        ]);
+      }
+      const screen = await renderScreen(<FindScreen />);
+      if (source === 'search') {
+        await fireEvent.changeText(screen.getByLabelText('Search book catalog'), saved.title);
+        await fireEvent(screen.getByLabelText('Search book catalog'), 'submitEditing');
+      } else if (source === 'scan') {
+        await fireEvent.press(screen.getByRole('button', { name: 'Scan barcode' }));
+        await fireEvent(screen.getByTestId('find-camera'), 'barcodeScanned', {
+          data: '9780385547345',
+        });
+      } else if (source === 'surprise') {
+        await fireEvent.press(screen.getByRole('button', { name: 'Surprise me' }));
+        await screen.findByText('Surprise pick, press');
+      } else {
+        await screen.findByTestId('popular-book-9780441172719');
+      }
+      const actions = await screen.findAllByRole('button', { name: 'Update saved book' });
+      await fireEvent.press(actions[0]);
+      expect(screen.getByText('Update saved book?')).toBeTruthy();
+      await fireEvent.press(screen.getByRole('button', { name: 'Keep existing' }));
+      expect(localStorage.get('offline-mutations')).toEqual([]);
+      expect(localStorage.get('library-v1')).toEqual([saved]);
+      await screen.unmount();
+      if (original) localStorage.set('library-v1', original);
+      if (originalQueue) localStorage.set('offline-mutations', originalQueue);
+      else localStorage.remove('offline-mutations');
+    }
+  );
+
+  it.each(['same ISBN', 'different ISBN'])(
+    'queues a confirmed %s update without removing the saved book',
+    async (edition) => {
+      const original = localStorage.get<LibraryBook[]>('library-v1');
+      const originalQueue = localStorage.get('offline-mutations');
+      localStorage.set('offline-mutations', []);
+      const saved: LibraryBook = {
+        isbn13: edition === 'same ISBN' ? '9780385547345' : '9780000000009',
+        title: 'Project Hail Mary',
+        author: 'Andy Weir',
+        genre: null,
+        coverTheme: 'scifi_teal',
+        recommendation: 'BOOK',
+      };
+      localStorage.set('library-v1', [saved]);
+      jest.mocked(supabaseModule.searchBookCatalog).mockResolvedValueOnce([
+        {
+          ...saved,
+          isbn13: '9780385547345',
+          numberOfPages: null,
+          publicationYear: 2021,
+          subjects: [],
+          source: 'openlibrary_manual',
+          tmdbId: 84773,
+          movieTitle: 'Project Hail Mary',
+          hasAdaptation: true,
+        },
+      ]);
+      let screen = await renderScreen(<FindScreen />);
+      await fireEvent.changeText(screen.getByLabelText('Search book catalog'), saved.title);
+      await fireEvent(screen.getByLabelText('Search book catalog'), 'submitEditing');
+      await fireEvent.press(await screen.findByRole('button', { name: 'Update saved book' }));
+      await fireEvent.press(screen.getByRole('button', { name: 'Confirm saved book update' }));
+      expect(localStorage.get('library-v1')).toEqual([saved]);
+      expect(localStorage.get('offline-mutations')).toEqual([
+        expect.objectContaining({
+          type: edition === 'same ISBN' ? 'library-adaptation-update' : 'library-replace',
+          payload: expect.objectContaining({ isbn13: '9780385547345' }),
+        }),
+      ]);
+      expect(
+        screen.getByRole('button', { name: 'Update pending' }).props.accessibilityState.disabled
+      ).toBe(true);
+      await screen.unmount();
+      screen = await renderScreen(<LibraryScreen />);
+      expect(screen.getByText('Book updates are waiting to sync.')).toBeTruthy();
+      expect(
+        screen.getByRole('button', { name: 'Cancel update for Project Hail Mary' })
+      ).toBeTruthy();
+      expect(localStorage.get<LibraryBook[]>('library-v1')?.[0].recommendation).toBe('BOOK');
+      await fireEvent.press(
+        screen.getByRole('button', { name: 'Recommendation for Project Hail Mary: book' })
+      );
+      expect(
+        screen.getByText('Changes are unavailable until this update is synced or cancelled.')
+      ).toBeTruthy();
+      expect(
+        screen.getByRole('button', { name: 'Recommend book' }).props.accessibilityState.disabled
+      ).toBe(true);
+      await fireEvent.press(screen.getByRole('button', { name: 'Close recommendation dialog' }));
+      if (edition === 'same ISBN') {
+        await fireEvent.press(
+          screen.getByRole('button', { name: 'Cancel update for Project Hail Mary' })
+        );
+        await waitFor(() => expect(localStorage.get('offline-mutations')).toEqual([]));
+        expect(localStorage.get('library-v1')).toEqual([saved]);
+      }
+      await screen.unmount();
+      if (original) localStorage.set('library-v1', original);
+      if (originalQueue) localStorage.set('offline-mutations', originalQueue);
+      else localStorage.remove('offline-mutations');
+    }
+  );
+
+  it('reconciles an already-committed replacement before cancelling its retry', async () => {
+    const original = localStorage.get<LibraryBook[]>('library-v1');
+    const originalQueue = localStorage.get('offline-mutations');
+    const saved: LibraryBook = {
+      isbn13: '9780000000009',
+      title: 'Dune',
+      author: 'Frank Herbert',
+      genre: null,
+      coverTheme: 'fantasy_plum',
+      recommendation: 'BOOK',
+    };
+    const replacement: LibraryBook = {
+      ...saved,
+      isbn13: '9780441172719',
+      movieTitle: 'Dune: Part One',
+      tmdbId: 438631,
+    };
+    localStorage.set('library-v1', [saved]);
+    localStorage.set('offline-mutations', [
+      {
+        id: 'replace',
+        type: 'library-replace',
+        payload: { isbn13: replacement.isbn13, oldIsbn13: saved.isbn13 },
+        createdAt: 1,
+      },
+    ]);
+    jest.mocked(supabaseModule.fetchLibraryIsbns).mockResolvedValueOnce([replacement.isbn13]);
+    jest.mocked(supabaseModule.cancelLibraryReplacement).mockResolvedValueOnce(true);
+    jest.mocked(supabaseModule.fetchUserLibrary).mockResolvedValueOnce([replacement]);
+    const screen = await renderScreen(<LibraryScreen />);
+    await fireEvent.press(screen.getByRole('button', { name: 'Cancel update for Dune' }));
+    await waitFor(() => expect(localStorage.get('offline-mutations')).toEqual([]));
+    expect(localStorage.get<LibraryBook[]>('library-v1')).toEqual([replacement]);
+    await screen.unmount();
+    if (original) localStorage.set('library-v1', original);
+    if (originalQueue) localStorage.set('offline-mutations', originalQueue);
+    else localStorage.remove('offline-mutations');
+  });
+
+  it('does not reintroduce a removed book from a stale library refresh', async () => {
+    const original = localStorage.get<LibraryBook[]>('library-v1');
+    const originalQueue = localStorage.get('offline-mutations');
+    const saved: LibraryBook = {
+      isbn13: '9780000000009',
+      title: 'Dune',
+      author: 'Frank Herbert',
+      genre: null,
+      coverTheme: 'fantasy_plum',
+    };
+    localStorage.set('library-v1', [saved]);
+    localStorage.set('offline-mutations', []);
+    let resolveRefresh!: (books: LibraryBook[]) => void;
+    jest.mocked(supabaseModule.fetchUserLibrary).mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveRefresh = resolve;
+        })
+    );
+    function Probe() {
+      const { books, refreshLibrary, removeBook } = useLibraryData();
+      return (
+        <>
+          <Text>{`Books: ${books.length}`}</Text>
+          <Pressable accessibilityRole="button" onPress={() => void refreshLibrary()}>
+            <Text>Refresh shelf</Text>
+          </Pressable>
+          <Pressable accessibilityRole="button" onPress={() => removeBook(saved.isbn13)}>
+            <Text>Remove shelf book</Text>
+          </Pressable>
+        </>
+      );
+    }
+    const screen = await renderScreen(<Probe />);
+    await fireEvent.press(screen.getByRole('button', { name: 'Refresh shelf' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Remove shelf book' }));
+    localStorage.set('offline-mutations', []);
+    await act(() => resolveRefresh([saved]));
+    expect(screen.getByText('Books: 0')).toBeTruthy();
+    expect(localStorage.get('library-v1')).toEqual([]);
+    await screen.unmount();
+    if (original) localStorage.set('library-v1', original);
+    if (originalQueue) localStorage.set('offline-mutations', originalQueue);
+    else localStorage.remove('offline-mutations');
+  });
+
+  it('renders scanned results using the compact card', async () => {
+    const original = localStorage.get<LibraryBook[]>('library-v1');
+    localStorage.set('library-v1', []);
+    const screen = await renderScreen(<FindScreen />);
+    await fireEvent.press(screen.getByRole('button', { name: 'Scan barcode' }));
+    await fireEvent(screen.getByTestId('find-camera'), 'barcodeScanned', { data: '9780385547345' });
+    expect(await screen.findByText('Project Hail Mary')).toBeTruthy();
+    expect(screen.getByText('Film: No known adaptation')).toBeTruthy();
+    expect(
+      screen.getByRole('button', { name: 'Recommendation for Project Hail Mary: unrated' })
+    ).toBeTruthy();
+    await screen.unmount();
+    if (original) localStorage.set('library-v1', original);
+  });
+
   it('removes a saved book after confirmation', async () => {
+    const original = localStorage.get<LibraryBook[]>('library-v1');
     const alert = jest.spyOn(Alert, 'alert').mockImplementation((_title, _message, buttons) => {
       buttons?.find((button) => button.text === 'Remove')?.onPress?.();
     });
@@ -602,24 +1028,25 @@ describe('tab screens', () => {
 
     await fireEvent.press(
       screen.getByRole('button', {
-        name: 'Expand details for Do Androids Dream of Electric Sheep?',
+        name: /Recommendation for Do Androids Dream of Electric Sheep/,
       })
     );
     await fireEvent.press(
       screen.getByRole('button', {
-        name: 'Change status for Do Androids Dream of Electric Sheep?',
+        name: 'Remove Do Androids Dream of Electric Sheep? from library',
       })
     );
-    await fireEvent.press(screen.getByRole('button', { name: 'Remove' }));
 
     expect(alert).toHaveBeenCalled();
     expect(screen.queryByText('Do Androids Dream of Electric Sheep?')).toBeNull();
+    await screen.unmount();
+    if (original) localStorage.set('library-v1', original);
     alert.mockRestore();
   });
 
   it('restores Library scrolling after a long press without a drag', async () => {
     const screen = await renderScreen(<LibraryScreen />);
-    const card = screen.getAllByRole('button', { name: /Expand details for/ })[0];
+    const card = screen.getAllByRole('button', { name: /Recommend .*Electric Sheep/ })[0];
 
     await fireEvent(card, 'longPress', { nativeEvent: { pageY: 300 } });
     expect(Haptics.impactAsync).toHaveBeenCalledTimes(1);
@@ -633,7 +1060,7 @@ describe('tab screens', () => {
 
   it('restores Library scrolling when a drag is cancelled', async () => {
     const screen = await renderScreen(<LibraryScreen />);
-    const card = screen.getAllByRole('button', { name: /Expand details for/ })[0];
+    const card = screen.getAllByRole('button', { name: /Recommend .*Electric Sheep/ })[0];
 
     await fireEvent(card, 'longPress', { nativeEvent: { pageY: 300 } });
     const gesture = screen.getAllByTestId(/^library-drag-/)[0];
@@ -650,10 +1077,9 @@ describe('tab screens', () => {
     expect(screen.getByText('Privacy Policy')).toBeTruthy();
     expect(screen.getByText(/Effective 30 November 2026/)).toBeTruthy();
     expect(screen.getByText(/Like or Dislike selections/)).toBeTruthy();
+    expect(screen.getByText(/movie recommendations/)).toBeTruthy();
     expect(screen.getByText(/Anthropic privacy/)).toBeTruthy();
-    expect(
-      screen.getByText(/does not store or upload camera images or video/)
-    ).toBeTruthy();
+    expect(screen.getByText(/does not store or upload camera images or video/)).toBeTruthy();
     expect(screen.getAllByText(/contact@adaptle\.app/).length).toBeGreaterThan(0);
     fireEvent.press(screen.getByRole('button', { name: 'Request data deletion' }));
     expect(openUrl).toHaveBeenCalledWith(
@@ -729,7 +1155,7 @@ describe('tab screens', () => {
 describe('score sharing', () => {
   it('formats the viral share text from the actual round breakdown', () => {
     expect(createScoreShareText('2026-11-21', 12, [3, 2, 1, 0, 3, 3], 7, 2)).toBe(
-      'Adaptle — 21 Nov 2026\nI scored 12/18 🎬📖 and saved 2 books to my shelf.\n\n🔥 7-day streak\n🟩 🟨 🟧 ⬛ 🟩 ⭐\n\nCan you identify today’s book-to-movie story premises?'
+      'Adaptle — 21 Nov 2026\nI scored 12/18 📖🎬 and saved 2 books to my shelf.\n\n🔥 7-day streak\n🟩 🟨 🟧 ⬛ 🟩 ⭐\n\nCan you identify today’s book-to-movie story premises?'
     );
   });
 });

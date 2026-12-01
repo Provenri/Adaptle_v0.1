@@ -41,8 +41,6 @@ import { useDailyPuzzle, useLibraryData, useScores } from '@/providers/app-data-
 import { CompletionAction } from '@/components/completion-action';
 import { router } from 'expo-router';
 
-type ShelfStatus = 'TO_BE_READ' | 'READING' | 'FINISHED';
-
 export default function PlayScreen() {
   const puzzleQuery = useDailyPuzzle();
   const { currentStreak, scores } = useScores();
@@ -181,7 +179,7 @@ function DailyGame({
   const [state, dispatch] = useReducer(gameReducer, enginePuzzle, createGameState);
   const [savedThisSession, setSavedThisSession] = useState<Record<string, true>>({});
   const [streakDetailsOpen, setStreakDetailsOpen] = useState(false);
-  const { books, saveBook, updateStatus } = useLibraryData();
+  const { books, saveBook } = useLibraryData();
   const { currentStreak, scores, saveScore, resetTodayScore } = useScores();
   const round = enginePuzzle.rounds[state.roundIndex];
   const details = dailyPuzzle.roundDetails[round.id];
@@ -359,14 +357,10 @@ function DailyGame({
                   ? 'Start bonus round'
                   : `Next round (${state.roundIndex + 2} of 5)`
               }
-              savedStatus={books.find((book) => book.isbn13 === details.isbn13)?.status}
-              onSave={(status) => {
-                const savedBook = books.find((book) => book.isbn13 === details.isbn13);
-                if (savedBook) {
-                  if (savedBook.status !== status) updateStatus(details.isbn13, status);
-                  return;
-                }
-                saveBook(details, status);
+              saved={books.some((book) => book.isbn13 === details.isbn13)}
+              onSave={() => {
+                if (books.some((book) => book.isbn13 === details.isbn13)) return;
+                saveBook(details);
                 setSavedThisSession((current) => ({ ...current, [details.isbn13]: true }));
               }}
             />
@@ -456,7 +450,7 @@ function RevealView({
   points,
   nextLabel,
   onContinue,
-  savedStatus,
+  saved,
   onSave,
 }: {
   correct: boolean;
@@ -466,8 +460,8 @@ function RevealView({
   points: number;
   nextLabel: string;
   onContinue: () => void;
-  savedStatus?: ShelfStatus;
-  onSave: (status: ShelfStatus) => void;
+  saved: boolean;
+  onSave: () => void;
 }) {
   return (
     <View style={styles.stack}>
@@ -526,31 +520,27 @@ function RevealView({
         <ThemedText type="smallBold" style={styles.sectionTitle}>
           Save this book to your library
         </ThemedText>
-        {savedStatus ? (
+        {saved ? (
           <ThemedText type="small" themeColor="textSecondary">
-            Already in your library. Choose another status to update it.
+            Already in your library. You can recommend it there.
           </ThemedText>
         ) : null}
-        <View style={styles.shelfActions}>
-          <ShelfButton
-            label="To be read"
-            status="TO_BE_READ"
-            selected={savedStatus === 'TO_BE_READ'}
-            onSave={onSave}
-          />
-          <ShelfButton
-            label="Reading"
-            status="READING"
-            selected={savedStatus === 'READING'}
-            onSave={onSave}
-          />
-          <ShelfButton
-            label="Finished"
-            status="FINISHED"
-            selected={savedStatus === 'FINISHED'}
-            onSave={onSave}
-          />
-        </View>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityState={{ disabled: saved }}
+          disabled={saved}
+          onPress={onSave}
+          style={({ pressed }) => [
+            styles.shelfButton,
+            saved && styles.shelfButtonSelected,
+            pressed && styles.pressed,
+          ]}>
+          <ThemedText
+            type="smallBold"
+            style={saved ? styles.shelfButtonSelectedText : styles.shelfButtonText}>
+            {saved ? '✓ Added to library' : 'Add to library'}
+          </ThemedText>
+        </Pressable>
       </View>
       <PrimaryButton label={nextLabel} onPress={onContinue} />
     </View>
@@ -575,36 +565,6 @@ function ResultBanner({
         {hintsUsed === 0 ? 'No hints used' : `${hintsUsed} hint${hintsUsed === 1 ? '' : 's'} used`}
       </ThemedText>
     </View>
-  );
-}
-
-function ShelfButton({
-  label,
-  status,
-  selected,
-  onSave,
-}: {
-  label: string;
-  status: ShelfStatus;
-  selected: boolean;
-  onSave: (status: ShelfStatus) => void;
-}) {
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityState={{ disabled: selected, selected }}
-      onPress={selected ? undefined : () => onSave(status)}
-      style={({ pressed }) => [
-        styles.shelfButton,
-        selected && styles.shelfButtonSelected,
-        pressed && styles.pressed,
-      ]}>
-      <ThemedText
-        type="smallBold"
-        style={selected ? styles.shelfButtonSelectedText : styles.shelfButtonText}>
-        {selected ? `✓ ${label}` : label}
-      </ThemedText>
-    </Pressable>
   );
 }
 
@@ -720,9 +680,6 @@ function SummaryView({
 }) {
   const scoreCard = useRef<ViewShotRef>(null);
   const [shareError, setShareError] = useState<string | null>(null);
-  const [reaction, setReaction] = useState<'like' | 'dislike' | null>(() =>
-    localStorage.get<'like' | 'dislike'>(`daily-reaction-${puzzleDate}`)
-  );
   const shareText = createScoreShareText(puzzleDate, total, breakdown, streak, savedCount);
 
   const share = async () => {
@@ -753,7 +710,7 @@ function SummaryView({
             🔥 {streak}-day streak
           </ThemedText>
           <ThemedText type="small" style={styles.shareCardText}>
-            I scored {total}/18 🎬📖{createSavedLine(savedCount)}.
+            I scored {total}/18 📖🎬{createSavedLine(savedCount)}.
           </ThemedText>
           <ThemedText type="default" style={styles.shareEmojiGrid}>
             {createScoreEmojiGrid(breakdown)}
@@ -764,32 +721,6 @@ function SummaryView({
         </View>
       </ViewShot>
       <View style={styles.dailyCompletionActions}>
-        <CompletionAction
-          accessibilityLabel="Like daily score"
-          icon="like"
-          label="Like"
-          selected={reaction === 'like'}
-          subtle
-          onPress={() => {
-            const next = reaction === 'like' ? null : 'like';
-            setReaction(next);
-            if (next) localStorage.set(`daily-reaction-${puzzleDate}`, next);
-            else localStorage.remove(`daily-reaction-${puzzleDate}`);
-          }}
-        />
-        <CompletionAction
-          accessibilityLabel="Dislike daily score"
-          icon="dislike"
-          label="Dislike"
-          selected={reaction === 'dislike'}
-          subtle
-          onPress={() => {
-            const next = reaction === 'dislike' ? null : 'dislike';
-            setReaction(next);
-            if (next) localStorage.set(`daily-reaction-${puzzleDate}`, next);
-            else localStorage.remove(`daily-reaction-${puzzleDate}`);
-          }}
-        />
         <CompletionAction
           accessibilityLabel="Share daily score card"
           accent
@@ -1129,11 +1060,6 @@ const styles = StyleSheet.create({
   },
   resultBannerWrong: {
     backgroundColor: '#A84732',
-  },
-  shelfActions: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: Spacing.two,
   },
   shelfButton: {
     alignItems: 'center',

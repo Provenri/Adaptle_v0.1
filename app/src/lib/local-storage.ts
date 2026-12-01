@@ -4,6 +4,7 @@ type RawStorage = {
   getString(key: string): string | undefined;
   set(key: string, value: string): void;
   remove(key: string): boolean | void;
+  getAllKeys(): string[];
 };
 
 const serverValues = new Map<string, string>();
@@ -15,6 +16,7 @@ const storage: RawStorage =
           serverValues.set(key, value);
         },
         remove: (key) => serverValues.delete(key),
+        getAllKeys: () => [...serverValues.keys()],
       }
     : createMMKV({ id: 'adaptle.local' });
 
@@ -44,6 +46,14 @@ export const localStorage: JsonStorage = {
     storage.remove(key);
   },
 };
+
+export function removeLegacyReactions(): void {
+  for (const key of storage.getAllKeys()) {
+    if (key.startsWith('daily-reaction-') || key.startsWith('practice-reaction-')) {
+      storage.remove(key);
+    }
+  }
+}
 
 export const mmkvSupabaseStorage = {
   getItem(key: string) {

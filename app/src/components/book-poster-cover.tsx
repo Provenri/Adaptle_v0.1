@@ -10,11 +10,13 @@ export function BookPosterCover({
   movieTitle,
   title,
   width,
+  compact = false,
 }: {
   moviePosterPath?: string | null;
   movieTitle?: string | null;
   title: string;
   width: DimensionValue;
+  compact?: boolean;
 }) {
   const [failed, setFailed] = useState(false);
   const unavailableText = movieTitle
@@ -37,8 +39,10 @@ export function BookPosterCover({
     <View
       accessibilityLabel={unavailableText}
       accessibilityRole="image"
-      style={[styles.unavailable, { width }]}>
-      <ThemedText type="smallBold" style={styles.unavailableText}>
+      style={[styles.unavailable, compact && styles.compactUnavailable, { width }]}>
+      <ThemedText
+        type="smallBold"
+        style={[styles.unavailableText, compact && styles.compactUnavailableText]}>
         {unavailableText}
       </ThemedText>
     </View>
@@ -59,4 +63,6 @@ const styles = StyleSheet.create({
     padding: 12,
   },
   unavailableText: { color: '#60646C', textAlign: 'center' },
+  compactUnavailable: { padding: 2 },
+  compactUnavailableText: { fontSize: 9, lineHeight: 11 },
 });

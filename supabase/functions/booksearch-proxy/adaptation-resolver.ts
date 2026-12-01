@@ -5,6 +5,16 @@ const WIKIDATA = 'https://query.wikidata.org/sparql';
 const TMDB = 'https://api.themoviedb.org/3';
 const UA = 'Adaptle/0.1 (https://github.com/Provenri/Adaptle_v0.1)';
 
+export async function resolveVerifiedAdaptation(
+  candidate: BookCandidate,
+  expectedTmdbId?: number,
+): Promise<BookCandidate | null> {
+  const tmdbId = await findWikidataTmdbId(candidate, expectedTmdbId);
+  if (!tmdbId) return null;
+  const facts = await fetchTmdbFacts(tmdbId);
+  return facts ? { ...candidate, hasAdaptation: true, ...facts } : null;
+}
+
 export async function resolveAdaptations(
   candidates: BookCandidate[],
 ): Promise<BookCandidate[]> {
@@ -65,7 +75,10 @@ function metadataScore(candidate: BookCandidate): number {
   ].filter(Boolean).length;
 }
 
-async function findWikidataTmdbId(candidate: BookCandidate): Promise<number | null> {
+async function findWikidataTmdbId(
+  candidate: BookCandidate,
+  expectedTmdbId?: number,
+): Promise<number | null> {
   const title = sparqlString(normalizeLabel(candidate.title));
   const author = sparqlString(normalizeLabel(candidate.author));
   const query = `
@@ -83,11 +96,15 @@ SELECT ?tmdb WHERE {
     LANG(?authorLabel) = "en" &&
     LCASE(REPLACE(REPLACE(STR(?authorLabel), "\\\\s+", " "), "^ | $", "")) = ${author}
   )
+  ${expectedTmdbId ? `FILTER(STR(?tmdb) = "${expectedTmdbId}")` : ''}
 }
 LIMIT 1`.trim();
   const response = await fetch(
     `${WIKIDATA}?query=${encodeURIComponent(query)}&format=json`,
-    { headers: { 'User-Agent': UA, Accept: 'application/sparql-results+json' } },
+    {
+      headers: { 'User-Agent': UA, Accept: 'application/sparql-results+json' },
+      signal: AbortSignal.timeout(5_000),
+    },
   );
   if (!response.ok) return null;
   const data = await response.json();
@@ -216,7 +233,7 @@ async function fetchTmdbFacts(tmdbId: number) {
     ? url
     : `${url}${url.includes('?') ? '&' : '?'}api_key=${encodeURIComponent(apiKey)}`;
   if (apiKey.startsWith('eyJ')) headers.Authorization = `Bearer ${apiKey}`;
-  const response = await fetch(requestUrl, { headers });
+  const response = await fetch(requestUrl, { headers, signal: AbortSignal.timeout(5_000) });
   if (!response.ok) return null;
   const movie = await response.json();
   const cast = [...(movie.credits?.cast ?? [])]

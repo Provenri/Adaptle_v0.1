@@ -1,9 +1,11 @@
 import {
   getSyncRefreshTargets,
   mergeRemoteLibrary,
+  overlayPendingLibraryMutations,
   preserveLibraryOrder,
+  reconcileCompletedLibraryUpdate,
+  removeLegacyBookStatus,
   reorderLibraryBook,
-  updateBookStatus,
   upsertBookAtFront,
 } from '@/providers/app-data-provider';
 import {
@@ -11,6 +13,7 @@ import {
   hasPlayableAdaptation,
   type LibraryBook,
 } from '@/data/library-data';
+import { clearOfflineMutations, enqueueOfflineMutation } from '@/lib/offline-queue';
 
 jest.mock('react-native-mmkv', () => {
   const values = new Map<string, string>();
@@ -29,18 +32,47 @@ const localBook: LibraryBook = {
   author: 'Known locally',
   coverTheme: 'literary_terracotta',
   genre: 'Fiction',
-  status: 'TO_BE_READ',
   storyPremise: 'A verified future catalog story.',
 };
 
 describe('library refresh merging', () => {
-  it('refreshes only the data affected by queued changes unless a full refresh is requested', () => {
-    const pending = [{
-      id: 'save',
-      type: 'library-delete' as const,
+  it('only removes an old edition locally after the confirmed remote replacement is visible', () => {
+    clearOfflineMutations();
+    const old = { ...localBook, recommendation: 'BOOK' as const };
+    const replacement = { ...old, isbn13: '9780000000002', movieTitle: 'Film', tmdbId: 42 };
+    const mutation = {
+      id: 'replace',
+      type: 'library-replace' as const,
+      payload: { isbn13: replacement.isbn13, oldIsbn13: old.isbn13 },
+      createdAt: 1,
+    };
+    expect(() => reconcileCompletedLibraryUpdate(mutation, [], [old])).toThrow();
+    expect(() => reconcileCompletedLibraryUpdate(mutation, [old, replacement], [old])).toThrow();
+    expect(reconcileCompletedLibraryUpdate(mutation, [replacement], [old])).toEqual([replacement]);
+  });
+
+  it('requires verified remote facts before completing a same-ISBN update', () => {
+    clearOfflineMutations();
+    const mutation = {
+      id: 'verify',
+      type: 'library-adaptation-update' as const,
       payload: { isbn13: localBook.isbn13 },
       createdAt: 1,
-    }];
+    };
+    expect(() => reconcileCompletedLibraryUpdate(mutation, [localBook], [localBook])).toThrow();
+    const updated = { ...localBook, movieTitle: 'Film', tmdbId: 42 };
+    expect(reconcileCompletedLibraryUpdate(mutation, [updated], [localBook])).toEqual([updated]);
+  });
+
+  it('refreshes only the data affected by queued changes unless a full refresh is requested', () => {
+    const pending = [
+      {
+        id: 'save',
+        type: 'library-delete' as const,
+        payload: { isbn13: localBook.isbn13 },
+        createdAt: 1,
+      },
+    ];
     expect(getSyncRefreshTargets(pending, false)).toEqual({
       refreshDaily: false,
       refreshPractice: false,
@@ -72,13 +104,35 @@ describe('library refresh merging', () => {
 
   it('still lets remote records win while filling sparse metadata from local data', () => {
     const result = mergeRemoteLibrary(
-      [{ ...localBook, storyPremise: undefined, status: 'READING' }],
+      [{ ...localBook, storyPremise: undefined, recommendation: 'MOVIE' }],
       [localBook]
     );
     expect(result[0]).toMatchObject({
-      status: 'READING',
+      recommendation: 'MOVIE',
       storyPremise: localBook.storyPremise,
     });
+  });
+
+  it('overlays pending recommendation changes, including clearing, on remote refreshes', () => {
+    clearOfflineMutations();
+    const remote = [{ ...localBook, recommendation: 'BOOK' as const }];
+    enqueueOfflineMutation({
+      type: 'library-recommendation-update',
+      payload: { isbn13: localBook.isbn13, recommendation: 'BOTH' },
+    });
+    expect(overlayPendingLibraryMutations(remote)[0].recommendation).toBe('BOTH');
+    enqueueOfflineMutation({
+      type: 'library-recommendation-update',
+      payload: { isbn13: localBook.isbn13, recommendation: null },
+    });
+    expect(overlayPendingLibraryMutations(remote)[0].recommendation).toBeNull();
+    clearOfflineMutations();
+  });
+
+  it('preserves a recommendation when an existing book is saved again', () => {
+    const saved = { ...localBook, recommendation: 'BOTH' as const };
+    expect(upsertBookAtFront([saved], localBook)[0].recommendation).toBe('BOTH');
+    expect(upsertBookAtFront([], localBook, 'MOVIE')[0].recommendation).toBe('MOVIE');
   });
 
   it('sorts remote and local books by the newest save timestamp', () => {
@@ -103,10 +157,10 @@ describe('library refresh merging', () => {
       title: 'Dune',
       author: 'Frank Herbert',
     };
-    const result = upsertBookAtFront([localBook, dune], dune, 'READING');
+    const result = upsertBookAtFront([localBook, dune], dune);
 
     expect(result.map((book) => book.isbn13)).toEqual([dune.isbn13, localBook.isbn13]);
-    expect(result[0].status).toBe('READING');
+    expect(result[0].recommendation).toBeNull();
   });
 
   it('matches the same work even when the ISBN is from another edition', () => {
@@ -127,21 +181,17 @@ describe('library refresh merging', () => {
   });
 
   it('maps an adaptation release year when adding a book', () => {
-    const result = upsertBookAtFront(
-      [localBook],
-      {
-        isbn13: '9780000000002',
-        title: 'Adapted book',
-        author: 'Screen Author',
-        publicationYear: 2001,
-        genre: 'Fiction',
-        coverTheme: 'literary_terracotta',
-        releaseYear: 2010,
-        movieTitle: 'Adapted film',
-        tmdbId: 123,
-      },
-      'TO_BE_READ'
-    );
+    const result = upsertBookAtFront([localBook], {
+      isbn13: '9780000000002',
+      title: 'Adapted book',
+      author: 'Screen Author',
+      publicationYear: 2001,
+      genre: 'Fiction',
+      coverTheme: 'literary_terracotta',
+      releaseYear: 2010,
+      movieTitle: 'Adapted film',
+      tmdbId: 123,
+    });
 
     expect(result[0]).toMatchObject({
       movieTitle: 'Adapted film',
@@ -171,18 +221,12 @@ describe('library refresh merging', () => {
     ).toBe(true);
   });
 
-  it('updates status without changing shelf order or save timestamp', () => {
-    const second: LibraryBook = {
+  it('removes legacy cached status without dropping the book or its recommendation', () => {
+    const legacy = { ...localBook, status: 'SNOOZE', recommendation: 'BOOK' as const };
+    expect(removeLegacyBookStatus(legacy)).toEqual({
       ...localBook,
-      isbn13: '9780000000002',
-      title: 'Second book',
-      savedAt: 100,
-    };
-    const first = { ...localBook, savedAt: 200 };
-    const result = updateBookStatus([first, second], second.isbn13, 'FINISHED');
-
-    expect(result.map((book) => book.isbn13)).toEqual([first.isbn13, second.isbn13]);
-    expect(result[1]).toMatchObject({ status: 'FINISHED', savedAt: 100 });
+      recommendation: 'BOOK',
+    });
   });
 
   it('moves a book to a target shelf position', () => {

@@ -35,6 +35,8 @@ Verify:
 - Apply and verify `20261128180000_add_daily_puzzle_rpc.sql` on the target Supabase project before deploying a client that calls `get_daily_puzzle`; verify an authenticated call returns today's five books and bonus pair.
 - Apply and verify `20261128210000_add_popular_books.sql` before deploying the Popular on Adaptle recommendation row; verify curated fallback and authenticated aggregate ranking.
 - Apply and verify `20261128220000_add_practice_scores.sql` before deploying practice points in Profile totals; verify RLS for personal practice history.
+- Apply `20261201090000_add_library_recommendations.sql` and `20261201100000_remove_library_reading_status.sql` for the status-free client. The latter permanently removes historical reading statuses and breaks older clients that read or write them: coordinate the rollout and upgrade or retire older clients first. Verify owner-only RLS, existing books remain saved and unrated unless already recommended, and recommendation changes survive offline sync.
+- Before releasing the saved-book update client, apply `20261201113000_library_adaptation_updates.sql` and deploy `refresh-library-adaptation` with `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, and `TMDB_API_KEY` available server-side. Verify authenticated ownership, Wikidata-backed verification, cancellation fencing for both update types, transactional recommendation transfer, and retry after interruption on a non-production project. Do not grant clients direct catalog updates. Deploy backend changes only with separate approval.
 - Verify the private cover bucket remains inaccessible to clients, sampled signed cover URLs expire, and blocked ISBNs always use typographic covers.
 - Verify each ready ISBN has signed 150px and 300px WebP variants and that the original remains private.
 - Review pending cover images before approving them. The client must never receive pending-review cover URLs.
@@ -136,7 +138,8 @@ xcrun simctl install booted /path/to/Adaptle.app
 2. Verify the anonymous sign-in succeeds.
 3. Complete today's six-round flow.
    Confirm both the daily flow and library “Play adaptation” use premise selection, conceal the premise before answering, and show setting/character/keyword hints.
-4. Test library search, ISBN scanning, status changes, offline sync, and sharing.
+4. Test library search, ISBN scanning, saving, offline sync, and sharing.
+   Test Library Book/Movie/Both recommendations, clearing, filters, disabled options for unadapted books, removal, and direct practice. Recommendations sync for the existing anonymous identity; separate installations cannot be linked without account linking.
 5. Confirm today's score and library data survive a full app restart.
 6. Publish the production artifact only after those checks pass.
 7. Monitor Supabase Auth, database logs, and Edge Function logs during launch.

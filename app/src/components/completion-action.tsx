@@ -4,7 +4,7 @@ import * as Haptics from 'expo-haptics';
 
 import { ThemedText } from './themed-text';
 
-export type CompletionActionKind = 'like' | 'dislike' | 'share' | 'close';
+export type CompletionActionKind = 'share' | 'close';
 
 export function CompletionAction({
   accessibilityLabel,
@@ -12,7 +12,6 @@ export function CompletionAction({
   label,
   onPress,
   accent = false,
-  selected = false,
   subtle = false,
 }: {
   accessibilityLabel: string;
@@ -20,14 +19,12 @@ export function CompletionAction({
   label: string;
   onPress: () => void;
   accent?: boolean;
-  selected?: boolean;
   subtle?: boolean;
 }) {
   return (
     <Pressable
       accessibilityLabel={accessibilityLabel}
       accessibilityRole="button"
-      accessibilityState={{ selected }}
       onPress={() => {
         void Haptics.selectionAsync?.();
         onPress();
@@ -40,17 +37,13 @@ export function CompletionAction({
       ]}>
       <CompletionActionIcon
         type={icon}
-        color={
-          selected ? '#117579' : subtle ? (accent ? '#A84732' : '#60646C') : '#FFFFFF'
-        }
-        filled={selected && (icon === 'like' || icon === 'dislike')}
+        color={subtle ? (accent ? '#A84732' : '#60646C') : '#FFFFFF'}
       />
       <ThemedText
         type="smallBold"
         style={[
           styles.actionButtonText,
           subtle && (accent ? styles.actionButtonTextAccent : styles.actionButtonTextSubtle),
-          selected && styles.actionButtonTextSelected,
         ]}>
         {label}
       </ThemedText>
@@ -58,15 +51,7 @@ export function CompletionAction({
   );
 }
 
-function CompletionActionIcon({
-  type,
-  color,
-  filled = false,
-}: {
-  type: CompletionActionKind;
-  color: string;
-  filled?: boolean;
-}) {
+function CompletionActionIcon({ type, color }: { type: CompletionActionKind; color: string }) {
   if (type === 'close') {
     return (
       <Svg aria-hidden fill="none" height={20} viewBox="0 0 24 24" width={20}>
@@ -74,32 +59,12 @@ function CompletionActionIcon({
       </Svg>
     );
   }
-  if (type === 'share') {
-    return (
-      <Svg aria-hidden fill="none" height={20} viewBox="0 0 24 24" width={20}>
-        <Path d="m8.7 10.6 6.6-3.8M8.7 13.4l6.6 3.8" stroke={color} strokeWidth="2" />
-        <Circle cx="6" cy="12" r="3" stroke={color} strokeWidth="2" />
-        <Circle cx="18" cy="5" r="3" stroke={color} strokeWidth="2" />
-        <Circle cx="18" cy="19" r="3" stroke={color} strokeWidth="2" />
-      </Svg>
-    );
-  }
   return (
-    <Svg
-      aria-hidden
-      fill="none"
-      height={20}
-      style={type === 'dislike' ? styles.dislikeIcon : undefined}
-      viewBox="0 0 24 24"
-      width={20}>
-      <Path
-        d="M7 10v10H3V10h4Zm0 0 4-7c.8 0 2 .7 2 2v3h5.2a2 2 0 0 1 2 2.4l-1.4 7A3.2 3.2 0 0 1 15.7 20H7"
-        fill={filled ? color : 'none'}
-        stroke={filled ? '#FFFFFF' : color}
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        strokeWidth="2"
-      />
+    <Svg aria-hidden fill="none" height={20} viewBox="0 0 24 24" width={20}>
+      <Path d="m8.7 10.6 6.6-3.8M8.7 13.4l6.6 3.8" stroke={color} strokeWidth="2" />
+      <Circle cx="6" cy="12" r="3" stroke={color} strokeWidth="2" />
+      <Circle cx="18" cy="5" r="3" stroke={color} strokeWidth="2" />
+      <Circle cx="18" cy="19" r="3" stroke={color} strokeWidth="2" />
     </Svg>
   );
 }
@@ -127,6 +92,4 @@ const styles = StyleSheet.create({
   actionButtonText: { color: '#FFFFFF', textAlign: 'center' },
   actionButtonTextSubtle: { color: '#60646C' },
   actionButtonTextAccent: { color: '#A84732' },
-  actionButtonTextSelected: { color: '#117579' },
-  dislikeIcon: { transform: [{ rotate: '180deg' }] },
 });

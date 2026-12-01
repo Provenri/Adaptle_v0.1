@@ -6,6 +6,7 @@ import {
   flushOfflineMutations,
   getOfflineMutations,
 } from '@/lib/offline-queue';
+import { localStorage } from '@/lib/local-storage';
 
 jest.mock('react-native-mmkv', () => {
   const values = new Map<string, string>();
@@ -27,13 +28,13 @@ describe('offline mutation queue', () => {
     enqueueOfflineMutation({
       id: 'save',
       type: 'library-upsert',
-      payload: { isbn13: '9780000000001', status: 'TO_BE_READ' },
+      payload: { isbn13: '9780000000001', title: 'Original' },
     });
     await flushOfflineMutations(async () => {
       enqueueOfflineMutation({
-        id: 'status',
-        type: 'library-status-update',
-        payload: { isbn13: '9780000000001', status: 'FINISHED' },
+        id: 'updated',
+        type: 'library-upsert',
+        payload: { isbn13: '9780000000001', title: 'Updated' },
       });
       enqueueOfflineMutation({
         id: 'another',
@@ -44,7 +45,7 @@ describe('offline mutation queue', () => {
     expect(getOfflineMutations()).toEqual([
       expect.objectContaining({
         type: 'library-upsert',
-        payload: expect.objectContaining({ status: 'FINISHED' }),
+        payload: expect.objectContaining({ title: 'Updated' }),
       }),
       expect.objectContaining({ id: 'another' }),
     ]);
@@ -97,7 +98,10 @@ describe('offline mutation queue', () => {
     const first = new Promise<void>((resolve) => {
       release = resolve;
     });
-    const sync = jest.fn().mockImplementationOnce(() => first).mockResolvedValue(undefined);
+    const sync = jest
+      .fn()
+      .mockImplementationOnce(() => first)
+      .mockResolvedValue(undefined);
     const runner = createSyncRunner(sync);
     runner.request();
     runner.request();
@@ -116,12 +120,12 @@ describe('offline mutation queue', () => {
     enqueueOfflineMutation({
       id: 'first',
       type: 'library-upsert',
-      payload: { isbn13: '9780000000001', status: 'FINISHED' },
+      payload: { isbn13: '9780000000001' },
     });
     enqueueOfflineMutation({
       id: 'second',
       type: 'library-upsert',
-      payload: { isbn13: '9780000000002', status: 'TO_BE_READ' },
+      payload: { isbn13: '9780000000002' },
     });
 
     const attempts: string[] = [];
@@ -133,6 +137,32 @@ describe('offline mutation queue', () => {
     expect(synced).toBe(0);
     expect(attempts).toEqual(['first']);
     expect(getOfflineMutations().map((mutation) => mutation.id)).toEqual(['first', 'second']);
+  });
+
+  it('retains and retries a replacement after failure without dropping later work', async () => {
+    enqueueOfflineMutation({
+      id: 'replacement',
+      type: 'library-replace',
+      payload: { isbn13: '9780000000002', oldIsbn13: '9780000000001' },
+    });
+    enqueueOfflineMutation({
+      id: 'later',
+      type: 'library-upsert',
+      payload: { isbn13: '9780000000003' },
+    });
+    const handler = jest
+      .fn()
+      .mockRejectedValueOnce(new Error('interrupted'))
+      .mockResolvedValue(undefined);
+    await flushOfflineMutations(handler);
+    expect(getOfflineMutations().map((entry) => entry.id)).toEqual(['replacement', 'later']);
+    await flushOfflineMutations(handler);
+    expect(handler.mock.calls.map(([entry]) => entry.id)).toEqual([
+      'replacement',
+      'replacement',
+      'later',
+    ]);
+    expect(getOfflineMutations()).toEqual([]);
   });
 
   it('removes successfully replayed mutations and can clear the queue', async () => {
@@ -157,13 +187,13 @@ describe('offline mutation queue', () => {
     enqueueOfflineMutation({
       id: 'library-old',
       type: 'library-upsert',
-      payload: { isbn13: '9780000000001', status: 'TO_BE_READ' },
+      payload: { isbn13: '9780000000001' },
     });
 
     enqueueOfflineMutation({
       id: 'library-new',
       type: 'library-upsert',
-      payload: { isbn13: '9780000000001', status: 'FINISHED' },
+      payload: { isbn13: '9780000000001' },
     });
     enqueueOfflineMutation({
       id: 'score-old',
@@ -182,35 +212,51 @@ describe('offline mutation queue', () => {
     ]);
   });
 
-  it('merges a status-only update into an unsynced book save', () => {
+  it('keeps recommendation changes ordered after an unsynced save', () => {
+    const isbn13 = '9780000000001';
     enqueueOfflineMutation({
-      id: 'saved',
+      id: 'save',
       type: 'library-upsert',
-      payload: { isbn13: '9780000000001', status: 'TO_BE_READ' },
+      payload: { isbn13, title: 'Book' },
     });
     enqueueOfflineMutation({
-      id: 'status',
-      type: 'library-status-update',
-      payload: { isbn13: '9780000000001', status: 'FINISHED' },
+      id: 'recommend',
+      type: 'library-recommendation-update',
+      payload: { isbn13, recommendation: 'BOTH' },
     });
-
+    enqueueOfflineMutation({
+      id: 'save-again',
+      type: 'library-upsert',
+      payload: { isbn13, title: 'Updated book' },
+    });
     expect(getOfflineMutations()).toEqual([
       expect.objectContaining({
-        id: 'saved',
         type: 'library-upsert',
-        payload: {
-          isbn13: '9780000000001',
-          status: 'FINISHED',
-        },
+        payload: { isbn13, title: 'Updated book' },
+      }),
+      expect.objectContaining({
+        type: 'library-recommendation-update',
+        payload: { isbn13, recommendation: 'BOTH' },
       }),
     ]);
+    enqueueOfflineMutation({
+      id: 'clear',
+      type: 'library-recommendation-update',
+      payload: { isbn13, recommendation: null },
+    });
+    expect(getOfflineMutations()[1]).toMatchObject({
+      id: 'clear',
+      payload: { recommendation: null },
+    });
+    enqueueOfflineMutation({ id: 'remove', type: 'library-delete', payload: { isbn13 } });
+    expect(getOfflineMutations()).toEqual([expect.objectContaining({ id: 'remove' })]);
   });
 
   it('lets a library removal supersede an earlier save', () => {
     enqueueOfflineMutation({
       id: 'saved',
       type: 'library-upsert',
-      payload: { isbn13: '9780000000001', status: 'TO_BE_READ' },
+      payload: { isbn13: '9780000000001' },
     });
     enqueueOfflineMutation({
       id: 'removed',
@@ -221,37 +267,54 @@ describe('offline mutation queue', () => {
     expect(getOfflineMutations().map((mutation) => mutation.type)).toEqual(['library-delete']);
   });
 
-  it('migrates queued legacy Snooze writes into shelf deletions', () => {
-    enqueueOfflineMutation({
-      id: 'legacy-snooze',
-      type: 'library-upsert',
-      payload: { isbn13: '9780000000001', status: 'SNOOZE' },
-    });
-
+  it('migrates old queued saves without dropping books and removes obsolete status updates', () => {
+    localStorage.set('offline-mutations', [
+      {
+        id: 'save',
+        type: 'library-upsert',
+        createdAt: 1,
+        payload: { isbn13: '9780000000001', title: 'Book', status: 'SNOOZE' },
+      },
+      {
+        id: 'status',
+        type: 'library-status-update',
+        createdAt: 2,
+        payload: { isbn13: '9780000000002', status: 'READING' },
+      },
+      {
+        id: 'recommend',
+        type: 'library-recommendation-update',
+        createdAt: 3,
+        payload: { isbn13: '9780000000001', recommendation: 'BOOK' },
+      },
+    ]);
     expect(getOfflineMutations()).toEqual([
       expect.objectContaining({
-        type: 'library-delete',
-        payload: { isbn13: '9780000000001' },
+        id: 'save',
+        type: 'library-upsert',
+        payload: { isbn13: '9780000000001', title: 'Book' },
       }),
+      expect.objectContaining({ id: 'recommend' }),
     ]);
+    expect(localStorage.get('offline-mutations')).toEqual(getOfflineMutations());
   });
 
   it('discards malformed and permanently invalid mutations without blocking later work', async () => {
     enqueueOfflineMutation({
       id: 'bad',
       type: 'library-upsert',
-      payload: { isbn13: '9780000000001', status: 'INVALID' },
+      payload: { isbn13: '9780000000001' },
     });
     enqueueOfflineMutation({
       id: 'valid',
       type: 'library-upsert',
-      payload: { isbn13: '9780000000002', status: 'READING' },
+      payload: { isbn13: '9780000000002' },
     });
     const attempted: string[] = [];
 
     const synced = await flushOfflineMutations(async (mutation) => {
       attempted.push(mutation.id);
-      if (mutation.id === 'bad') throw new PermanentMutationError('invalid status');
+      if (mutation.id === 'bad') throw new PermanentMutationError('invalid book');
     });
 
     expect(synced).toBe(1);

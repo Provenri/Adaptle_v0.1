@@ -1,4 +1,3 @@
-import { Image } from 'expo-image';
 import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
@@ -6,7 +5,7 @@ import type { DailyRoundDetails } from '@/lib/daily-puzzle';
 import type { GameChoice } from '@/lib/game-engine';
 import { Depth, Spacing } from '@/constants/theme';
 import { ThemedText } from './themed-text';
-import { TypographicCover } from './typographic-cover';
+import { CompactWorkSummary } from './compact-work-summary';
 
 export function PremiseQuestion({
   details,
@@ -25,53 +24,18 @@ export function PremiseQuestion({
 
   return (
     <View style={styles.stack}>
-      <View style={styles.pairedWorks}>
-        <View style={styles.work}>
-          <ThemedText type="smallBold" style={styles.workLabel}>
-            Source book
-          </ThemedText>
-          <TypographicCover
-            title={details.title}
-            author={details.author}
-            genre={details.genre}
-            coverTheme={details.coverTheme}
-            style={styles.workImage}
-            width="100%"
-          />
-          <ThemedText numberOfLines={2} style={styles.bookMetadata}>
-            {details.author}
-          </ThemedText>
-          {details.publicationYear ? (
-            <ThemedText type="small" themeColor="textSecondary">
-              {details.publicationYear}
-            </ThemedText>
-          ) : null}
-        </View>
-        <View style={styles.work}>
-          <ThemedText type="smallBold" style={styles.workLabel}>
-            Screen
-          </ThemedText>
-          {details.moviePosterPath ? (
-            <Image
-              accessibilityLabel={`${details.movieTitle} poster`}
-              contentFit="cover"
-              source={{ uri: `https://image.tmdb.org/t/p/w342${details.moviePosterPath}` }}
-              style={styles.workImage}
-            />
-          ) : (
-            <View style={[styles.workImage, styles.posterPlaceholder]}>
-              <ThemedText type="smallBold" style={styles.placeholderTitle}>
-                {details.movieTitle}
-              </ThemedText>
-            </View>
-          )}
-          <ThemedText numberOfLines={2} style={styles.adaptationTitle}>
-            {details.director}
-          </ThemedText>
-          <ThemedText type="small" themeColor="textSecondary">
-            {details.releaseYear}
-          </ThemedText>
-        </View>
+      <View style={styles.workCard} testID="question-work-card">
+        <CompactWorkSummary
+          title={details.title}
+          movieTitle={details.movieTitle}
+          movieYear={details.releaseYear}
+          moviePosterPath={details.moviePosterPath}
+          facts={{
+            author: details.author,
+            publicationYear: details.publicationYear,
+            director: details.director,
+          }}
+        />
       </View>
 
       <View style={styles.prompt}>
@@ -187,32 +151,15 @@ function HintCard({
 
 const styles = StyleSheet.create({
   stack: { gap: Spacing.four },
-  pairedWorks: { alignItems: 'flex-start', flexDirection: 'row', gap: Spacing.three },
-  work: { alignItems: 'center', flex: 1, gap: Spacing.two },
-  workLabel: {
-    color: '#117579',
-    lineHeight: 20,
-    letterSpacing: 0.8,
-    minHeight: 20,
-    textAlign: 'center',
-    textTransform: 'uppercase',
-  },
-  workImage: {
+  workCard: {
     ...Depth.raised,
-    aspectRatio: 2 / 3,
-    borderRadius: 8,
-    overflow: 'visible',
-    width: '100%',
-  },
-  posterPlaceholder: {
     alignItems: 'center',
-    backgroundColor: '#173E32',
-    justifyContent: 'center',
+    backgroundColor: '#F8F4EE',
+    borderRadius: 18,
+    flexDirection: 'row',
+    gap: Spacing.two,
     padding: Spacing.two,
   },
-  placeholderTitle: { color: '#FFF8E7', textAlign: 'center' },
-  bookMetadata: { fontSize: 15, fontWeight: '700', textAlign: 'center' },
-  adaptationTitle: { fontSize: 15, fontWeight: '700', textAlign: 'center' },
   prompt: { gap: Spacing.one },
   kicker: { color: '#A84732', fontSize: 13, lineHeight: 18, textTransform: 'uppercase' },
   section: { gap: Spacing.two },

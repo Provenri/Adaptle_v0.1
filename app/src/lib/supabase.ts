@@ -1,4 +1,4 @@
-import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+import { createClient, FunctionsHttpError, type SupabaseClient } from '@supabase/supabase-js';
 
 import { mmkvSupabaseStorage } from './local-storage';
 import type { OfflineMutation } from './offline-queue';
@@ -6,7 +6,7 @@ import { PermanentMutationError } from './offline-queue';
 import { fetchJson } from './http';
 import type { DailyScore } from './scores';
 import type { PracticeScore } from './practice-scores';
-import type { BookCandidate, LibraryBook } from '@/data/library-data';
+import { isRecommendation, type BookCandidate, type LibraryBook } from '@/data/library-data';
 import type { ContactSubmission } from './contact';
 
 let client: SupabaseClient | null = null;
@@ -78,118 +78,149 @@ export async function syncOfflineMutation(
     userId = user.id;
   }
 
-  if (mutation.type === 'library-upsert') {
+  if (mutation.type === 'library-adaptation-update') {
     const isbn13 = requiredString(mutation.payload.isbn13, 'isbn13');
-    const status = requiredString(mutation.payload.status, 'status');
-    if (status === 'SNOOZE') {
-      const { error: legacyDeleteError } = await supabase
-        .from('user_library')
-        .delete()
-        .eq('user_id', userId)
-        .eq('isbn13', isbn13);
-      if (legacyDeleteError) throw legacyDeleteError;
-      return;
-    }
-    if (!['TO_BE_READ', 'READING', 'FINISHED'].includes(status)) {
-      throw new PermanentMutationError(`Unsupported library status "${status}"`);
-    }
-
-    const { data: catalogItem, error: catalogReadError } = await supabase
-      .from('catalog_items')
-      .select('isbn13')
-      .eq('isbn13', isbn13)
-      .maybeSingle();
-    if (catalogReadError) throw catalogReadError;
-
-    if (!catalogItem) {
-      const { error: catalogInsertError } = await supabase.from('catalog_items').insert({
+    const { error } = await supabase.functions.invoke('refresh-library-adaptation', {
+      body: {
         isbn13,
-        book_title: requiredString(mutation.payload.title, 'title'),
-        author: requiredString(mutation.payload.author, 'author'),
-        genre: optionalString(mutation.payload.genre),
-        cover_theme: requiredString(mutation.payload.coverTheme, 'coverTheme'),
-        metadata_source: optionalString(mutation.payload.source) ?? 'openlibrary_manual',
-        publication_year:
-          typeof mutation.payload.publicationYear === 'number'
-            ? mutation.payload.publicationYear
-            : null,
-        tmdb_id: typeof mutation.payload.tmdbId === 'number' ? mutation.payload.tmdbId : null,
-        movie_title:
-          typeof mutation.payload.movieTitle === 'string' ? mutation.payload.movieTitle : null,
-        release_year:
-          typeof mutation.payload.releaseYear === 'number' ? mutation.payload.releaseYear : null,
-        director: typeof mutation.payload.director === 'string' ? mutation.payload.director : null,
-        movie_poster_path:
-          typeof mutation.payload.moviePosterPath === 'string'
-            ? mutation.payload.moviePosterPath
-            : null,
-        lead_actors: Array.isArray(mutation.payload.leadActors)
-          ? mutation.payload.leadActors
-          : null,
-        lead_characters: Array.isArray(mutation.payload.leadCharacters)
-          ? mutation.payload.leadCharacters
-          : null,
-        premise_short:
-          typeof mutation.payload.premiseShort === 'string' ? mutation.payload.premiseShort : null,
-        premise_decoys: Array.isArray(mutation.payload.premiseDecoys)
-          ? mutation.payload.premiseDecoys
-          : null,
-        premise_keywords: Array.isArray(mutation.payload.premiseKeywords)
-          ? mutation.payload.premiseKeywords
-          : null,
-        number_of_pages:
-          typeof mutation.payload.numberOfPages === 'number'
-            ? mutation.payload.numberOfPages
-            : null,
-      });
-      if (catalogInsertError && catalogInsertError.code !== '23505') {
-        if (isPermanentDatabaseError(catalogInsertError)) {
-          throw new PermanentMutationError(
-            `Invalid catalog mutation: ${catalogInsertError.message}`
-          );
-        }
-        throw catalogInsertError;
-      }
-    }
-
-    const { error: shelfError } = await supabase.from('user_library').upsert(
-      {
-        user_id: userId,
-        isbn13,
-        status,
-        saved_at:
-          mutation.createdAt > 0
-            ? new Date(mutation.createdAt).toISOString()
-            : new Date().toISOString(),
+        operationId: mutation.id,
+        tmdbId: mutation.payload.tmdbId ?? null,
+        movieTitle: mutation.payload.movieTitle ?? null,
       },
-      { onConflict: 'user_id,isbn13' }
-    );
-    if (shelfError) {
-      if (isPermanentDatabaseError(shelfError)) {
-        throw new PermanentMutationError(`Invalid shelf mutation: ${shelfError.message}`);
+    });
+    if (error) {
+      if (error instanceof FunctionsHttpError) {
+        let response: unknown;
+        try {
+          response = await error.context.json();
+        } catch (parseError) {
+          console.warn('Unable to read adaptation verification error.', parseError);
+        }
+        if (
+          response &&
+          typeof response === 'object' &&
+          'error' in response &&
+          typeof response.error === 'string'
+        ) {
+          throw new Error(response.error);
+        }
       }
-      throw shelfError;
+      throw error;
     }
     return;
   }
 
-  if (mutation.type === 'library-status-update') {
-    const isbn13 = requiredString(mutation.payload.isbn13, 'isbn13');
-    const status = requiredString(mutation.payload.status, 'status');
-    if (!['TO_BE_READ', 'READING', 'FINISHED'].includes(status)) {
-      throw new PermanentMutationError(`Unsupported library status "${status}"`);
-    }
-    const { error } = await supabase
-      .from('user_library')
-      .update({ status })
-      .eq('user_id', userId)
-      .eq('isbn13', isbn13);
-    if (error) {
-      if (isPermanentDatabaseError(error)) {
-        throw new PermanentMutationError(`Invalid shelf status mutation: ${error.message}`);
+  if (mutation.type === 'library-upsert' || mutation.type === 'library-replace') {
+    try {
+      const isbn13 = requiredString(mutation.payload.isbn13, 'isbn13');
+      const { data: catalogItem, error: catalogReadError } = await supabase
+        .from('catalog_items')
+        .select('isbn13')
+        .eq('isbn13', isbn13)
+        .maybeSingle();
+      if (catalogReadError) throw catalogReadError;
+
+      if (!catalogItem) {
+        const { error: catalogInsertError } = await supabase.from('catalog_items').insert({
+          isbn13,
+          book_title: requiredString(mutation.payload.title, 'title'),
+          author: requiredString(mutation.payload.author, 'author'),
+          genre: optionalString(mutation.payload.genre),
+          cover_theme: requiredString(mutation.payload.coverTheme, 'coverTheme'),
+          metadata_source: optionalString(mutation.payload.source) ?? 'openlibrary_manual',
+          publication_year:
+            typeof mutation.payload.publicationYear === 'number'
+              ? mutation.payload.publicationYear
+              : null,
+          tmdb_id: typeof mutation.payload.tmdbId === 'number' ? mutation.payload.tmdbId : null,
+          movie_title:
+            typeof mutation.payload.movieTitle === 'string' ? mutation.payload.movieTitle : null,
+          release_year:
+            typeof mutation.payload.releaseYear === 'number' ? mutation.payload.releaseYear : null,
+          director:
+            typeof mutation.payload.director === 'string' ? mutation.payload.director : null,
+          movie_poster_path:
+            typeof mutation.payload.moviePosterPath === 'string'
+              ? mutation.payload.moviePosterPath
+              : null,
+          lead_actors: Array.isArray(mutation.payload.leadActors)
+            ? mutation.payload.leadActors
+            : null,
+          lead_characters: Array.isArray(mutation.payload.leadCharacters)
+            ? mutation.payload.leadCharacters
+            : null,
+          premise_short:
+            typeof mutation.payload.premiseShort === 'string'
+              ? mutation.payload.premiseShort
+              : null,
+          premise_decoys: Array.isArray(mutation.payload.premiseDecoys)
+            ? mutation.payload.premiseDecoys
+            : null,
+          premise_keywords: Array.isArray(mutation.payload.premiseKeywords)
+            ? mutation.payload.premiseKeywords
+            : null,
+          number_of_pages:
+            typeof mutation.payload.numberOfPages === 'number'
+              ? mutation.payload.numberOfPages
+              : null,
+        });
+        if (catalogInsertError && catalogInsertError.code !== '23505') {
+          if (isPermanentDatabaseError(catalogInsertError)) {
+            throw new PermanentMutationError(
+              `Invalid catalog mutation: ${catalogInsertError.message}`
+            );
+          }
+          throw catalogInsertError;
+        }
+      }
+
+      if (mutation.type === 'library-replace') {
+        const oldIsbn13 = requiredString(mutation.payload.oldIsbn13, 'oldIsbn13');
+        const { error } = await supabase.rpc('replace_library_edition', {
+          p_old_isbn: oldIsbn13,
+          p_new_isbn: isbn13,
+          p_operation_id: mutation.id,
+        });
+        if (error) throw error;
+        return;
+      }
+
+      const { error: shelfError } = await supabase.from('user_library').upsert(
+        {
+          user_id: userId,
+          isbn13,
+          saved_at:
+            mutation.createdAt > 0
+              ? new Date(mutation.createdAt).toISOString()
+              : new Date().toISOString(),
+        },
+        { onConflict: 'user_id,isbn13' }
+      );
+      if (shelfError) {
+        if (isPermanentDatabaseError(shelfError)) {
+          throw new PermanentMutationError(`Invalid shelf mutation: ${shelfError.message}`);
+        }
+        throw shelfError;
+      }
+      return;
+    } catch (error) {
+      if (mutation.type === 'library-replace' && error instanceof PermanentMutationError) {
+        throw new Error(`Unable to replace the saved edition: ${error.message}`);
       }
       throw error;
     }
+  }
+
+  if (mutation.type === 'library-recommendation-update') {
+    const isbn13 = requiredString(mutation.payload.isbn13, 'isbn13');
+    const recommendation = mutation.payload.recommendation;
+    if (recommendation !== null && !isRecommendation(recommendation)) {
+      throw new PermanentMutationError('Unsupported library recommendation');
+    }
+    const { error } = await supabase
+      .from('library_recommendations')
+      .upsert({ user_id: userId, isbn13, recommendation }, { onConflict: 'user_id,isbn13' });
+    if (error) throw error;
     return;
   }
 
@@ -293,6 +324,50 @@ export async function deleteDailyScore(puzzleDate: string): Promise<void> {
   if (error) throw error;
 }
 
+export async function fetchLibraryIsbns(): Promise<string[]> {
+  const supabase = getSupabaseClient();
+  if (!supabase) throw new Error('Supabase is not configured');
+  await initializeAnonymousSession();
+  const data = await collectPages((from, to) =>
+    supabase.from('user_library').select('isbn13').order('isbn13').range(from, to)
+  );
+  return data.map((row) => row.isbn13);
+}
+
+export async function cancelLibraryReplacement(
+  oldIsbn13: string,
+  newIsbn13: string,
+  operationId: string
+): Promise<boolean> {
+  const supabase = getSupabaseClient();
+  if (!supabase) throw new Error('Supabase is not configured');
+  await initializeAnonymousSession();
+  const { data, error } = await supabase.rpc('cancel_library_edition_replacement', {
+    p_old_isbn: oldIsbn13,
+    p_new_isbn: newIsbn13,
+    p_operation_id: operationId,
+  });
+  if (error) throw error;
+  if (typeof data !== 'boolean') throw new Error('Invalid replacement status received.');
+  return data;
+}
+
+export async function cancelLibraryAdaptationUpdate(
+  isbn13: string,
+  operationId: string
+): Promise<boolean> {
+  const supabase = getSupabaseClient();
+  if (!supabase) throw new Error('Supabase is not configured');
+  await initializeAnonymousSession();
+  const { data, error } = await supabase.rpc('cancel_library_adaptation_update', {
+    p_isbn13: isbn13,
+    p_operation_id: operationId,
+  });
+  if (error) throw error;
+  if (typeof data !== 'boolean') throw new Error('Invalid update status received.');
+  return data;
+}
+
 export async function fetchUserLibrary(): Promise<LibraryBook[]> {
   const supabase = getSupabaseClient();
   if (!supabase) return [];
@@ -302,7 +377,7 @@ export async function fetchUserLibrary(): Promise<LibraryBook[]> {
     supabase
       .from('user_library')
       .select(
-        'isbn13,status,saved_at,catalog_items(isbn13,book_title,author,genre,cover_theme,publication_year,tmdb_id,movie_title,release_year,director,movie_poster_path,lead_actors,lead_characters,setting_hint,character_hint,story_premise,premise_short,premise_decoys,premise_keywords)'
+        'isbn13,saved_at,library_recommendations(recommendation),catalog_items(isbn13,book_title,author,genre,cover_theme,publication_year,tmdb_id,movie_title,release_year,director,movie_poster_path,lead_actors,lead_characters,setting_hint,character_hint,story_premise,premise_short,premise_decoys,premise_keywords)'
       )
       .order('saved_at', { ascending: false })
       .order('isbn13', { ascending: false })
@@ -312,6 +387,15 @@ export async function fetchUserLibrary(): Promise<LibraryBook[]> {
   const books: LibraryBook[] = [];
   for (const row of data) {
     const catalog = Array.isArray(row.catalog_items) ? row.catalog_items[0] : row.catalog_items;
+    const recommendationRow = Array.isArray(row.library_recommendations)
+      ? row.library_recommendations[0]
+      : row.library_recommendations;
+    if (
+      recommendationRow?.recommendation != null &&
+      !isRecommendation(recommendationRow.recommendation)
+    ) {
+      throw new Error('Invalid library recommendation received from the server.');
+    }
     if (!catalog) continue;
     books.push({
       isbn13: row.isbn13,
@@ -320,7 +404,9 @@ export async function fetchUserLibrary(): Promise<LibraryBook[]> {
       publicationYear: catalog.publication_year ?? undefined,
       genre: catalog.genre,
       coverTheme: catalog.cover_theme,
-      status: row.status,
+      recommendation: isRecommendation(recommendationRow?.recommendation)
+        ? recommendationRow.recommendation
+        : null,
       savedAt: Date.parse(row.saved_at),
       movieTitle: catalog.movie_title ?? undefined,
       movieYear: catalog.release_year ?? undefined,
@@ -546,34 +632,31 @@ export async function startPuzzlePreparation(
 
   const baseUrl = process.env.EXPO_PUBLIC_SUPABASE_URL;
   if (!baseUrl) throw new Error('Supabase URL is not configured');
-  const { response, payload } = await fetchJson(
-    `${baseUrl}/functions/v1/prepare-puzzle`,
-    {
-      method: 'POST',
-      signal,
-      headers: {
-        Authorization: `Bearer ${session.access_token}`,
-        apikey: process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY ?? '',
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        isbn13: candidate.isbn13,
-        title: candidate.title,
-        author: candidate.author,
-        genre: candidate.genre,
-        coverTheme: candidate.coverTheme,
-        publicationYear: candidate.publicationYear,
-        numberOfPages: candidate.numberOfPages,
-        tmdbId: candidate.tmdbId,
-        movieTitle: candidate.movieTitle,
-        releaseYear: candidate.releaseYear,
-        director: candidate.director,
-        moviePosterPath: candidate.moviePosterPath,
-        leadActors: candidate.leadActors,
-        leadCharacters: candidate.leadCharacters,
-      }),
-    }
-  );
+  const { response, payload } = await fetchJson(`${baseUrl}/functions/v1/prepare-puzzle`, {
+    method: 'POST',
+    signal,
+    headers: {
+      Authorization: `Bearer ${session.access_token}`,
+      apikey: process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY ?? '',
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      isbn13: candidate.isbn13,
+      title: candidate.title,
+      author: candidate.author,
+      genre: candidate.genre,
+      coverTheme: candidate.coverTheme,
+      publicationYear: candidate.publicationYear,
+      numberOfPages: candidate.numberOfPages,
+      tmdbId: candidate.tmdbId,
+      movieTitle: candidate.movieTitle,
+      releaseYear: candidate.releaseYear,
+      director: candidate.director,
+      moviePosterPath: candidate.moviePosterPath,
+      leadActors: candidate.leadActors,
+      leadCharacters: candidate.leadCharacters,
+    }),
+  });
   if (!response.ok) {
     const errorPayload = payload as { error?: unknown };
     throw new Error(
@@ -626,9 +709,7 @@ export async function fetchPuzzlePreparationStatus(
   return {
     ...data,
     status: isStale ? 'FAILED' : status,
-    errorMessage: isStale
-      ? 'Puzzle preparation took too long. Please retry.'
-      : data.errorMessage,
+    errorMessage: isStale ? 'Puzzle preparation took too long. Please retry.' : data.errorMessage,
   };
 }
 
