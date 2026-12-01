@@ -261,6 +261,22 @@ describe('tab screens', () => {
     expect(await screen.findByText('Adaptle pick')).toBeTruthy();
   });
 
+  it('describes saving books and their adaptations on the welcome screen', async () => {
+    const previousLandingDate = localStorage.get<string>('play-landing-seen');
+    localStorage.remove('play-landing-seen');
+    try {
+      const screen = await renderScreen(<PlayScreen />);
+      expect(
+        screen.getByText(
+          /Save interesting books and their screen adaptations to your shelf as you play\./
+        )
+      ).toBeTruthy();
+      await screen.unmount();
+    } finally {
+      if (previousLandingDate) localStorage.set('play-landing-seen', previousLandingDate);
+    }
+  });
+
   it('renders the Play screen', async () => {
     const { getAllByText, getByLabelText, getByText, queryByLabelText, queryByText } =
       await renderScreen(<PlayScreen />);

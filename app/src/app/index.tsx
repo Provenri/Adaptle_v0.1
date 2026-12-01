@@ -157,7 +157,7 @@ function WelcomeScreen({
                 <ThemedText type="small" themeColor="textSecondary" style={styles.centered}>
                   Identify each book-to-screen story from its one-line premise, unlock clues when
                   needed, then find the shared connection in the bonus round. Save interesting books
-                  to your shelf as you play.
+                  and their screen adaptations to your shelf as you play.
                 </ThemedText>
               ) : null}
             </View>
