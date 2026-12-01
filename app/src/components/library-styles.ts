@@ -1,6 +1,12 @@
 import { StyleSheet } from 'react-native';
 import { BottomTabInset, Depth, MaxContentWidth, Spacing } from '@/constants/theme';
 
+export const recommendationColors = {
+  BOOK: '#173E32',
+  MOVIE: '#A84732',
+  BOTH: '#976719',
+} as const;
+
 export const styles = StyleSheet.create({
   root: { flex: 1, alignItems: 'center' },
   safeArea: { flex: 1, maxWidth: MaxContentWidth, width: '100%' },
@@ -84,19 +90,6 @@ export const styles = StyleSheet.create({
     width: 320,
   },
   popularCount: { fontSize: 12, lineHeight: 16 },
-  popularAddButton: {
-    alignItems: 'center',
-    backgroundColor: '#163C32',
-    borderRadius: 999,
-    minHeight: 36,
-    justifyContent: 'center',
-    marginTop: Spacing.one,
-    paddingHorizontal: Spacing.two,
-    paddingVertical: Spacing.one,
-  },
-  popularAddButtonAdded: { backgroundColor: '#E6F1ED' },
-  popularAddText: { color: '#FFFFFF' },
-  popularAddTextAdded: { color: '#163C32' },
   filterButton: {
     ...Depth.surface,
     alignItems: 'center',
@@ -138,8 +131,9 @@ export const styles = StyleSheet.create({
     backgroundColor: '#F8F4EE',
     borderRadius: 18,
     flexDirection: 'row',
-    gap: Spacing.one,
+    gap: 0,
     padding: Spacing.two,
+    paddingRight: 0,
   },
   libraryCardSummary: {
     alignItems: 'center',
@@ -149,20 +143,22 @@ export const styles = StyleSheet.create({
     minWidth: 0,
   },
   bookCardDragging: { opacity: 0.75, transform: [{ scale: 0.98 }] },
-  libraryPlay: { alignItems: 'center', justifyContent: 'center', minHeight: 48, width: 40 },
-  recommendationPill: {
+  libraryPlay: {
     alignItems: 'center',
-    borderRadius: 999,
-    flexDirection: 'row',
-    gap: 4,
     justifyContent: 'center',
-    minHeight: 44,
-    paddingHorizontal: 10,
+    minHeight: 48,
+    paddingLeft: Spacing.two,
+    width: 44,
   },
-  unratedPill: { borderWidth: 1, borderColor: '#858783' },
-  recommendBook: { backgroundColor: '#173E32' },
-  recommendMovie: { backgroundColor: '#A84732' },
-  recommendBoth: { backgroundColor: '#976719' },
+  recommendationHeart: {
+    alignItems: 'center',
+    height: 44,
+    justifyContent: 'center',
+    width: 44,
+  },
+  recommendBook: { backgroundColor: recommendationColors.BOOK },
+  recommendMovie: { backgroundColor: recommendationColors.MOVIE },
+  recommendBoth: { backgroundColor: recommendationColors.BOTH },
   disabledControl: { opacity: 0.4 },
   recommendationBackdrop: {
     backgroundColor: 'rgba(0,0,0,0.5)',
@@ -343,7 +339,7 @@ export const styles = StyleSheet.create({
   disabledButton: { opacity: 0.6 },
   resultAddButton: {
     alignItems: 'center',
-    backgroundColor: '#117579',
+    backgroundColor: '#163C32',
     borderRadius: 999,
     justifyContent: 'center',
     minHeight: 40,
@@ -352,7 +348,7 @@ export const styles = StyleSheet.create({
   },
   resultAddButtonAdded: { backgroundColor: '#E6F1ED' },
   resultAddText: { color: '#FFFFFF' },
-  resultAddTextAdded: { color: '#2F7D5D' },
+  resultAddTextAdded: { color: '#163C32' },
   cameraContainer: { backgroundColor: '#000000', flex: 1 },
   cameraOverlay: {
     alignItems: 'center',

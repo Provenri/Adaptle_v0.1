@@ -144,6 +144,167 @@ it('surfaces recommendation sync errors for retry', async () => {
   ).rejects.toEqual(error);
 });
 
+it('restores a locally saved book before retrying an orphaned recommendation', async () => {
+  const recommendationUpsert = jest
+    .fn()
+    .mockResolvedValueOnce({
+      error: {
+        code: '23503',
+        message: 'violates foreign key constraint "library_recommendations_user_id_isbn13_fkey"',
+      },
+    })
+    .mockResolvedValueOnce({ error: null });
+  const shelfUpsert = jest.fn().mockResolvedValue({ error: null });
+  mockFrom.mockImplementation((table: string) => {
+    if (table === 'catalog_items') {
+      return {
+        select: () => ({
+          eq: () => ({
+            maybeSingle: async () => ({ data: { isbn13: '9780000000001' }, error: null }),
+          }),
+        }),
+      };
+    }
+    return { upsert: table === 'user_library' ? shelfUpsert : recommendationUpsert };
+  });
+  const book = {
+    isbn13: '9780000000001',
+    title: 'Book',
+    author: 'Author',
+    genre: null,
+    coverTheme: 'literary_terracotta' as const,
+    savedAt: 123,
+  };
+  await syncOfflineMutation(
+    {
+      id: 'one',
+      type: 'library-recommendation-update',
+      payload: { isbn13: book.isbn13, recommendation: 'MOVIE' },
+      createdAt: 456,
+    },
+    'user-1',
+    () => book
+  );
+  expect(shelfUpsert).toHaveBeenCalledWith(
+    { user_id: 'user-1', isbn13: book.isbn13, saved_at: new Date(123).toISOString() },
+    { onConflict: 'user_id,isbn13' }
+  );
+  expect(recommendationUpsert).toHaveBeenCalledTimes(2);
+  expect(shelfUpsert.mock.invocationCallOrder[0]).toBeLessThan(
+    recommendationUpsert.mock.invocationCallOrder[1]
+  );
+});
+
+it('does not retry a recommendation removed while its shelf entry is being restored', async () => {
+  const recommendationUpsert = jest.fn().mockResolvedValue({
+    error: {
+      code: '23503',
+      message: 'violates foreign key constraint "library_recommendations_user_id_isbn13_fkey"',
+    },
+  });
+  const shelfUpsert = jest.fn().mockResolvedValue({ error: null });
+  mockFrom.mockImplementation((table: string) => {
+    if (table === 'catalog_items') {
+      return {
+        select: () => ({
+          eq: () => ({
+            maybeSingle: async () => ({ data: { isbn13: '9780000000001' }, error: null }),
+          }),
+        }),
+      };
+    }
+    return { upsert: table === 'user_library' ? shelfUpsert : recommendationUpsert };
+  });
+  const getBook = jest
+    .fn()
+    .mockReturnValueOnce({
+      isbn13: '9780000000001',
+      title: 'Book',
+      author: 'Author',
+      genre: null,
+      coverTheme: 'literary_terracotta',
+    })
+    .mockReturnValueOnce(undefined);
+  await syncOfflineMutation(
+    {
+      id: 'one',
+      type: 'library-recommendation-update',
+      payload: { isbn13: '9780000000001', recommendation: 'BOOK' },
+      createdAt: 1,
+    },
+    'user-1',
+    getBook
+  );
+  expect(shelfUpsert).toHaveBeenCalledTimes(1);
+  expect(recommendationUpsert).toHaveBeenCalledTimes(1);
+});
+
+it('leaves an orphaned recommendation pending when its local book is unavailable', async () => {
+  const error = {
+    code: '23503',
+    message: 'violates foreign key constraint "library_recommendations_user_id_isbn13_fkey"',
+  };
+  mockUpsert.mockResolvedValue({ error });
+  await expect(
+    syncOfflineMutation(
+      {
+        id: 'one',
+        type: 'library-recommendation-update',
+        payload: { isbn13: '9780000000001', recommendation: 'BOOK' },
+        createdAt: 1,
+      },
+      'user-1',
+      () => undefined
+    )
+  ).rejects.toEqual(error);
+  expect(mockFrom).toHaveBeenCalledTimes(1);
+});
+
+it('retains the recommendation for retry when restoring its shelf entry fails', async () => {
+  const recommendationUpsert = jest.fn().mockResolvedValue({
+    error: {
+      code: '23503',
+      message: 'violates foreign key constraint "library_recommendations_user_id_isbn13_fkey"',
+    },
+  });
+  mockFrom.mockImplementation((table: string) => {
+    if (table === 'catalog_items') {
+      return {
+        select: () => ({
+          eq: () => ({
+            maybeSingle: async () => ({ data: { isbn13: '9780000000001' }, error: null }),
+          }),
+        }),
+      };
+    }
+    return {
+      upsert:
+        table === 'user_library'
+          ? jest.fn().mockResolvedValue({ error: { code: '42501', message: 'not permitted' } })
+          : recommendationUpsert,
+    };
+  });
+  await expect(
+    syncOfflineMutation(
+      {
+        id: 'one',
+        type: 'library-recommendation-update',
+        payload: { isbn13: '9780000000001', recommendation: 'BOOK' },
+        createdAt: 1,
+      },
+      'user-1',
+      () => ({
+        isbn13: '9780000000001',
+        title: 'Book',
+        author: 'Author',
+        genre: null,
+        coverTheme: 'literary_terracotta',
+      })
+    )
+  ).rejects.toThrow('Unable to restore the saved book for recommendation sync.');
+  expect(recommendationUpsert).toHaveBeenCalledTimes(1);
+});
+
 it('saves an existing catalog book without sending a reading status', async () => {
   const maybeSingle = jest
     .fn()

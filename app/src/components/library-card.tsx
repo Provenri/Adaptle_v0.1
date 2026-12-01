@@ -1,10 +1,10 @@
 import { Alert, Modal, Pressable, View } from 'react-native';
 import Svg, { Path, Polygon } from 'react-native-svg';
-import { CompactWorkSummary, MovieIcon } from '@/components/compact-work-summary';
+import { CompactWorkSummary } from '@/components/compact-work-summary';
 import { ThemedText } from '@/components/themed-text';
 import type { LibraryBook, Recommendation } from '@/data/library-data';
 import { useLibraryData } from '@/providers/app-data-provider';
-import { styles } from './library-styles';
+import { recommendationColors, styles } from './library-styles';
 
 export function LibrarySyncNotice() {
   const { books, libraryError, pendingUpdateBooks, retrySync, cancelPendingUpdate } =
@@ -207,26 +207,14 @@ export function CompactBookCard({
         disabled={!onRecommend}
         onPress={onRecommend}
         style={({ pressed }) => [
-          styles.recommendationPill,
-          book.recommendation ? recommendationColor(book.recommendation) : styles.unratedPill,
+          styles.recommendationHeart,
           !onRecommend && styles.disabledControl,
           pressed && styles.pressed,
         ]}>
         <LibraryIcon
           name={book.recommendation ? 'heart' : 'heart-outline'}
-          color={book.recommendation ? '#FFFFFF' : '#858783'}
-        />
-        <LibraryIcon
-          name={
-            book.recommendation === 'BOOK'
-              ? 'book'
-              : book.recommendation === 'MOVIE'
-                ? 'movie'
-                : book.recommendation === 'BOTH'
-                  ? 'both'
-                  : 'plus'
-          }
-          color={book.recommendation ? '#FFFFFF' : '#858783'}
+          color={book.recommendation ? recommendationColors[book.recommendation] : '#858783'}
+          size={28}
         />
       </Pressable>
     </View>
@@ -246,41 +234,20 @@ function LibraryIcon({
   color,
   size = 20,
 }: {
-  name: 'heart' | 'heart-outline' | 'book' | 'movie' | 'both' | 'plus' | 'play';
+  name: 'heart' | 'heart-outline' | 'play';
   color: string;
   size?: number;
 }) {
-  if (name === 'movie') return <MovieIcon color={color} size={size} />;
   return (
     <Svg aria-hidden width={size} height={size} viewBox="0 0 24 24">
       {name === 'heart' || name === 'heart-outline' ? (
         <Path
+          testID="recommendation-heart"
           d="M12 20.5 3.8 12.7C-1 7.9 5.3 1.4 10 5.5L12 7.3l2-1.8c4.7-4.1 11 2.4 6.2 7.2Z"
           fill={name === 'heart' ? color : 'none'}
           stroke={color}
           strokeWidth={2}
           strokeLinejoin="round"
-        />
-      ) : name === 'book' ? (
-        <Path
-          d="M2 5c4-1.5 7-1 10 1.5C15 4 18 3.5 22 5v14c-4-1.5-7-1-10 1.5C9 18 6 17.5 2 19V5Zm10 1.5v14"
-          fill="none"
-          stroke={color}
-          strokeWidth={2}
-          strokeLinejoin="round"
-        />
-      ) : name === 'both' ? (
-        <Path
-          d="m12 2 2.2 6.8L21 11l-6.8 2.2L12 20l-2.2-6.8L3 11l6.8-2.2L12 2Zm7 14 .8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8L19 16Z"
-          fill={color}
-        />
-      ) : name === 'plus' ? (
-        <Path
-          d="M12 4v16M4 12h16"
-          fill="none"
-          stroke={color}
-          strokeWidth={2}
-          strokeLinecap="round"
         />
       ) : (
         <Polygon points="6,3 21,12 6,21" fill={color} />

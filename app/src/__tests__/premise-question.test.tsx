@@ -1,9 +1,22 @@
 import { fireEvent, render } from '@testing-library/react-native';
+import { StyleSheet } from 'react-native';
 
+import { CompactWorkSummary } from '@/components/compact-work-summary';
 import { PremiseQuestion } from '@/components/premise-question';
 import { demoPuzzle, demoRoundDetails } from '@/test-fixtures/demo-puzzle';
 
 describe('PremiseQuestion work card', () => {
+  it('aligns the film icon with the first line of a long movie title', async () => {
+    const movieTitle = 'A long film title that wraps across multiple lines on a compact card';
+    const screen = await render(<CompactWorkSummary title="Book" movieTitle={movieTitle} />);
+    const icon = screen.getByTestId('film-icon');
+    const filmText = screen.getByText(`Film: ${movieTitle}`);
+    expect(icon.parent).toBe(filmText.parent);
+    expect(StyleSheet.flatten(icon.parent?.props.style).alignItems).toBe('flex-start');
+    expect(StyleSheet.flatten(icon.props.style).marginTop).toBe(1);
+    expect(StyleSheet.flatten(filmText.props.style).lineHeight).toBe(16);
+  });
+
   it('shows available facts and an accessible placeholder without exposing reveal details', async () => {
     const details = {
       ...demoRoundDetails['blade-runner'],

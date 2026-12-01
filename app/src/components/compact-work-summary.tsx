@@ -46,7 +46,9 @@ export function CompactWorkSummary({
           </ThemedText>
         ) : null}
         <View style={styles.filmRow}>
-          <MovieIcon color="#173E32" size={14} />
+          <View style={styles.filmIcon} testID="film-icon">
+            <MovieIcon color="#173E32" size={14} />
+          </View>
           <ThemedText numberOfLines={facts ? undefined : 2} style={styles.filmText}>
             Film: {movieTitle ?? 'No known adaptation'}
             {movieTitle && movieYear ? ` (${movieYear})` : ''}
@@ -63,7 +65,8 @@ export function CompactWorkSummary({
 const styles = StyleSheet.create({
   copy: { flex: 1, minWidth: 0 },
   title: { color: '#17221D', fontSize: 17, fontWeight: '700', lineHeight: 21 },
-  filmRow: { alignItems: 'center', flexDirection: 'row', gap: 2 },
+  filmRow: { alignItems: 'flex-start', flexDirection: 'row', gap: 2 },
+  filmIcon: { marginTop: 1 },
   filmText: { color: '#17221D', flex: 1, fontSize: 12, lineHeight: 16 },
   metadata: { color: '#60646C', fontSize: 12, lineHeight: 16 },
 });

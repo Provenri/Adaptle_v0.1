@@ -165,10 +165,10 @@ Do not use real confidential information in the contact form or notes.
 | FIND-20 | Cold-start recommendations | Open on a user with no history.                  | Curated cards do not display fabricated reader counts.                                        |
 | FIND-21 | No adaptation              | Search for a book without a known adaptation.    | Poster placeholder shows `No screen adaptation available`.                                    |
 | FIND-22 | Missing poster             | Inspect an adapted book with unavailable poster. | Poster placeholder shows `Screen poster unavailable`.                                          |
-| FIND-23 | Add book                   | Add a new result.                                | Button changes to Added to library and user remains on Find.                                  |
+| FIND-23 | Add book                   | Add a new Search, Scan, Surprise, or Popular result. | Each uses the same Add to library button and changes to Added to library; user remains on Find. |
 | FIND-24 | Duplicate book             | Find a saved work that is not eligible for update. | The Added control is disabled; no duplicate shelf row is created.                           |
 | FIND-25 | Alternative edition        | Find an adapted edition of a saved unadapted work via Search, Scan, Surprise, or Popular. Cancel, then confirm Update. | Cancellation changes nothing. After sync the new edition replaces the old and keeps its recommendation. |
-| FIND-26 | Recommend saved result     | Save a result, then tap its recommendation pill. | The saved book can be recommended; before saving, the pill is disabled.                       |
+| FIND-26 | Recommend saved result     | Save a result, then tap its recommendation heart. | The saved book can be recommended; before saving, the heart is disabled.                       |
 | FIND-27 | Same ISBN verification     | Find an adapted result matching a saved unadapted ISBN and confirm Update. | Server-verified facts appear after sync; an unverified result remains pending with an error and retry/cancel controls. |
 
 ## 11. Prepare Puzzle
@@ -199,8 +199,8 @@ Use an adapted book that is not yet in the catalog when this case is assigned by
 | LIB-03 | Filter counts            | Add unrated, Book, Movie, and Both books.       | All/Unrated/Book/Movie counts match; Both counts for Book and Movie.               |
 | LIB-04 | Filter selection         | Select each filter.                            | Correct subset appears and selected state is clear.                               |
 | LIB-05 | Shelf search             | Search within Library.                         | Matching title/author remains; clear search restores list.                        |
-| LIB-06 | Compact card             | Inspect a saved card.                          | Poster, book title, film title, practice control, and recommendation pill appear. |
-| LIB-07 | Recommendation dialog    | Press a recommendation pill.                   | Book, Movie, Both, clear, close, and removal actions are available.               |
+| LIB-06 | Compact card             | Inspect a saved card.                          | Poster, book title, film title, practice control, and a colored or outlined recommendation heart appear. |
+| LIB-07 | Recommendation dialog    | Press a recommendation heart.                  | Book, Movie, Both, clear, close, and removal actions are available.               |
 | LIB-08 | Recommendation           | Choose or clear a recommendation.              | Choice persists after restart and remote sync without a reading status.           |
 | LIB-09 | Long-press reorder       | Long-press a card and drag.                    | Card moves, auto-scroll works near list edges, order persists.                    |
 | LIB-10 | Cancel drag              | Begin drag and release/cancel without a move.  | Scrolling is restored and no unexpected reorder occurs.                           |

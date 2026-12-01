@@ -1,6 +1,6 @@
 import type { ReactElement } from 'react';
 import * as Haptics from 'expo-haptics';
-import { Alert, Linking, Pressable, StyleSheet, Text } from 'react-native';
+import { Alert, Linking, Pressable, processColor, StyleSheet, Text } from 'react-native';
 import { act, fireEvent, render, waitFor, within } from '@testing-library/react-native';
 
 import PlayScreen from '@/app/index';
@@ -11,6 +11,7 @@ import ContactScreen from '@/app/contact';
 import ImpressumScreen, { ImpressumContent } from '@/app/impressum';
 import ProfileScreen from '@/app/profile';
 import SharedPracticeScreen from '@/app/practice';
+import { CompactBookCard } from '@/components/library-card';
 import { bonusBooks, demoPuzzle, demoRoundDetails } from '@/test-fixtures/demo-puzzle';
 import type { ProductionDailyPuzzle } from '@/lib/daily-puzzle';
 import * as dailyPuzzleModule from '@/lib/daily-puzzle';
@@ -578,7 +579,8 @@ describe('tab screens', () => {
     expect(recommendation.props.accessibilityState.disabled).toBe(true);
     expect(screen.getByText('Film: No known adaptation')).toBeTruthy();
     expect(screen.queryByText('SOURCE BOOK')).toBeNull();
-    await fireEvent.press(await screen.findByRole('button', { name: 'Add to library' }));
+    const result = await screen.findByTestId('find-result-9780385547345');
+    await fireEvent.press(within(result).getByRole('button', { name: 'Add to library' }));
 
     expect(screen.getByLabelText('Search book catalog')).toBeTruthy();
     expect(await screen.findByText('Added to library')).toBeTruthy();
@@ -716,7 +718,12 @@ describe('tab screens', () => {
     await fireEvent.changeText(screen.getByLabelText('Search book catalog'), 'Gone Girl');
     await fireEvent(screen.getByLabelText('Search book catalog'), 'submitEditing');
 
-    expect(await screen.findByText('Add to library')).toBeTruthy();
+    expect(await screen.findByTestId('find-result-9780307588388')).toBeTruthy();
+    expect(
+      within(screen.getByTestId('find-result-9780307588388')).getByRole('button', {
+        name: 'Add to library',
+      })
+    ).toBeTruthy();
     expect(
       screen.getByRole('button', { name: 'Practice Gone Girl' }).props.accessibilityState.disabled
     ).toBe(true);
@@ -732,8 +739,9 @@ describe('tab screens', () => {
     expect(screen.getByLabelText('Dune: Part One poster')).toBeTruthy();
     expect(screen.getByText('Adaptle pick')).toBeTruthy();
 
-    await fireEvent.press(screen.getByRole('button', { name: '+ Add' }));
-    expect(await screen.findByText('Added')).toBeTruthy();
+    const popular = screen.getByTestId('popular-book-9780441172719');
+    await fireEvent.press(within(popular).getByRole('button', { name: 'Add to library' }));
+    expect(await within(popular).findByText('Added to library')).toBeTruthy();
     await fireEvent.press(screen.getByRole('button', { name: 'Recommendation for Dune: unrated' }));
     await fireEvent.press(screen.getByRole('button', { name: 'Recommend movie' }));
     expect(screen.getByRole('button', { name: 'Recommendation for Dune: movie' })).toBeTruthy();
@@ -750,7 +758,21 @@ describe('tab screens', () => {
     expect(await screen.findByText('Surprise pick, press')).toBeTruthy();
     expect(screen.getByText('to refresh')).toBeTruthy();
     await waitFor(() => expect(screen.getAllByText('Film: Dune: Part One (2021)')).toHaveLength(2));
-    await fireEvent.press(screen.getByRole('button', { name: 'Add to library' }));
+    const result = screen.getByTestId('find-result-9780441172719');
+    const popular = screen.getByTestId('popular-book-9780441172719');
+    const resultAdd = within(result).getByRole('button', { name: 'Add to library' });
+    const popularAdd = within(popular).getByRole('button', { name: 'Add to library' });
+    expect(StyleSheet.flatten(resultAdd.props.style)).toEqual(
+      StyleSheet.flatten(popularAdd.props.style)
+    );
+    await fireEvent.press(resultAdd);
+    const resultAdded = within(result).getByRole('button', { name: 'Added to library' });
+    const popularAdded = within(popular).getByRole('button', { name: 'Added to library' });
+    expect(resultAdded.props.accessibilityState.disabled).toBe(true);
+    expect(popularAdded.props.accessibilityState.disabled).toBe(true);
+    expect(StyleSheet.flatten(resultAdded.props.style)).toEqual(
+      StyleSheet.flatten(popularAdded.props.style)
+    );
     const pills = screen.getAllByRole('button', { name: 'Recommendation for Dune: unrated' });
     expect(pills).toHaveLength(2);
     await fireEvent.press(pills[0]);
@@ -1176,6 +1198,67 @@ describe('score sharing', () => {
     expect(createScoreShareText('2026-11-21', 12, [3, 2, 1, 0, 3, 3], 7, 2)).toBe(
       'Adaptle — 21 Nov 2026\nI scored 12/18 📖🎬 and saved 2 books to my shelf.\n\n🔥 7-day streak\n🟩 🟨 🟧 ⬛ 🟩 ⭐\n\nCan you identify today’s book-to-movie story premises?'
     );
+  });
+});
+
+describe('compact recommendation heart', () => {
+  it('keeps the right-side controls compact without shrinking their touch targets', async () => {
+    const onPractice = jest.fn();
+    const screen = await render(
+      <CompactBookCard book={{ title: 'Book' }} onPractice={onPractice} onRecommend={jest.fn()} />
+    );
+    const play = screen.getByRole('button', { name: 'Practice Book' });
+    const heart = screen.getByRole('button', { name: 'Recommendation for Book: unrated' });
+    const cardStyle = StyleSheet.flatten(play.parent?.props.style);
+    const playStyle = StyleSheet.flatten(play.props.style);
+    const heartStyle = StyleSheet.flatten(heart.props.style);
+    expect(playStyle.width).toBeGreaterThanOrEqual(44);
+    expect(playStyle.minHeight).toBeGreaterThanOrEqual(44);
+    expect(playStyle.paddingLeft).toBe(8);
+    expect(heartStyle.width).toBeGreaterThanOrEqual(44);
+    expect(heartStyle.height).toBeGreaterThanOrEqual(44);
+    expect(
+      playStyle.width + heartStyle.width + 2 * cardStyle.gap + cardStyle.paddingRight
+    ).toBeLessThanOrEqual(88);
+    await fireEvent.press(play);
+    expect(onPractice).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    [null, 'unrated', 'none', '#858783'],
+    ['BOOK', 'book', '#173E32', '#173E32'],
+    ['MOVIE', 'movie', '#A84732', '#A84732'],
+    ['BOTH', 'both', '#976719', '#976719'],
+  ] as const)(
+    'shows %s with the correct heart and accessible state',
+    async (value, label, fill, stroke) => {
+      const onRecommend = jest.fn();
+      const screen = await render(
+        <CompactBookCard
+          book={{ title: 'Book', recommendation: value }}
+          onRecommend={onRecommend}
+        />
+      );
+      const button = screen.getByRole('button', { name: `Recommendation for Book: ${label}` });
+      expect(StyleSheet.flatten(button.props.style)).toMatchObject({ height: 44, width: 44 });
+      const heart = within(button).getByTestId('recommendation-heart', {
+        includeHiddenElements: true,
+      });
+      expect(heart.props.fill).toEqual(
+        fill === 'none' ? null : { type: 0, payload: Number(processColor(fill)) >>> 0 }
+      );
+      expect(heart.props.stroke).toEqual({ type: 0, payload: Number(processColor(stroke)) >>> 0 });
+      await fireEvent.press(button);
+      expect(onRecommend).toHaveBeenCalledTimes(1);
+    }
+  );
+
+  it('disables the recommendation heart until the book is saved', async () => {
+    const screen = await render(<CompactBookCard book={{ title: 'Book' }} />);
+    expect(
+      screen.getByRole('button', { name: 'Recommendation for Book: unrated' }).props
+        .accessibilityState.disabled
+    ).toBe(true);
   });
 });
 

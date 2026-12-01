@@ -172,7 +172,8 @@ components:
 - Completed shared practice actions use a full-width primary Share button followed by equal-width secondary actions in one aligned action group.
 - Find shows Popular on Adaptle as a horizontal Library-style compact-card row with All time and This week views. Cold-start cards are labeled recommended and show no fabricated reader count.
 - Search and Surprise me results appear above the popular row, within the vertically scrollable Find page.
-- Search, Scan, Surprise, and Popular results use the Library card's poster thumbnail, title, film line, Play icon, and recommendation pill, with an Add to library state. Recommendations are enabled only after saving.
+- Search, Scan, Surprise, and Popular results use the Library card's poster thumbnail, title, film line, Play icon, and recommendation heart, with an Add to library state. Recommendations are enabled only after saving.
+- Find results and Popular cards share the same Add to library button and saved/update states.
 - A saved match without adaptation details offers `Update saved book` when a result has an adaptation. Confirmation is required on every platform. Same-ISBN updates independently verify shared catalog facts; different-ISBN updates replace the edition only after sync and retain its recommendation. Pending updates can be retried or cancelled; changing the affected saved book is paused while an update is pending.
 - Same-ISBN verification requires a Wikidata book-to-film relationship for the selected adaptation; a discovery result based only on title matching may therefore remain unverified. Cancellation of a queued update requires connectivity to prevent an in-flight request from applying afterward.
 - Source-book artwork uses the existing typographic covers; do not request or display external publisher cover images.
@@ -213,8 +214,8 @@ components:
 - Filters are four 48px pill buttons: All, Unrated, Book, and Movie. Counts reflect the whole library, and Both recommendations count under Book and Movie.
 - Search is hidden by default and appears as a muted parchment 14px-radius field when the header magnifier is pressed.
 - Add Book belongs to the `Find` tab's catalog page, not the Library header or empty state.
-- Compact Library cards show a TMDB poster thumbnail or accessible placeholder, prominent book title, smaller `Film:` line, direct Practice icon, and recommendation pill.
-- Recommendation pills use forest for Book, terracotta for Movie, amber for Both, and an outlined heart-plus for Unrated. The dialog saves Book, Movie, Both, or Clear immediately; Movie and Both are disabled without a known adaptation.
+- Compact Library cards show a TMDB poster thumbnail or accessible placeholder, prominent book title, smaller `Film:` line, direct Practice icon, and recommendation heart. Align the film icon with the first line even when the title wraps. Keep the two controls close to the right edge to leave room for titles, with at least 44px touch targets.
+- Recommendation hearts use forest for Book, terracotta for Movie, amber for Both, and an unfilled outline for Unrated. The heart has a minimum 44px touch target and an accessible label identifying the recommendation. The dialog saves Book, Movie, Both, or Clear immediately; Movie and Both are disabled without a known adaptation.
 - Cards remain separated by a compact 8px list gap and can be long-pressed and dragged vertically to change shelf order. Dragging near the list edge scrolls the shelf, and the new local order is saved on drop.
 - Removal remains available with confirmation in the recommendation dialog. The Practice icon is disabled when the adaptation is not playable.
 - Books are saved without reading statuses. Players can recommend the book, movie, or both from the Library.

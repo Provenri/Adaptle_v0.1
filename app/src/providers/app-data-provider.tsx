@@ -210,7 +210,18 @@ function LibraryProvider({ children }: { children: ReactNode }) {
           let syncFailure: unknown;
           await flushOfflineMutations(
             async (mutation) => {
-              await syncOfflineMutation(mutation, user.id);
+              await syncOfflineMutation(mutation, user.id, () => {
+                if (
+                  mutation.type !== 'library-recommendation-update' ||
+                  !getOfflineMutations().some(
+                    (entry) =>
+                      entry.id === mutation.id && JSON.stringify(entry) === JSON.stringify(mutation)
+                  )
+                ) {
+                  return undefined;
+                }
+                return booksRef.current.find((book) => book.isbn13 === mutation.payload.isbn13);
+              });
               if (
                 mutation.type === 'library-replace' ||
                 mutation.type === 'library-adaptation-update'

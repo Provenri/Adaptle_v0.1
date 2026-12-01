@@ -63,7 +63,8 @@ export async function initializeAnonymousSession(): Promise<void> {
 
 export async function syncOfflineMutation(
   mutation: OfflineMutation,
-  userId?: string
+  userId?: string,
+  getRecoveryBook?: () => LibraryBook | undefined
 ): Promise<void> {
   const supabase = getSupabaseClient();
   if (!supabase) throw new Error('Supabase is not configured');
@@ -220,7 +221,34 @@ export async function syncOfflineMutation(
     const { error } = await supabase
       .from('library_recommendations')
       .upsert({ user_id: userId, isbn13, recommendation }, { onConflict: 'user_id,isbn13' });
-    if (error) throw error;
+    if (error) {
+      const book =
+        error.code === '23503' &&
+        error.message.includes('library_recommendations_user_id_isbn13_fkey')
+          ? getRecoveryBook?.()
+          : undefined;
+      if (!book || book.isbn13 !== isbn13) throw error;
+      try {
+        await syncOfflineMutation(
+          {
+            id: mutation.id,
+            type: 'library-upsert',
+            payload: { ...book, releaseYear: book.movieYear },
+            createdAt: book.savedAt ?? mutation.createdAt,
+          },
+          userId
+        );
+      } catch (recoveryError) {
+        throw new Error('Unable to restore the saved book for recommendation sync.', {
+          cause: recoveryError,
+        });
+      }
+      if (!getRecoveryBook?.()) return;
+      const { error: retryError } = await supabase
+        .from('library_recommendations')
+        .upsert({ user_id: userId, isbn13, recommendation }, { onConflict: 'user_id,isbn13' });
+      if (retryError) throw retryError;
+    }
     return;
   }
 

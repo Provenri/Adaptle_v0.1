@@ -407,12 +407,9 @@ export function AddBookContent({
               ) : null}
               {results.map((candidate) => {
                 const savedBook = findExistingLibraryMatch(books, candidate);
-                const added = Boolean(savedBook);
                 const pendingUpdate =
                   Boolean(savedBook && pendingUpdateIsbns.includes(savedBook.isbn13)) ||
                   pendingUpdateIsbns.includes(candidate.isbn13);
-                const canUpdate = canUpdateSavedBook(savedBook, candidate);
-                const disabled = pendingUpdate || (added && !canUpdate);
                 const preparationJob = preparationJobs[candidate.isbn13];
                 const puzzleReady =
                   candidate.inCatalog === false &&
@@ -429,7 +426,7 @@ export function AddBookContent({
                       setDismissedResults((current) => new Set(current).add(candidate.isbn13))
                     }
                     key={candidate.isbn13}>
-                    <View style={styles.resultCard}>
+                    <View style={styles.resultCard} testID={`find-result-${candidate.isbn13}`}>
                       {transientResultSource === 'surprise' ? (
                         <View style={styles.surpriseHint}>
                           <ThemedText
@@ -481,28 +478,12 @@ export function AddBookContent({
                             </ThemedText>
                           </Pressable>
                         ) : null}
-                        <Pressable
-                          accessibilityRole="button"
-                          accessibilityState={{ disabled }}
-                          disabled={disabled}
+                        <LibraryActionButton
+                          candidate={candidate}
+                          savedBook={savedBook}
+                          pendingUpdate={pendingUpdate}
                           onPress={() => onAdd(candidate)}
-                          style={({ pressed }) => [
-                            styles.resultAddButton,
-                            disabled && styles.resultAddButtonAdded,
-                            pressed && !disabled && styles.pressed,
-                          ]}>
-                          <ThemedText
-                            type="smallBold"
-                            style={disabled ? styles.resultAddTextAdded : styles.resultAddText}>
-                            {pendingUpdate
-                              ? 'Update pending'
-                              : canUpdate
-                                ? 'Update saved book'
-                                : added
-                                  ? 'Added to library'
-                                  : 'Add to library'}
-                          </ThemedText>
-                        </Pressable>
+                        />
                       </View>
                       {puzzlePending ? (
                         <ThemedText
@@ -642,9 +623,6 @@ function PopularBookCard({
   onAdd: () => void;
   onRecommend?: () => void;
 }) {
-  const added = Boolean(savedBook);
-  const canUpdate = canUpdateSavedBook(savedBook, book);
-  const disabled = pendingUpdate || (added && !canUpdate);
   return (
     <View style={styles.popularCard} testID={`popular-book-${book.isbn13}`}>
       <DiscoveryCard candidate={book} savedBook={savedBook} onRecommend={onRecommend} />
@@ -653,29 +631,53 @@ function PopularBookCard({
           ? `${book.readerCount} ${book.readerCount === 1 ? 'reader' : 'readers'}`
           : 'Adaptle pick'}
       </ThemedText>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityState={{ disabled }}
-        disabled={disabled}
+      <LibraryActionButton
+        candidate={book}
+        savedBook={savedBook}
+        pendingUpdate={pendingUpdate}
         onPress={onAdd}
-        style={({ pressed }) => [
-          styles.popularAddButton,
-          disabled && styles.popularAddButtonAdded,
-          pressed && !disabled && styles.pressed,
-        ]}>
-        <ThemedText
-          type="smallBold"
-          style={disabled ? styles.popularAddTextAdded : styles.popularAddText}>
-          {pendingUpdate
-            ? 'Update pending'
-            : canUpdate
-              ? 'Update saved book'
-              : added
-                ? 'Added'
-                : '+ Add'}
-        </ThemedText>
-      </Pressable>
+      />
     </View>
+  );
+}
+
+function LibraryActionButton({
+  candidate,
+  savedBook,
+  pendingUpdate,
+  onPress,
+}: {
+  candidate: BookCandidate;
+  savedBook?: LibraryBook;
+  pendingUpdate: boolean;
+  onPress: () => void;
+}) {
+  const added = Boolean(savedBook);
+  const canUpdate = canUpdateSavedBook(savedBook, candidate);
+  const disabled = pendingUpdate || (added && !canUpdate);
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityState={{ disabled }}
+      disabled={disabled}
+      onPress={onPress}
+      style={({ pressed }) => [
+        styles.resultAddButton,
+        disabled && styles.resultAddButtonAdded,
+        pressed && !disabled && styles.pressed,
+      ]}>
+      <ThemedText
+        type="smallBold"
+        style={disabled ? styles.resultAddTextAdded : styles.resultAddText}>
+        {pendingUpdate
+          ? 'Update pending'
+          : canUpdate
+            ? 'Update saved book'
+            : added
+              ? 'Added to library'
+              : 'Add to library'}
+      </ThemedText>
+    </Pressable>
   );
 }
 
