@@ -213,7 +213,7 @@ export function FindAdaptationContent({
             submittedQuery.length >= 2 &&
             results.length === 0 ? (
               <ThemedText type="small" themeColor="textSecondary" style={styles.centered}>
-                This adaptation isn’t in Adaptle yet.
+                {"This item isn't in Adaptle yet"}
               </ThemedText>
             ) : null}
             {results.map((candidate) => {

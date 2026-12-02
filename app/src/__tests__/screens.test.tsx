@@ -1017,7 +1017,7 @@ describe('tab screens', () => {
     const screen = await renderScreen(<FindScreen />);
     await fireEvent.changeText(screen.getByLabelText('Search book catalog'), 'An unknown book');
     await fireEvent.press(screen.getByRole('button', { name: 'Search adaptations' }));
-    expect(await screen.findByText('This adaptation isn’t in Adaptle yet.')).toBeTruthy();
+    expect(await screen.findByText("This item isn't in Adaptle yet")).toBeTruthy();
     expect(screen.queryByText('Prepare Premise')).toBeNull();
     expect(screen.queryByText('Prepare Puzzle')).toBeNull();
     expect(screen.queryByTestId('find-camera')).toBeNull();
