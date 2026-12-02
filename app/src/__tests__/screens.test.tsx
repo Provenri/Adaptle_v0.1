@@ -1,6 +1,14 @@
 import type { ReactElement } from 'react';
 import * as Haptics from 'expo-haptics';
-import { Alert, Linking, Pressable, processColor, StyleSheet, Text } from 'react-native';
+import {
+  AccessibilityInfo,
+  Alert,
+  Linking,
+  Pressable,
+  processColor,
+  StyleSheet,
+  Text,
+} from 'react-native';
 import { act, fireEvent, render, waitFor, within } from '@testing-library/react-native';
 
 import PlayScreen from '@/app/index';
@@ -12,6 +20,7 @@ import ImpressumScreen, { ImpressumContent } from '@/app/impressum';
 import ProfileScreen from '@/app/profile';
 import SharedPracticeScreen from '@/app/practice';
 import { CompactBookCard } from '@/components/library-card';
+import { AdaptationPractice } from '@/components/adaptation-practice';
 import { bonusBooks, demoPuzzle, demoRoundDetails } from '@/test-fixtures/demo-puzzle';
 import type { ProductionDailyPuzzle } from '@/lib/daily-puzzle';
 import * as dailyPuzzleModule from '@/lib/daily-puzzle';
@@ -32,14 +41,6 @@ jest.mock('expo-haptics', () => ({
   impactAsync: jest.fn(async () => undefined),
   selectionAsync: jest.fn(async () => undefined),
 }));
-
-jest.mock('expo-camera', () => {
-  const { View } = jest.requireActual<typeof import('react-native')>('react-native');
-  return {
-    CameraView: View,
-    useCameraPermissions: () => [{ granted: true }, jest.fn()],
-  };
-});
 
 jest.mock('@/lib/local-storage', () => {
   const today = new Intl.DateTimeFormat('en-CA', {
@@ -123,6 +124,8 @@ jest.mock('@/lib/supabase', () => ({
   cancelLibraryReplacement: jest.fn(async () => false),
   cancelLibraryAdaptationUpdate: jest.fn(async () => false),
   fetchUserLibrary: jest.fn(async () => []),
+  restoreLibraryBookForPractice: jest.fn(async () => undefined),
+  resolvePracticeAdaptation: jest.fn(async () => null),
   fetchTmdbProviders: async () => ({
     region: 'GLOBAL',
     providers: [
@@ -130,7 +133,7 @@ jest.mock('@/lib/supabase', () => ({
       { name: 'Apple TV', logoPath: null, regionCount: 38 },
     ],
   }),
-  searchBookCatalog: jest.fn(async (_query: string, adaptationsOnly = false) => [
+  searchBookCatalog: jest.fn(async () => [
     {
       isbn13: '9780385547345',
       title: 'Project Hail Mary',
@@ -141,24 +144,13 @@ jest.mock('@/lib/supabase', () => ({
       publicationYear: 2021,
       subjects: ['Science fiction', 'Space'],
       source: 'openlibrary_manual',
-      ...(adaptationsOnly
-        ? {
-            hasAdaptation: true,
-            inCatalog: false,
-            tmdbId: 84773,
-            movieTitle: 'Project Hail Mary',
-            releaseYear: 2026,
-          }
-        : {}),
+      hasAdaptation: true,
+      inCatalog: true,
+      tmdbId: 84773,
+      movieTitle: 'Project Hail Mary',
+      releaseYear: 2026,
     },
   ]),
-  fetchPuzzlePreparationStatus: jest.fn(async () => null),
-  startPuzzlePreparation: jest.fn(async (candidate: BookCandidate) => ({
-    isbn13: candidate.isbn13,
-    status: 'QUEUED' as const,
-    errorMessage: null,
-    updatedAt: new Date().toISOString(),
-  })),
   fetchPopularBooks: async () => [
     {
       isbn13: '9780441172719',
@@ -179,7 +171,11 @@ jest.mock('@/lib/supabase', () => ({
       readerCount: null,
     },
   ],
-  getSurpriseBook: async () => ({
+  fetchCatalogStoryPremise: jest.fn(
+    async () =>
+      'A weary hunter questions what it means to be human while pursuing dangerous replicants.'
+  ),
+  getSurpriseBook: jest.fn(async () => ({
     isbn13: '9780441172719',
     title: 'Dune',
     author: 'Frank Herbert',
@@ -194,7 +190,7 @@ jest.mock('@/lib/supabase', () => ({
     movieTitle: 'Dune: Part One',
     releaseYear: 2021,
     moviePosterPath: '/dune.jpg',
-  }),
+  })),
 }));
 
 jest.mock('@/lib/guest-identity', () => ({
@@ -246,18 +242,23 @@ async function renderScreen(element: ReactElement) {
 }
 
 describe('tab screens', () => {
-  it('renders book discovery as the Find tab page', async () => {
+  it('renders catalogue adaptation discovery with Surprise in the header and Search beside the field', async () => {
     const screen = await renderScreen(<FindScreen />);
 
-    expect(screen.getByText('Find a Book')).toBeTruthy();
+    const heading = screen.getByText('Find an Adaptation');
     expect(screen.getByLabelText('Search book catalog').props.autoFocus).not.toBe(true);
-    expect(screen.getByRole('button', { name: 'Scan barcode' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Scan barcode' })).toBeNull();
     expect(screen.queryByText('Scan barcode')).toBeNull();
     expect(screen.getByRole('button', { name: 'Surprise me' })).toBeTruthy();
     expect(screen.queryByText('Surprise me')).toBeNull();
-    expect(screen.getByRole('button', { name: 'About adaptations-only search' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'About adaptations-only search' })).toBeNull();
     expect(screen.queryByText('Adaptations only')).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Search' })).toBeNull();
+    const search = screen.getByRole('button', { name: 'Search adaptations' });
+    expect(search.parent).toBe(screen.getByLabelText('Search book catalog').parent);
+    expect(screen.getByRole('button', { name: 'Surprise me' }).parent?.parent).toBe(
+      heading.parent?.parent
+    );
+    expect(screen.queryByRole('switch')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Close Add Book' })).toBeNull();
     expect(await screen.findByText('Adaptle pick')).toBeTruthy();
   });
@@ -302,17 +303,26 @@ describe('tab screens', () => {
   });
 
   it('shows the correct characters after a wrong answer', async () => {
+    const announce = jest.spyOn(AccessibilityInfo, 'announceForAccessibility');
     const screen = await renderScreen(<PlayScreen />);
 
+    expect(screen.queryByText('Characters: Rick Deckard & Rachael')).toBeNull();
     await fireEvent.press(
       screen.getByLabelText("Answer B: A young heir fights for control of a desert world's fate.")
     );
 
     expect(screen.getByText('× Not quite · +0 pts')).toBeTruthy();
+    expect(announce).toHaveBeenCalledWith('Not quite. 0 points.');
     expect(screen.getByText('Characters: Rick Deckard & Rachael')).toBeTruthy();
+    expect(screen.getByText("What is the story's one-line premise?")).toBeTruthy();
+    expect(screen.getAllByLabelText('Blade Runner poster')).toHaveLength(1);
+    expect(screen.getAllByText('Cast: Harrison Ford, Sean Young')).toHaveLength(1);
+    expect(screen.queryByRole('button', { name: 'Need a clue?' })).toBeNull();
+    expect(screen.queryByLabelText(/Answer [ABC]:/)).toBeNull();
     expect(
       screen.getByText('A weary hunter questions humanity while pursuing engineered fugitives.')
     ).toBeTruthy();
+    announce.mockRestore();
   });
 
   it('saves a revealed book without a reading status', async () => {
@@ -368,10 +378,16 @@ describe('tab screens', () => {
     }
     await fireEvent.press(screen.getByRole('button', { name: 'Start bonus round' }));
     expect(screen.getByText('Common Thread')).toBeTruthy();
+    const bonusCover = `${bonusBooks[0].title}, by ${bonusBooks[0].author}, ${bonusBooks[0].genre}`;
+    expect(screen.getByLabelText(bonusCover)).toBeTruthy();
 
     await fireEvent.press(
       screen.getByLabelText('Bonus answer A: The Setting — Hostile other worlds')
     );
+    expect(screen.getByText('What do these two works have in common?')).toBeTruthy();
+    expect(screen.getByLabelText(bonusCover)).toBeTruthy();
+    expect(screen.getByText('Common thread found!')).toBeTruthy();
+    expect(screen.queryByLabelText(/Bonus answer [ABC]:/)).toBeNull();
     await fireEvent.press(screen.getByRole('button', { name: 'See daily score' }));
     expect(screen.getByText('17 / 18 PTS')).toBeTruthy();
     expect(screen.getByText(/I scored 17\/18 📖🎬/)).toBeTruthy();
@@ -386,6 +402,10 @@ describe('tab screens', () => {
 
   it('renders the Library screen without profile links', async () => {
     const screen = await renderScreen(<LibraryScreen />);
+    const filter = screen.getByRole('button', { name: 'All 1' });
+    const filterHeight = StyleSheet.flatten(filter.props.style).minHeight;
+    expect(filterHeight).toBe(36);
+    expect(filterHeight + 2 * filter.props.hitSlop).toBeGreaterThanOrEqual(44);
     expect(screen.getByText('Library')).toBeTruthy();
     expect(screen.queryByText('Contact')).toBeNull();
     expect(screen.queryByText('Privacy Policy')).toBeNull();
@@ -424,6 +444,150 @@ describe('tab screens', () => {
       })
     );
     await fireEvent.press(screen.getByRole('button', { name: 'Clear recommendation' }));
+  });
+
+  it('opens a Library premise preview without opening recommendations', async () => {
+    const screen = await renderScreen(<LibraryScreen />);
+    await fireEvent.press(
+      screen.getByRole('button', { name: /View premise for .*Electric Sheep/ })
+    );
+    expect(Haptics.selectionAsync).toHaveBeenCalledTimes(1);
+    expect(
+      await screen.findByRole('button', { name: /Story premise: A weary hunter/ })
+    ).toBeTruthy();
+    expect(screen.queryByText('Which would you recommend?')).toBeNull();
+    await fireEvent.press(screen.getByRole('button', { name: 'Close premise' }));
+    expect(screen.queryByRole('button', { name: /Story premise:/ })).toBeNull();
+    await fireEvent.press(
+      screen.getByRole('button', { name: /Recommendation for .*Electric Sheep/ })
+    );
+    expect(screen.getByText('Which would you recommend?')).toBeTruthy();
+  });
+
+  it('switches to three-column posters and keeps filters and search when returning to the list', async () => {
+    const original = localStorage.get<LibraryBook[]>('library-v1') ?? [];
+    const gridBooks: LibraryBook[] = [
+      { ...original[0], recommendation: 'BOOK' },
+      ...[1, 2, 3].map((id) => ({
+        isbn13: `978000000000${id}`,
+        title: `Grid book ${id}`,
+        author: 'An Author',
+        genre: null,
+        coverTheme: 'literary_terracotta' as const,
+      })),
+    ];
+    localStorage.set('library-v1', gridBooks);
+    const screen = await renderScreen(<LibraryScreen />);
+    try {
+      expect(screen.getByText('Film: Blade Runner (1982)')).toBeTruthy();
+      const toggle = screen.getByRole('button', { name: 'Show grid view' });
+      const search = screen.getByRole('button', { name: 'Search my library' });
+      expect(toggle.parent).toBe(search.parent);
+      expect(toggle.parent?.children.indexOf(toggle)).toBeLessThan(
+        search.parent?.children.indexOf(search) ?? -1
+      );
+      await fireEvent.press(toggle);
+      const tiles = screen.getAllByTestId(/^library-book-/);
+      expect(tiles).toHaveLength(4);
+      expect(tiles[0].parent).toBe(tiles[1].parent);
+      expect(tiles[0].parent).toBe(tiles[2].parent);
+      expect(tiles[0].parent).not.toBe(tiles[3].parent);
+      expect(screen.getByLabelText('Blade Runner poster')).toBeTruthy();
+      expect(screen.getAllByLabelText('No screen adaptation available')).toHaveLength(3);
+      expect(screen.queryByText('Film: Blade Runner (1982)')).toBeNull();
+      expect(screen.queryByTestId(`library-drag-${gridBooks[0].isbn13}`)).toBeNull();
+      expect(
+        screen.getByRole('button', { name: 'Practice Grid book 1' }).props.accessibilityState
+          .disabled
+      ).toBe(true);
+
+      await fireEvent.press(screen.getByRole('button', { name: 'Book 1' }));
+      expect(screen.getAllByTestId(/^library-book-/)).toHaveLength(1);
+      await fireEvent.press(screen.getByRole('button', { name: 'All 4' }));
+      await fireEvent.press(screen.getByRole('button', { name: 'Search my library' }));
+      await fireEvent.changeText(screen.getByLabelText('Search my library'), 'Grid book 3');
+      expect(screen.getAllByTestId(/^library-book-/)).toHaveLength(1);
+      await fireEvent.press(screen.getByRole('button', { name: 'Show list view' }));
+      expect(screen.getByText('Grid book 3')).toBeTruthy();
+      expect(screen.getByLabelText('Search my library').props.value).toBe('Grid book 3');
+      expect(screen.getByTestId('library-drag-9780000000003')).toBeTruthy();
+    } finally {
+      await screen.unmount();
+      localStorage.set('library-v1', original);
+    }
+  });
+
+  it('keeps premise previews, recommendations, practice, and haptics in Library grid view', async () => {
+    const original = localStorage.get<LibraryBook[]>('library-v1') ?? [];
+    const practice = jest.spyOn(dailyPuzzleModule, 'fetchAdaptationPractice').mockResolvedValue({
+      details: { ...demoRoundDetails['blade-runner'], tmdbId: 78 },
+      choices: [...demoPuzzle.rounds[0].choices],
+      correctChoiceId: demoPuzzle.rounds[0].correctChoiceId,
+    });
+    const screen = await renderScreen(<LibraryScreen />);
+    try {
+      await fireEvent.press(screen.getByRole('button', { name: 'Show grid view' }));
+      await fireEvent.press(
+        screen.getByRole('button', { name: /View premise for .*Electric Sheep/ })
+      );
+      expect(
+        await screen.findByRole('button', { name: /Story premise: A weary hunter/ })
+      ).toBeTruthy();
+      await fireEvent.press(screen.getByRole('button', { name: 'Close premise' }));
+      await fireEvent.press(
+        screen.getByRole('button', { name: /Recommendation for .*Electric Sheep/ })
+      );
+      await fireEvent.press(screen.getByRole('button', { name: 'Recommend book' }));
+      expect(
+        screen.getByRole('button', { name: /Recommendation for .*Electric Sheep.*: book/ })
+      ).toBeTruthy();
+      await fireEvent.press(screen.getByRole('button', { name: /Practice .*Electric Sheep/ }));
+      expect(await screen.findByTestId('question-work-card')).toBeTruthy();
+      expect(Haptics.selectionAsync).toHaveBeenCalledTimes(3);
+      await fireEvent.press(screen.getByRole('button', { name: 'Close practice' }));
+      expect(screen.getByRole('button', { name: 'Show list view' })).toBeTruthy();
+    } finally {
+      await screen.unmount();
+      practice.mockRestore();
+      localStorage.set('library-v1', original);
+    }
+  });
+
+  it.each(['search', 'surprise'])('previews catalogue premises from %s cards', async (source) => {
+    const candidate: BookCandidate = {
+      isbn13: '9780000000088',
+      title: 'Preview Book',
+      author: 'An Author',
+      genre: null,
+      coverTheme: 'scifi_teal',
+      numberOfPages: null,
+      publicationYear: null,
+      subjects: [],
+      source: 'openlibrary_manual',
+      inCatalog: true,
+      storyPremise: 'A traveller discovers a hidden world and must find a way home.',
+    };
+    if (source === 'surprise') {
+      jest.mocked(supabaseModule.getSurpriseBook).mockResolvedValueOnce(candidate);
+    }
+    if (source !== 'surprise')
+      jest.mocked(supabaseModule.searchBookCatalog).mockResolvedValueOnce([candidate]);
+    const screen = await renderScreen(<FindScreen />);
+    if (source === 'search') {
+      await fireEvent.changeText(screen.getByLabelText('Search book catalog'), candidate.title);
+      await fireEvent(screen.getByLabelText('Search book catalog'), 'submitEditing');
+    } else {
+      await fireEvent.press(screen.getByRole('button', { name: 'Surprise me' }));
+    }
+    await fireEvent.press(
+      await screen.findByRole('button', { name: 'View premise for Preview Book' })
+    );
+    expect(Haptics.selectionAsync).toHaveBeenCalledTimes(1);
+    expect(
+      screen.getByRole('button', { name: `Story premise: ${candidate.storyPremise}` })
+    ).toBeTruthy();
+    expect(screen.queryByText('Which would you recommend?')).toBeNull();
+    await fireEvent.press(screen.getByRole('button', { name: 'Close premise' }));
   });
 
   it('migrates cached reading statuses without losing books or recommendations', async () => {
@@ -517,7 +681,35 @@ describe('tab screens', () => {
     expect(await screen.findByText('Jane Eyre')).toBeTruthy();
   });
 
+  it('closes unanswered Practice using the scorecard-style Close action', async () => {
+    const previousScores = localStorage.get('practice-scores-v1') ?? [];
+    const details = { ...demoRoundDetails['blade-runner'], tmdbId: 78 };
+    const practice = jest.spyOn(dailyPuzzleModule, 'fetchAdaptationPractice').mockResolvedValue({
+      details,
+      choices: [...demoPuzzle.rounds[0].choices],
+      correctChoiceId: demoPuzzle.rounds[0].correctChoiceId,
+    });
+    const onClose = jest.fn();
+    const screen = await renderScreen(
+      <AdaptationPractice
+        isbn13={details.isbn13}
+        title={details.title}
+        author={details.author}
+        onClose={onClose}
+      />
+    );
+    const close = await screen.findByRole('button', { name: 'Close practice' });
+    expect(StyleSheet.flatten(close.props.style).backgroundColor).toBe('transparent');
+    expect(screen.queryByRole('button', { name: 'Cancel practice' })).toBeNull();
+    await fireEvent.press(close);
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(Haptics.selectionAsync).toHaveBeenCalledTimes(1);
+    expect(localStorage.get('practice-scores-v1')).toEqual(previousScores);
+    practice.mockRestore();
+  });
+
   it('uses premise selection for library adaptation practice', async () => {
+    const previousScores = localStorage.get<unknown[]>('practice-scores-v1') ?? [];
     const details = { ...demoRoundDetails['blade-runner'], tmdbId: 78 };
     const practiceSpy = jest.spyOn(dailyPuzzleModule, 'fetchAdaptationPractice').mockResolvedValue({
       details,
@@ -553,6 +745,19 @@ describe('tab screens', () => {
         'Answer A: A weary hunter questions humanity while pursuing engineered fugitives.'
       )
     );
+    expect(screen.getByTestId('question-work-card')).toBeTruthy();
+    expect(screen.getByText("What is the story's one-line premise?")).toBeTruthy();
+    expect(
+      within(screen.getByTestId('question-work-card').parent!).getAllByLabelText(
+        'Blade Runner poster'
+      )
+    ).toHaveLength(1);
+    expect(screen.getAllByText('Cast: Harrison Ford, Sean Young')).toHaveLength(1);
+    expect(screen.getByText('Characters: Rick Deckard & Rachael')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Need a clue?' })).toBeNull();
+    expect(screen.queryByLabelText(/Answer [ABC]:/)).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Cancel practice' })).toBeNull();
+    expect(screen.getByText('+1 / 3 practice points')).toBeTruthy();
     expect(screen.getByText('Correct premise')).toBeTruthy();
     expect(
       StyleSheet.flatten(screen.getByRole('button', { name: 'Share practice' }).props.style)
@@ -564,7 +769,89 @@ describe('tab screens', () => {
     expect(screen.queryByRole('button', { name: 'Dislike practice' })).toBeNull();
     expect(screen.getByRole('button', { name: 'Close practice' })).toBeTruthy();
 
+    await waitFor(() => {
+      expect(localStorage.get<unknown[]>('practice-scores-v1')).toHaveLength(
+        previousScores.length + 1
+      );
+    });
+    await fireEvent.press(screen.getByRole('button', { name: /Story premise:/ }));
+    expect(localStorage.get<unknown[]>('practice-scores-v1')).toHaveLength(
+      previousScores.length + 1
+    );
+
     practiceSpy.mockRestore();
+  });
+
+  it('restores a local-only library book and retries its practice lookup', async () => {
+    const details = { ...demoRoundDetails['blade-runner'], tmdbId: 78 };
+    const practiceSpy = jest
+      .spyOn(dailyPuzzleModule, 'fetchAdaptationPractice')
+      .mockRejectedValueOnce(
+        new dailyPuzzleModule.PuzzleUnavailableError(
+          'This book does not have a playable screen adaptation.'
+        )
+      )
+      .mockResolvedValueOnce({
+        details,
+        choices: [...demoPuzzle.rounds[0].choices],
+        correctChoiceId: demoPuzzle.rounds[0].correctChoiceId,
+      });
+    const screen = await renderScreen(<LibraryScreen />);
+    await fireEvent.press(
+      screen.getByRole('button', { name: 'Practice Do Androids Dream of Electric Sheep?' })
+    );
+    expect(await screen.findByText("What is the story's one-line premise?")).toBeTruthy();
+    expect(supabaseModule.restoreLibraryBookForPractice).toHaveBeenCalledWith(
+      details.isbn13,
+      expect.any(AbortSignal),
+      null
+    );
+    expect(practiceSpy).toHaveBeenCalledTimes(2);
+    practiceSpy.mockRestore();
+    jest.mocked(supabaseModule.restoreLibraryBookForPractice).mockClear();
+  });
+
+  it('keeps a wrong practice result inline when cast and characters are unavailable', async () => {
+    const announce = jest.spyOn(AccessibilityInfo, 'announceForAccessibility');
+    const previousScores = localStorage.get<unknown[]>('practice-scores-v1') ?? [];
+    const details = {
+      ...demoRoundDetails['blade-runner'],
+      isbn13: '9780000000009',
+      cast: '',
+      characters: '',
+      tmdbId: 78,
+    };
+    const practiceSpy = jest.spyOn(dailyPuzzleModule, 'fetchAdaptationPractice').mockResolvedValue({
+      details,
+      choices: [...demoPuzzle.rounds[0].choices],
+      correctChoiceId: demoPuzzle.rounds[0].correctChoiceId,
+    });
+    const onClose = jest.fn();
+    const screen = await renderScreen(
+      <AdaptationPractice
+        isbn13={details.isbn13}
+        title={details.title}
+        author={details.author}
+        onClose={onClose}
+      />
+    );
+    await fireEvent.press(await screen.findByLabelText(/Answer B:/));
+    expect(screen.getByTestId('question-work-card')).toBeTruthy();
+    expect(screen.getByText('Not quite this time')).toBeTruthy();
+    expect(announce).toHaveBeenCalledWith('Not quite this time. 0 practice points.');
+    expect(screen.getByText('+0 / 3 practice points')).toBeTruthy();
+    expect(screen.queryByText(/^Cast:/)).toBeNull();
+    expect(screen.queryByText(/^Characters:/)).toBeNull();
+    expect(screen.queryByLabelText(/Answer [ABC]:/)).toBeNull();
+    await waitFor(() => {
+      expect(localStorage.get<unknown[]>('practice-scores-v1')).toHaveLength(
+        previousScores.length + 1
+      );
+    });
+    await fireEvent.press(screen.getByRole('button', { name: 'Close practice' }));
+    expect(onClose).toHaveBeenCalledTimes(1);
+    practiceSpy.mockRestore();
+    announce.mockRestore();
   });
 
   it('adds a book from search results', async () => {
@@ -576,19 +863,44 @@ describe('tab screens', () => {
     const recommendation = await screen.findByRole('button', {
       name: 'Recommendation for Project Hail Mary: unrated',
     });
-    expect(recommendation.props.accessibilityState.disabled).toBe(true);
-    expect(screen.getByText('Film: No known adaptation')).toBeTruthy();
+    expect(recommendation.props.accessibilityState.disabled).toBe(false);
+    expect(screen.getByText('Film: Project Hail Mary (2026)')).toBeTruthy();
     expect(screen.queryByText('SOURCE BOOK')).toBeNull();
     const result = await screen.findByTestId('find-result-9780385547345');
-    await fireEvent.press(within(result).getByRole('button', { name: 'Add to library' }));
+    const swipeStyle = StyleSheet.flatten(screen.getByTestId('find-swipe-result').props.style);
+    expect(swipeStyle.padding).toBeGreaterThanOrEqual(10);
+    expect(swipeStyle.marginHorizontal).toBe(-swipeStyle.padding);
+    expect(swipeStyle.marginVertical).toBe(-swipeStyle.padding);
+    expect(swipeStyle.overflow).toBe('hidden');
+    const add = within(result).getByRole('button', { name: 'Add to library' });
+    const heart = within(result).getByRole('button', {
+      name: 'Recommendation for Project Hail Mary: unrated',
+    });
+    expect(add.parent).toBe(heart.parent);
+    expect(add.parent?.children.indexOf(add)).toBeLessThan(
+      add.parent?.children.indexOf(heart) ?? -1
+    );
+    expect(StyleSheet.flatten(add.props.style)).toMatchObject({ width: 44, height: 44 });
+    expect(within(result).queryByRole('button', { name: 'Practice Project Hail Mary' })).toBeNull();
+    await fireEvent.press(heart);
+    expect(within(result).getByText('Add to Library to recommend')).toBeTruthy();
+    expect(Haptics.selectionAsync).toHaveBeenCalledTimes(1);
+    await fireEvent.press(add);
+    expect(Haptics.selectionAsync).toHaveBeenCalledTimes(2);
+    expect(within(result).queryByText('Add to Library to recommend')).toBeNull();
+    expect(within(result).getByText('Added to Library')).toBeTruthy();
 
     expect(screen.getByLabelText('Search book catalog')).toBeTruthy();
-    expect(await screen.findByText('Added to library')).toBeTruthy();
+    expect(
+      (await within(result).findByRole('button', { name: 'Added to library' })).props
+        .accessibilityState.disabled
+    ).toBe(true);
     await fireEvent.press(
       screen.getByRole('button', {
         name: 'Recommendation for Project Hail Mary: unrated',
       })
     );
+    expect(Haptics.selectionAsync).toHaveBeenCalledTimes(3);
     await fireEvent.press(screen.getByRole('button', { name: 'Recommend book' }));
     expect(
       screen.getByRole('button', {
@@ -600,98 +912,205 @@ describe('tab screens', () => {
     if (original) localStorage.set('library-v1', original);
   });
 
+  it('briefly confirms adding a search result to the library', async () => {
+    const original = localStorage.get<LibraryBook[]>('library-v1');
+    localStorage.set('library-v1', []);
+    const screen = await renderScreen(<FindScreen />);
+    await fireEvent.changeText(screen.getByLabelText('Search book catalog'), 'Project Hail Mary');
+    await fireEvent(screen.getByLabelText('Search book catalog'), 'submitEditing');
+    const result = await screen.findByTestId('find-result-9780385547345');
+    jest.useFakeTimers();
+    try {
+      expect(screen.queryByText('Added to Library')).toBeNull();
+      await fireEvent.press(within(result).getByRole('button', { name: 'Add to library' }));
+      expect(within(result).getByText('Added to Library')).toBeTruthy();
+      await act(async () => {
+        jest.advanceTimersByTime(3000);
+      });
+      expect(screen.queryByText('Added to Library')).toBeNull();
+      expect(within(result).getByRole('button', { name: 'Added to library' })).toBeTruthy();
+    } finally {
+      await screen.unmount();
+      jest.useRealTimers();
+      if (original) localStorage.set('library-v1', original);
+      else localStorage.remove('library-v1');
+    }
+  });
+
+  it.each(['search', 'surprise', 'popular'])(
+    'briefly explains how to recommend an unsaved %s card',
+    async (source) => {
+      const original = localStorage.get<LibraryBook[]>('library-v1');
+      localStorage.set('library-v1', []);
+      const screen = await renderScreen(<FindScreen />);
+      if (source === 'search') {
+        await fireEvent.changeText(
+          screen.getByLabelText('Search book catalog'),
+          'Project Hail Mary'
+        );
+        await fireEvent(screen.getByLabelText('Search book catalog'), 'submitEditing');
+      } else if (source === 'surprise') {
+        await fireEvent.press(screen.getByRole('button', { name: 'Surprise me' }));
+      }
+      const isDune = source === 'surprise' || source === 'popular';
+      const card = await screen.findByTestId(
+        `${source === 'popular' ? 'popular-book' : 'find-result'}-${isDune ? '9780441172719' : '9780385547345'}`
+      );
+      const heart = within(card).getByRole('button', {
+        name: `Recommendation for ${isDune ? 'Dune' : 'Project Hail Mary'}: unrated`,
+      });
+      jest.useFakeTimers();
+      try {
+        await fireEvent.press(heart);
+        expect(within(card).getByText('Add to Library to recommend')).toBeTruthy();
+        expect(screen.queryByText('Which would you recommend?')).toBeNull();
+        expect(localStorage.get('library-v1')).toEqual([]);
+        await act(async () => jest.advanceTimersByTime(2000));
+        await fireEvent.press(heart);
+        await act(async () => jest.advanceTimersByTime(2000));
+        expect(within(card).getByText('Add to Library to recommend')).toBeTruthy();
+        await act(async () => jest.advanceTimersByTime(1000));
+        expect(within(card).queryByText('Add to Library to recommend')).toBeNull();
+      } finally {
+        await screen.unmount();
+        jest.useRealTimers();
+        if (original) localStorage.set('library-v1', original);
+        else localStorage.remove('library-v1');
+      }
+    }
+  );
+
   it('searches the catalog without result filters', async () => {
     const search = jest.mocked(supabaseModule.searchBookCatalog);
     search.mockClear();
     const screen = await renderScreen(<FindScreen />);
     await fireEvent.changeText(screen.getByLabelText('Search book catalog'), 'Dune');
     await fireEvent(screen.getByLabelText('Search book catalog'), 'submitEditing');
-    await waitFor(() =>
-      expect(search).toHaveBeenCalledWith('Dune', false, false, expect.anything())
-    );
+    await waitFor(() => expect(search).toHaveBeenCalledWith('Dune', expect.anything()));
     expect(await screen.findByText('Project Hail Mary')).toBeTruthy();
     expect(
-      screen.getByRole('switch', {
+      screen.queryByRole('switch', {
         name: 'Show search results with screen adaptations only',
       })
-    ).toBeTruthy();
+    ).toBeNull();
     expect(screen.getByRole('button', { name: 'Surprise me' })).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Scan barcode' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Scan barcode' })).toBeNull();
   });
 
-  it('restores adaptation-only catalog searching and queues missing puzzle content', async () => {
+  it('submits the same catalogue search from the magnifier and keyboard', async () => {
     const search = jest.mocked(supabaseModule.searchBookCatalog);
-    const prepare = jest.mocked(supabaseModule.startPuzzlePreparation);
     search.mockClear();
-    prepare.mockClear();
     const screen = await renderScreen(<FindScreen />);
-    const adaptationsOnly = screen.getByRole('switch', {
-      name: 'Show search results with screen adaptations only',
-    });
-    expect(adaptationsOnly.props.accessibilityState).toEqual({ checked: false });
-
-    await fireEvent.press(adaptationsOnly);
-    await fireEvent.changeText(screen.getByLabelText('Search book catalog'), 'Project Hail Mary');
-    await fireEvent(screen.getByLabelText('Search book catalog'), 'submitEditing');
-
-    await waitFor(() =>
-      expect(search).toHaveBeenCalledWith('Project Hail Mary', true, false, expect.anything())
-    );
-    const prepareButton = await screen.findByRole('button', { name: 'Prepare Puzzle' });
-    await fireEvent.press(prepareButton);
-    expect(prepare).toHaveBeenCalledWith(expect.objectContaining({ isbn13: '9780385547345' }));
-    expect(await screen.findByText('Preparing puzzle…')).toBeTruthy();
-    expect(screen.getByText('Preparing your puzzle. This can take about a minute.')).toBeTruthy();
+    const button = screen.getByRole('button', { name: 'Search adaptations' });
+    expect(button.props.accessibilityState.disabled).toBe(true);
+    const input = screen.getByLabelText('Search book catalog');
+    await fireEvent.changeText(input, '  Blade Runner  ');
+    await fireEvent.press(screen.getByRole('button', { name: 'Search adaptations' }));
+    await waitFor(() => expect(search).toHaveBeenCalledWith('Blade Runner', expect.anything()));
+    search.mockClear();
+    await fireEvent(input, 'submitEditing');
+    await waitFor(() => expect(search).toHaveBeenCalledWith('Blade Runner', expect.anything()));
   });
 
-  it('refreshes saved library metadata when puzzle preparation becomes ready', async () => {
-    const refreshLibrary = jest.mocked(supabaseModule.fetchUserLibrary);
-    const prepare = jest.mocked(supabaseModule.startPuzzlePreparation);
-    const practice = jest.spyOn(dailyPuzzleModule, 'fetchAdaptationPractice').mockResolvedValue({
-      details: { ...demoRoundDetails['blade-runner'], tmdbId: 78 },
-      choices: [...demoPuzzle.rounds[0].choices],
-      correctChoiceId: demoPuzzle.rounds[0].correctChoiceId,
-    });
-    refreshLibrary.mockClear();
-    prepare.mockResolvedValueOnce({
-      isbn13: '9780385547345',
-      status: 'READY',
-      errorMessage: null,
-      updatedAt: new Date().toISOString(),
-    });
+  it('shows a catalogue-only empty state without offering preparation', async () => {
+    jest.mocked(supabaseModule.searchBookCatalog).mockResolvedValueOnce([]);
     const screen = await renderScreen(<FindScreen />);
-    await fireEvent.press(
-      screen.getByRole('switch', {
-        name: 'Show search results with screen adaptations only',
-      })
-    );
-    await fireEvent.changeText(screen.getByLabelText('Search book catalog'), 'Project Hail Mary');
-    await fireEvent(screen.getByLabelText('Search book catalog'), 'submitEditing');
-    await fireEvent.press(await screen.findByRole('button', { name: 'Prepare Puzzle' }));
-
-    await waitFor(() => expect(refreshLibrary).toHaveBeenCalledTimes(1));
-    expect(
-      screen.getByRole('button', { name: 'Practice Project Hail Mary' }).props.accessibilityState
-        .disabled
-    ).toBe(false);
-    await fireEvent.press(screen.getByRole('button', { name: 'Practice Project Hail Mary' }));
-    expect(await screen.findByText("What is the story's one-line premise?")).toBeTruthy();
-    practice.mockRestore();
+    await fireEvent.changeText(screen.getByLabelText('Search book catalog'), 'An unknown book');
+    await fireEvent.press(screen.getByRole('button', { name: 'Search adaptations' }));
+    expect(await screen.findByText('This adaptation isn’t in Adaptle yet.')).toBeTruthy();
+    expect(screen.queryByText('Prepare Premise')).toBeNull();
+    expect(screen.queryByText('Prepare Puzzle')).toBeNull();
+    expect(screen.queryByTestId('find-camera')).toBeNull();
   });
 
-  it('keeps puzzle preparation failures visible and retryable on compact cards', async () => {
-    const prepare = jest.mocked(supabaseModule.startPuzzlePreparation);
-    prepare.mockRejectedValueOnce(new Error('Preparation failed'));
+  it('shows only one exact-title match instead of related books and duplicate editions', async () => {
+    const book: BookCandidate = {
+      isbn13: '9780000000081',
+      title: 'The Midnight Library',
+      author: 'Matt Haig',
+      genre: null,
+      coverTheme: 'literary_terracotta',
+      source: 'openlibrary_manual',
+      numberOfPages: null,
+      publicationYear: 2020,
+      subjects: [],
+    };
+    jest
+      .mocked(supabaseModule.searchBookCatalog)
+      .mockResolvedValueOnce([
+        { ...book, isbn13: '9780000000080', title: 'A guide to The Midnight Library' },
+        book,
+        { ...book, isbn13: '9780000000082' },
+      ]);
     const screen = await renderScreen(<FindScreen />);
-    await fireEvent.press(
-      screen.getByRole('switch', { name: 'Show search results with screen adaptations only' })
+    await fireEvent.changeText(
+      screen.getByLabelText('Search book catalog'),
+      'THE MIDNIGHT LIBRARY'
     );
-    await fireEvent.changeText(screen.getByLabelText('Search book catalog'), 'Project Hail Mary');
     await fireEvent(screen.getByLabelText('Search book catalog'), 'submitEditing');
-    await fireEvent.press(await screen.findByRole('button', { name: 'Prepare Puzzle' }));
-    expect(await screen.findByText('Preparation failed')).toBeTruthy();
-    await fireEvent.press(screen.getByRole('button', { name: 'Retry puzzle preparation' }));
-    expect(await screen.findByText('Preparing puzzle…')).toBeTruthy();
+    expect(await screen.findByTestId(`find-result-${book.isbn13}`)).toBeTruthy();
+    expect(screen.getAllByTestId(/^find-result-/)).toHaveLength(1);
+    expect(screen.queryByText('A guide to The Midnight Library')).toBeNull();
+    expect(screen.queryByTestId('find-result-9780000000082')).toBeNull();
+    expect(screen.getByTestId('popular-books-list')).toBeTruthy();
+  });
+
+  it('uses the first catalogue match for a broader search', async () => {
+    const book: BookCandidate = {
+      isbn13: '9780000000081',
+      title: 'The Midnight Library',
+      author: 'Matt Haig',
+      genre: null,
+      coverTheme: 'literary_terracotta',
+      source: 'openlibrary_manual',
+      numberOfPages: null,
+      publicationYear: 2020,
+      subjects: [],
+    };
+    jest
+      .mocked(supabaseModule.searchBookCatalog)
+      .mockResolvedValueOnce([
+        book,
+        { ...book, isbn13: '9780000000082', title: 'The Life Impossible' },
+      ]);
+    const screen = await renderScreen(<FindScreen />);
+    await fireEvent.changeText(screen.getByLabelText('Search book catalog'), 'Matt Haig');
+    await fireEvent(screen.getByLabelText('Search book catalog'), 'submitEditing');
+    expect(await screen.findByTestId(`find-result-${book.isbn13}`)).toBeTruthy();
+    expect(screen.getAllByTestId(/^find-result-/)).toHaveLength(1);
+    expect(screen.queryByText('The Life Impossible')).toBeNull();
+  });
+
+  it('prefers an exact film title when searching catalogue adaptations', async () => {
+    const book: BookCandidate = {
+      isbn13: '9780000000081',
+      title: 'Do Androids Dream of Electric Sheep?',
+      author: 'Philip K. Dick',
+      genre: null,
+      coverTheme: 'scifi_teal',
+      source: 'openlibrary_manual',
+      numberOfPages: null,
+      publicationYear: 1968,
+      subjects: [],
+      inCatalog: true,
+      movieTitle: 'Blade Runner',
+    };
+    jest
+      .mocked(supabaseModule.searchBookCatalog)
+      .mockResolvedValueOnce([
+        {
+          ...book,
+          isbn13: '9780000000082',
+          title: 'Another Book',
+          movieTitle: 'Blade Runner 2049',
+        },
+        book,
+      ]);
+    const screen = await renderScreen(<FindScreen />);
+    await fireEvent.changeText(screen.getByLabelText('Search book catalog'), 'Blade Runner');
+    await fireEvent.press(screen.getByRole('button', { name: 'Search adaptations' }));
+    expect(await screen.findByTestId(`find-result-${book.isbn13}`)).toBeTruthy();
+    expect(screen.queryByText('Another Book')).toBeNull();
   });
 
   it('does not expose Puzzle for a book already in the catalog', async () => {
@@ -724,13 +1143,11 @@ describe('tab screens', () => {
         name: 'Add to library',
       })
     ).toBeTruthy();
-    expect(
-      screen.getByRole('button', { name: 'Practice Gone Girl' }).props.accessibilityState.disabled
-    ).toBe(true);
+    expect(screen.queryByRole('button', { name: 'Practice Gone Girl' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Prepare Puzzle' })).toBeNull();
   });
 
-  it('adds a popular book from the compact recommendation row', async () => {
+  it('adds a popular book from the vertical list using a circular action', async () => {
     const original = localStorage.get<LibraryBook[]>('library-v1');
     localStorage.set('library-v1', []);
     const screen = await renderScreen(<FindScreen />);
@@ -740,8 +1157,21 @@ describe('tab screens', () => {
     expect(screen.getByText('Adaptle pick')).toBeTruthy();
 
     const popular = screen.getByTestId('popular-book-9780441172719');
-    await fireEvent.press(within(popular).getByRole('button', { name: 'Add to library' }));
-    expect(await within(popular).findByText('Added to library')).toBeTruthy();
+    expect(popular.parent).toBe(screen.getByTestId('popular-books-list'));
+    expect(StyleSheet.flatten(popular.props.style).width).toBeUndefined();
+    const add = within(popular).getByRole('button', { name: 'Add to library' });
+    const heart = within(popular).getByRole('button', { name: 'Recommendation for Dune: unrated' });
+    expect(add.parent).toBe(heart.parent);
+    expect(StyleSheet.flatten(add.props.style)).toMatchObject({ width: 44, height: 44 });
+    expect(within(popular).queryByRole('button', { name: 'Practice Dune' })).toBeNull();
+    expect(within(popular).queryByText('Add to library')).toBeNull();
+    await fireEvent.press(add);
+    expect(Haptics.selectionAsync).toHaveBeenCalledTimes(1);
+    expect(await within(popular).findByText('Added to Library')).toBeTruthy();
+    expect(
+      within(popular).getByRole('button', { name: 'Added to library' }).props.accessibilityState
+        .disabled
+    ).toBe(true);
     await fireEvent.press(screen.getByRole('button', { name: 'Recommendation for Dune: unrated' }));
     await fireEvent.press(screen.getByRole('button', { name: 'Recommend movie' }));
     expect(screen.getByRole('button', { name: 'Recommendation for Dune: movie' })).toBeTruthy();
@@ -762,17 +1192,19 @@ describe('tab screens', () => {
     const popular = screen.getByTestId('popular-book-9780441172719');
     const resultAdd = within(result).getByRole('button', { name: 'Add to library' });
     const popularAdd = within(popular).getByRole('button', { name: 'Add to library' });
-    expect(StyleSheet.flatten(resultAdd.props.style)).toEqual(
-      StyleSheet.flatten(popularAdd.props.style)
+    expect(popularAdd).toBeTruthy();
+    expect(StyleSheet.flatten(popularAdd.props.style)).toEqual(
+      StyleSheet.flatten(resultAdd.props.style)
     );
+    expect(resultAdd.parent).toBe(
+      within(result).getByRole('button', { name: 'Recommendation for Dune: unrated' }).parent
+    );
+    expect(within(result).queryByRole('button', { name: 'Practice Dune' })).toBeNull();
     await fireEvent.press(resultAdd);
     const resultAdded = within(result).getByRole('button', { name: 'Added to library' });
     const popularAdded = within(popular).getByRole('button', { name: 'Added to library' });
     expect(resultAdded.props.accessibilityState.disabled).toBe(true);
     expect(popularAdded.props.accessibilityState.disabled).toBe(true);
-    expect(StyleSheet.flatten(resultAdded.props.style)).toEqual(
-      StyleSheet.flatten(popularAdded.props.style)
-    );
     const pills = screen.getAllByRole('button', { name: 'Recommendation for Dune: unrated' });
     expect(pills).toHaveLength(2);
     await fireEvent.press(pills[0]);
@@ -789,7 +1221,7 @@ describe('tab screens', () => {
     await fireEvent.changeText(screen.getByLabelText('Search book catalog'), 'Project Hail Mary');
     await fireEvent(screen.getByLabelText('Search book catalog'), 'submitEditing');
     expect(await screen.findByText('Project Hail Mary')).toBeTruthy();
-    expect(screen.getByLabelText('No screen adaptation available')).toBeTruthy();
+    expect(screen.getByLabelText('Screen poster unavailable')).toBeTruthy();
     expect(screen.queryByText('Surprise pick, press')).toBeNull();
     expect(screen.getByText('Dismiss')).toBeTruthy();
   });
@@ -824,7 +1256,7 @@ describe('tab screens', () => {
     if (original) localStorage.set('library-v1', original);
   });
 
-  it.each(['search', 'scan', 'surprise', 'popular'])(
+  it.each(['search', 'surprise', 'popular'])(
     'offers confirmation for an eligible saved match from %s',
     async (source) => {
       const original = localStorage.get<LibraryBook[]>('library-v1');
@@ -859,11 +1291,6 @@ describe('tab screens', () => {
       if (source === 'search') {
         await fireEvent.changeText(screen.getByLabelText('Search book catalog'), saved.title);
         await fireEvent(screen.getByLabelText('Search book catalog'), 'submitEditing');
-      } else if (source === 'scan') {
-        await fireEvent.press(screen.getByRole('button', { name: 'Scan barcode' }));
-        await fireEvent(screen.getByTestId('find-camera'), 'barcodeScanned', {
-          data: '9780385547345',
-        });
       } else if (source === 'surprise') {
         await fireEvent.press(screen.getByRole('button', { name: 'Surprise me' }));
         await screen.findByText('Surprise pick, press');
@@ -1042,21 +1469,6 @@ describe('tab screens', () => {
     else localStorage.remove('offline-mutations');
   });
 
-  it('renders scanned results using the compact card', async () => {
-    const original = localStorage.get<LibraryBook[]>('library-v1');
-    localStorage.set('library-v1', []);
-    const screen = await renderScreen(<FindScreen />);
-    await fireEvent.press(screen.getByRole('button', { name: 'Scan barcode' }));
-    await fireEvent(screen.getByTestId('find-camera'), 'barcodeScanned', { data: '9780385547345' });
-    expect(await screen.findByText('Project Hail Mary')).toBeTruthy();
-    expect(screen.getByText('Film: No known adaptation')).toBeTruthy();
-    expect(
-      screen.getByRole('button', { name: 'Recommendation for Project Hail Mary: unrated' })
-    ).toBeTruthy();
-    await screen.unmount();
-    if (original) localStorage.set('library-v1', original);
-  });
-
   it('removes a saved book after confirmation', async () => {
     const original = localStorage.get<LibraryBook[]>('library-v1');
     const alert = jest.spyOn(Alert, 'alert').mockImplementation((_title, _message, buttons) => {
@@ -1084,7 +1496,7 @@ describe('tab screens', () => {
 
   it('restores Library scrolling after a long press without a drag', async () => {
     const screen = await renderScreen(<LibraryScreen />);
-    const card = screen.getAllByRole('button', { name: /Recommend .*Electric Sheep/ })[0];
+    const card = screen.getAllByRole('button', { name: /View premise for .*Electric Sheep/ })[0];
 
     await fireEvent(card, 'longPress', { nativeEvent: { pageY: 300 } });
     expect(Haptics.impactAsync).toHaveBeenCalledTimes(1);
@@ -1098,7 +1510,7 @@ describe('tab screens', () => {
 
   it('restores Library scrolling when a drag is cancelled', async () => {
     const screen = await renderScreen(<LibraryScreen />);
-    const card = screen.getAllByRole('button', { name: /Recommend .*Electric Sheep/ })[0];
+    const card = screen.getAllByRole('button', { name: /View premise for .*Electric Sheep/ })[0];
 
     await fireEvent(card, 'longPress', { nativeEvent: { pageY: 300 } });
     const gesture = screen.getAllByTestId(/^library-drag-/)[0];
@@ -1120,7 +1532,8 @@ describe('tab screens', () => {
     expect(screen.getByText(/Wikidata/)).toBeTruthy();
     expect(screen.getByText(/Wikimedia privacy policy/)).toBeTruthy();
     expect(screen.getByText(/Anthropic privacy/)).toBeTruthy();
-    expect(screen.getByText(/does not store or upload camera images or video/)).toBeTruthy();
+    expect(screen.getByText(/does not use a barcode scanner or camera/)).toBeTruthy();
+    expect(screen.getByText(/not forwarded to external book-search or AI providers/)).toBeTruthy();
     expect(screen.getAllByText(/contact@adaptle\.app/).length).toBeGreaterThan(0);
     fireEvent.press(screen.getByRole('button', { name: 'Request data deletion' }));
     expect(openUrl).toHaveBeenCalledWith(
@@ -1209,7 +1622,7 @@ describe('compact recommendation heart', () => {
     );
     const play = screen.getByRole('button', { name: 'Practice Book' });
     const heart = screen.getByRole('button', { name: 'Recommendation for Book: unrated' });
-    const cardStyle = StyleSheet.flatten(play.parent?.props.style);
+    const cardStyle = StyleSheet.flatten(play.parent?.parent?.props.style);
     const playStyle = StyleSheet.flatten(play.props.style);
     const heartStyle = StyleSheet.flatten(heart.props.style);
     expect(playStyle.width).toBeGreaterThanOrEqual(44);
@@ -1222,6 +1635,7 @@ describe('compact recommendation heart', () => {
     ).toBeLessThanOrEqual(88);
     await fireEvent.press(play);
     expect(onPractice).toHaveBeenCalledTimes(1);
+    expect(Haptics.selectionAsync).toHaveBeenCalledTimes(1);
   });
 
   it.each([
@@ -1250,6 +1664,7 @@ describe('compact recommendation heart', () => {
       expect(heart.props.stroke).toEqual({ type: 0, payload: Number(processColor(stroke)) >>> 0 });
       await fireEvent.press(button);
       expect(onRecommend).toHaveBeenCalledTimes(1);
+      expect(Haptics.selectionAsync).toHaveBeenCalledTimes(1);
     }
   );
 
@@ -1266,6 +1681,7 @@ afterEach(async () => {
   await queryClient.cancelQueries();
   queryClient.clear();
   jest.mocked(Haptics.impactAsync).mockClear();
+  jest.mocked(Haptics.selectionAsync).mockClear();
   mockReplace.mockClear();
   mockBack.mockClear();
   mockCanGoBack = false;

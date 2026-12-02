@@ -89,11 +89,10 @@ export function PrivacyPolicyContent({ onBack }: { onBack: () => void }) {
               account.
             </PolicyText>
             <PolicyText>
-              <PolicyStrong>Search and ISBN data.</PolicyStrong> Book searches and scanned or typed
-              ISBNs are sent to the Adaptle backend to obtain factual book metadata. Search data is
-              not used for advertising. When you use barcode scanning, the camera is processed on
-              your device to decode the barcode. Adaptle does not store or upload camera images or
-              video.
+              <PolicyStrong>Catalogue search data.</PolicyStrong> Book title, author, and film title
+              searches are sent to the Adaptle backend to find existing catalogue adaptations. These
+              searches are not forwarded to external book-search or AI providers and are not used
+              for advertising. The app does not use a barcode scanner or camera.
             </PolicyText>
             <PolicyText>
               <PolicyStrong>Technical data.</PolicyStrong> Backend and distribution services may
@@ -116,22 +115,15 @@ export function PrivacyPolicyContent({ onBack }: { onBack: () => void }) {
               Dislike selections; devices that have not yet run it may still retain them. These
               selections are not synchronized to Supabase.
             </PolicyText>
-            <PolicyText>
-              <PolicyStrong>Puzzle preparation data.</PolicyStrong> When you ask Adaptle to prepare
-              a puzzle for a discovered adaptation, the backend records the book ISBN, anonymous
-              requester ID, job status, attempt count, safe error message, and request timestamps.
-              The resulting factual puzzle text becomes part of the shared catalog after it passes
-              validation.
-            </PolicyText>
           </PolicySection>
 
           <PolicySection title="3. How information is used">
             <PolicyText>
               We use information only to provide and secure the app: authenticate anonymous
               sessions, load daily puzzles, save and synchronize your shelf, recommendations, and
-              scores, calculate streaks, process book searches and ISBN lookups, retrieve factual
-              movie information and artwork, prepare missing puzzle content, maintain service
-              reliability, and respond to support or privacy requests.
+              scores, calculate streaks, search catalogue adaptations, retrieve factual movie
+              information and artwork, maintain service reliability, and respond to support or
+              privacy requests.
             </PolicyText>
             <PolicyText>
               Adaptle does not sell personal information and does not use your data for behavioral
@@ -166,20 +158,14 @@ export function PrivacyPolicyContent({ onBack }: { onBack: () => void }) {
               .
             </PolicyText>
             <PolicyText>
-              <PolicyStrong>Open Library</PolicyStrong> and{' '}
-              <PolicyStrong>Google Books</PolicyStrong> receive title/author searches or ISBNs to
-              return factual bibliographic metadata. Adaptle does not request publisher cover images
-              or descriptions. See{' '}
-              <Link href="https://openlibrary.org/privacy">Open Library privacy</Link> and{' '}
-              <Link href="https://policies.google.com/privacy">Google privacy</Link>.
-            </PolicyText>
-            <PolicyText>
               <PolicyStrong>Anthropic</PolicyStrong> and, as a fallback,{' '}
               <PolicyStrong>OpenAI</PolicyStrong> process limited book metadata and Adaptle&apos;s
-              puzzle-review prompts when missing puzzle content is prepared. This is limited to book
-              title, author, genre, generated hints, premises, and review instructions. Adaptle does
-              not send TMDB overview text, poster data, or other movie prose to these providers.
-              Generated content is validated before being stored. See{' '}
+              puzzle-review prompts during separate offline catalogue preparation, not in response
+              to your searches or card taps. This is limited to book title, author, genre, generated
+              hints, premises, and review instructions. Adaptle does not send TMDB overview text,
+              poster data, or other movie prose to these providers. No user search, anonymous
+              account ID, or personal Library data is sent to these AI providers. Generated content
+              is validated before being stored. See{' '}
               <Link href="https://www.anthropic.com/privacy">Anthropic privacy</Link> and{' '}
               <Link href="https://openai.com/privacy">OpenAI privacy</Link>.
             </PolicyText>
@@ -207,9 +193,10 @@ export function PrivacyPolicyContent({ onBack }: { onBack: () => void }) {
               while the copyright-safe catalog facts remain available to other users. Server-side
               score data and any remaining library data is retained until you request deletion or
               the service must retain a limited record for legal, security, or operational reasons.
-              Puzzle-preparation job records are retained for security, rate limiting, diagnostics,
-              and service reliability. Local cached data remains until you clear the app&apos;s
-              storage or uninstall the app, except for old reactions removed by the updated app.
+              The retired live premise/puzzle preparation job records are removed as part of the
+              catalogue-only backend migration. Local cached data remains until you clear the
+              app&apos;s storage or uninstall the app, except for old reactions removed by the
+              updated app.
             </PolicyText>
           </PolicySection>
 

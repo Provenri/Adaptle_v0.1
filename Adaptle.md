@@ -27,14 +27,14 @@ through the `adaptle://` deep link.
 - **Framework:** **Expo (Managed Workflow + Expo Router)** with **TypeScript** for cross-platform iOS, Android, and Web builds plus Over-The-Air (OTA) updates.
 - **Auto-Generated Covers & Visual Share Cards:** `react-native-svg` + `expo-linear-gradient` to render crisp 2:3 typographic book covers in code; `react-native-view-shot` + `expo-sharing` to generate shareable daily score cards.
 - **Offline Caching & Local State:** **TanStack Query (React Query)** + **MMKV** (`AsyncStorage`) so today's puzzle loads instantaneously and works offline on commutes.
-- **Barcode Scanner (Manual Shelf Additions):** `expo-camera` for ISBN barcode scanning when users tap **`+ Add Book`** inside `My Library`.
+- **Catalogue discovery:** Find an Adaptation searches existing published, playable catalogue entries by book title, author, or film title. Surprise and Popular use the same catalogue; no scanner or live content preparation is used.
 
 ### Backend: Supabase (EU Region — Frankfurt `eu-central-1`)
 
 - **Database:** **Supabase PostgreSQL** hosted in **Frankfurt (`eu-central-1`)** for low European latency and clean GDPR alignment.
 - **Authentication:** **Supabase Auth** with **Anonymous Sign-In** enabled at launch so users can play immediately without registering, then link Apple/Google Sign-In later to sync streaks and shelves.
 - **Daily Puzzle Scheduler:** **Supabase `pg_cron`** to publish the next 6-round daily puzzle automatically at midnight CET/UTC.
-- **Edge Functions (Deno / TypeScript):** Securely proxies **TMDB**, **Open Library**, and contact submissions so API keys and provider secrets stay hidden from the client bundle.
+- **Edge Functions (Deno / TypeScript):** Serve catalogue discovery, securely proxy **TMDB**, verify legacy saved-book updates, and handle contact submissions so provider secrets stay hidden from the client bundle.
 
 ### AI Strategy: Option B — One-Time Offline LLM Seeding (Zero Live AI Costs)
 
@@ -51,42 +51,20 @@ through the `adaptle://` deep link.
 1. **Wikidata (Primary Adaptation Linker — CC0):**
    - Uses structured property **`P144` ("based on")** alongside book ISBN (`P212`), author (`P50`), and movie TMDB ID (`P4947`) via free SPARQL queries to pull verified book-to-movie pairs under **CC0 Public Domain**.
 2. **Open Library (Primary Bibliographic Catalog — CC0):**
-   - Pulls strictly factual metadata (`isbn_13`, `title`, `authors`, `publish_date`, `number_of_pages`, `subjects`, edition count, reading-log count, rating count, and average rating) from Open Library's **CC0** dumps/API for puzzle seeding and manual `+ Add Book` searches.
-   - Manual searches check the internal `catalog_items` table first and fall back to Open Library, then Google Books. The **Popular only** option uses Open Library work-level activity as a popularity signal.
+   - Pulls strictly factual bibliographic metadata from Open Library's dumps/API for offline catalogue seeding, not user searches.
+   - Find searches only the internal published, playable adaptation catalogue. There is no external fallback.
    - **Strict Exclusion:** Ignore Open Library's `description` field and external cover URLs.
-3. **Google Books API (Factual Fallback Only):**
-   - Used only if a user scans a rare ISBN not present in Open Library, extracting strictly `title`, `authors`, `pageCount`, and `categories` (ignoring `description` and `imageLinks`).
+### Catalogue discovery and popularity
+
+The security-invoker `discoverable_adaptations` view exposes only published catalogue entries with a playable quiz and adaptation metadata. Search, Surprise, and the `get_popular_books` RPC share this eligibility. Popular ranks actual Adaptle Library saves with a five-reader minimum and uses curated catalogue seeds as a cold-start fallback; it does not use external readership metrics.
+
+Users can access and practise future-scheduled catalogue items saved in their own Library before publication. This can reveal their future daily puzzle content; unsaved future items remain hidden and discovery still excludes all future items. A signed-in client that knows an ISBN can save it and gain the same early access.
+
+When a saved Library item is missing from the current server session, Library practice attempts to restore its shelf entry and any local recommendation without overwriting existing server values, then retries the practice lookup. Sync failures are shown instead of being reported as a missing adaptation.
+
+The app caches successful catalogue searches under a separate `catalogue-search` query key. The former external-search cache and runtime premise/puzzle preparation jobs and functions are retired. Catalogue expansion and generated content remain part of the offline seeding pipeline.
 
 ### Auto-Generated Typographic Book Covers
-
-### Popular search ranking
-
-The optional **Popular only** filter ranks relevant Open Library results with a logarithmic score so books with very large reading logs do not dominate the result set:
-
-```text
-reading = log10(1 + readinglog_count)
-ratings = log10(1 + ratings_count)
-editions = log10(1 + edition_count)
-
-score = 0.60 × reading + 0.25 × ratings + 0.15 × editions
-score *= 0.90 + 0.10 × (ratings_average / 5) × min(ratings_count / 100, 1)
-```
-
-A result must have at least 1,000 reading-log entries, 50 ratings, and 5 editions. After these minimums, only the top 25% of qualifying, search-relevant results are returned (at least one when any result qualifies). Search relevance remains the first gate. `catalog_items` matches are enriched with the equivalent Open Library work metrics before this filter is applied.
-
-These fields are factual aggregate metadata. They are returned only for search ranking and are not persisted to the user's library. Google Books title results do not qualify for **Popular only**, because that source does not expose the same readership signal.
-
-### Book search cache
-
-Normalized `booksearch-proxy` responses are cached server-side in Supabase and are never readable by client roles:
-
-- title/author searches and adaptation lookups: 24 hours
-- **Popular only** searches: 6 hours
-- ISBN lookups: 7 days
-- successful empty results: 5 minutes
-- failed requests: not cached, so the next attempt can recover immediately
-
-The cache key includes the normalized query/action, both search filters, and a schema version. Expired rows are ignored and cleaned opportunistically. Only factual normalized book metadata is cached; descriptions and cover URLs remain excluded.
 
 Every book cover is rendered dynamically in React Native SVG using uncopyrightable facts (**Title**, **Author**, and **Genre Theme**):
 

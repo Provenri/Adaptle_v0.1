@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Modal, Pressable, View } from 'react-native';
 
 import {
@@ -8,12 +8,20 @@ import {
   type LibraryBook,
 } from '@/data/library-data';
 import { useLibraryData } from '@/providers/app-data-provider';
-import { AddBookContent } from '@/components/find-book-content';
+import { FindAdaptationContent } from '@/components/find-book-content';
 import { ThemedText } from '@/components/themed-text';
 import { styles } from '@/components/library-styles';
+import { ResultAnnouncement } from '@/components/result-announcement';
 
 export default function FindScreen() {
-  const { books, refreshLibrary, saveBook, updateSavedBook } = useLibraryData();
+  const { books, saveBook, updateSavedBook } = useLibraryData();
+  const [addedIsbn, setAddedIsbn] = useState<string | null>(null);
+  const showAddedMessage = addedIsbn !== null && books.some((book) => book.isbn13 === addedIsbn);
+  useEffect(() => {
+    if (!showAddedMessage) return;
+    const timer = setTimeout(() => setAddedIsbn(null), 3000);
+    return () => clearTimeout(timer);
+  }, [addedIsbn, showAddedMessage]);
   const [confirmation, setConfirmation] = useState<{
     existing: LibraryBook;
     candidate: BookCandidate;
@@ -26,11 +34,13 @@ export default function FindScreen() {
       return;
     }
     saveBook(candidate);
+    setAddedIsbn(candidate.isbn13);
   };
 
   return (
     <>
-      <AddBookContent onAdd={addBook} onPuzzlePrepared={refreshLibrary} />
+      <FindAdaptationContent onAdd={addBook} addedIsbn={showAddedMessage ? addedIsbn : null} />
+      <ResultAnnouncement message={showAddedMessage ? 'Added to Library' : undefined} />
       <Modal
         animationType="fade"
         transparent

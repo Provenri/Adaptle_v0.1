@@ -160,29 +160,27 @@ components:
 - Selected tab: soft mint `#E6F1ED` with forest `#163C32` icon/text and no elevation.
 - Unselected tab: transparent within the white capsule with `#163C32` icon/text.
 - Capsule shadow uses forest `#173E32`, 0.16 opacity, 4px vertical offset, 12px radius, and Android elevation 8.
-- `Find a Book` is a dedicated catalog page that reuses the Add Book search, filters, surprise, scan, and result layout.
+- `Find an Adaptation` is a catalogue-only discovery page. Search by book title, author, or film title; only published, playable adaptations are eligible. No external book search, barcode scanner, adaptation filter, or runtime content preparation is available.
 - The Find search field does not autofocus; the software keyboard opens only after the user taps it.
-- Adding a book from `Find a Book` keeps the user on the catalog page.
-- The Find catalog includes an `Adaptations only` switch. When enabled, the server first checks
-  playable `catalog_items`, then searches external book sources and resolves confirmed
-  adaptations before returning results.
-- The Scan barcode action is a circular icon-only button aligned with the Find a Book header. The
-  Surprise action is a circular terracotta gift-icon button aligned beside the search field.
+- Adding a book from `Find an Adaptation` keeps the user on the catalogue page.
+- Successful local saves from result cards show a brief, accessible, secondary-colour `Added to Library` text directly below the card in a reserved message row, leaving space before Popular. It has no background, pill, or shadow and does not imply server sync has completed.
+- Tapping an unsaved Find card's heart shows `Add to Library to recommend` below that card for three seconds, using the same subtle text treatment. Saving replaces the prompt with the save confirmation; saved hearts open the recommendation dialog.
+- The circular Surprise gift button sits in the Find header and matches the magnifier Search button's unfilled appearance: white surface, subtle border, forest-green icon, and no raised shadow. Both buttons measure 48×48, matching the Adaptle logo tile. The Search button sits beside the field and submits the same trimmed query as the keyboard Search action. It is disabled until at least two characters are entered.
+- Surprise and Popular use the same published, playable catalogue eligibility as Search. A search miss says `This adaptation isn’t in Adaptle yet.` without offering external lookup or generation.
 - Completed shared practices offer replay, sharing, and a platform-aware Continue in Adaptle action; native external links fall back to the store when needed.
 - Completed shared practice actions use a full-width primary Share button followed by equal-width secondary actions in one aligned action group.
-- Find shows Popular on Adaptle as a horizontal Library-style compact-card row with All time and This week views. Cold-start cards are labeled recommended and show no fabricated reader count.
-- Search and Surprise me results appear above the popular row, within the vertically scrollable Find page.
-- Search, Scan, Surprise, and Popular results use the Library card's poster thumbnail, title, film line, Play icon, and recommendation heart, with an Add to library state. Recommendations are enabled only after saving.
-- Find results and Popular cards share the same Add to library button and saved/update states.
+- Find shows Popular on Adaptle as a full-width vertical list within the page scroll, with All time and This week views. Cold-start cards are labeled recommended and show no fabricated reader count.
+- Search and Surprise me results appear above the Popular list, within the vertically scrollable Find page.
+- Each Find search shows at most one best-match card: prefer a case/accent/punctuation-normalized exact book title, then an exact film title, otherwise keep the first matching catalogue result. Dismissing it does not reveal additional matches; Popular remains a list.
+- Search and Surprise results use the Library card's poster, title, film line, and recommendation heart; replace its Play icon with a circular add control directly before the heart. The control also indicates saved, update, and pending states; recommendations are enabled only after saving.
+- Enabled circular library actions, Library Play buttons, recommendation hearts, and card taps that open premise previews provide light selection haptics where supported.
+- Tapping a Library or discovery card with an available catalogue premise opens a small centred dialog using the result's terracotta story-premise quote. Hearts remain dedicated recommendation controls; long-press Library reordering is unchanged. Previews only read existing catalogue text and never generate content.
+- Popular cards use the same presentation as Surprise results: circular add action before the heart, no Play icon or Add to library pill, and the same saved/update states, haptics, and premise previews.
 - A saved match without adaptation details offers `Update saved book` when a result has an adaptation. Confirmation is required on every platform. Same-ISBN updates independently verify shared catalog facts; different-ISBN updates replace the edition only after sync and retain its recommendation. Pending updates can be retried or cancelled; changing the affected saved book is paused while an update is pending.
 - Same-ISBN verification requires a Wikidata book-to-film relationship for the selected adaptation; a discovery result based only on title matching may therefore remain unverified. Cancellation of a queued update requires connectivity to prevent an in-flight request from applying afterward.
 - Source-book artwork uses the existing typographic covers; do not request or display external publisher cover images.
-- Search, barcode, and Surprise me result cards can be swiped left to dismiss without changing the saved Library.
-- Search results with confirmed adaptation metadata but incomplete puzzle content offer `Prepare
-  Puzzle` only when the work is not already in Adaptle's catalog. Catalog results offer `Add to
-  library` without a puzzle action, so users save known works before playing from their Library.
-  Preparation runs in the background, reports progress without blocking navigation, and becomes
-  `Puzzle` only after all required hints, choices, and keywords pass validation.
+- Search and Surprise me result cards can be swiped left to dismiss without changing the saved Library.
+- Existing saved unadapted books and recommendations remain intact, but are not discoverable through Find. Catalogue expansion and premise/puzzle generation belong to the offline seeding workflow.
 
 ### Primary button
 
@@ -190,28 +188,32 @@ components:
 - Keep labels as implemented by the screen; do not rewrite behaviorally significant copy.
 - Practice Share uses terracotta `#A84732` to distinguish it from mint premise feedback and forest close actions.
 - Daily score and Practice result actions offer Share and Close without Like or Dislike buttons.
+- Unanswered Practice uses the same subtle Close icon-and-label action as the Daily complete scorecard instead of a Cancel practice pill.
 
 ### Puzzle question
 
 - Header: app icon, `Round <n> of 5` or `Common Thread`, and compact streak pill.
 - The Puzzle does not show a progress bar during active play or the completed Daily complete state.
 - Keep the round header as the visible round count and expose the actual `getRoundPotential()` value through its accessibility label.
-- Daily Puzzle and Practice questions use an informational Library-style card with a poster thumbnail, book title, film title, author, publication year, director, and release year when available. It has no Play or recommendation controls.
+- Daily Puzzle and Practice questions use an informational Library-style card with a poster thumbnail, book title, film title, author, publication year, director, cast, and release year when available. It has no Play or recommendation controls.
+- Question cards keep the poster beside the details but use a larger 110px poster and more readable text than compact Library and Find cards. Allow long titles and enlarged text to wrap.
 - Hint cards and answer cards use parchment `#F4EEE6`, 14px corners, and 16px padding.
 - The `Need a clue?` section is a collapsed-by-default, accessible expandable control and resets closed for each round.
 - Answer badges are 30px terracotta circles.
+- After answering, keep the work card and question visible, and replace clues and choices with inline result details and manual continuation actions. Common Thread likewise retains its work pair and question.
 
 ### Puzzle reveal
 
 - Correct result banner uses `#2F7D5D`; incorrect uses `#A84732`.
-- Keep adaptation poster 112px wide at 2:3 ratio inside the reveal card.
-- Show the repository-provided director, cast, characters, correct premise, story premise, TMDB attribution, a status-free library save action, and next-round label.
+- Reuse the question card's poster, director, and cast without repeating them. Show available characters, the correct premise and story premise, TMDB attribution, a status-free library save action, and next-round label inline.
+- Practice results similarly retain the question card and offer Share and Close; the final daily score remains a separate completion view.
 - Never replace these with invented dates, ranks, solve times, accuracy scores, or editorial metadata.
 
 ### Library
 
 - Header uses the app icon and `Library`, with a magnifying-glass action that reveals the shelf search field on demand.
-- Filters are four 48px pill buttons: All, Unrated, Book, and Movie. Counts reflect the whole library, and Both recommendations count under Book and Movie.
+- A view toggle before the magnifier switches between the default list and a three-column poster grid. Grid tiles show only the poster (or existing fallback), with Play and heart controls spread toward opposite edges below; poster taps retain premise previews. Filters and search apply to both views. Drag-to-reorder remains available in list view.
+- Filters are four compact 36px pill buttons with expanded touch areas: All, Unrated, Book, and Movie. Counts reflect the whole library, and Both recommendations count under Book and Movie.
 - Search is hidden by default and appears as a muted parchment 14px-radius field when the header magnifier is pressed.
 - Add Book belongs to the `Find` tab's catalog page, not the Library header or empty state.
 - Compact Library cards show a TMDB poster thumbnail or accessible placeholder, prominent book title, smaller `Film:` line, direct Practice icon, and recommendation heart. Align the film icon with the first line even when the title wraps. Keep the two controls close to the right edge to leave room for titles, with at least 44px touch targets.
@@ -219,7 +221,7 @@ components:
 - Cards remain separated by a compact 8px list gap and can be long-pressed and dragged vertically to change shelf order. Dragging near the list edge scrolls the shelf, and the new local order is saved on drop.
 - Removal remains available with confirmation in the recommendation dialog. The Practice icon is disabled when the adaptation is not playable.
 - Books are saved without reading statuses. Players can recommend the book, movie, or both from the Library.
-- Find results and Popular cards reuse the Library card; Puzzle and Practice questions reuse its compact work presentation without controls.
+- Find results and Popular cards reuse the Library card; Puzzle and Practice questions use a larger work presentation without controls.
 - Leave a small gap between the Library header and its four shelf filter pills.
 - Profile presents anonymous users as Guest with a persisted, book-inspired alias, accumulated points, completed puzzles, current streak, and selectable Supabase user ID.
 - Profile aliases can be customized locally, with a generated book-inspired suggestion and validation for 3–24 safe characters.

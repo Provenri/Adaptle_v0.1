@@ -51,12 +51,6 @@ export type BookCandidate = Omit<
   subjects: readonly string[];
   source: 'openlibrary_manual' | 'googlebooks_manual';
   inCatalog?: boolean;
-  popularityScore?: number;
-  isPopular?: boolean;
-  readingLogCount?: number;
-  ratingsCount?: number;
-  editionCount?: number;
-  ratingsAverage?: number;
 };
 
 export function hasPlayableAdaptation(
@@ -105,13 +99,31 @@ export function canUpdateSavedBook(
   );
 }
 
+export function findBestBookSearchMatch(
+  candidates: readonly BookCandidate[],
+  query: string
+): BookCandidate | undefined {
+  const normalizedQuery = normalizeBookText(query);
+  return (
+    (normalizedQuery
+      ? (candidates.find((candidate) => normalizeBookText(candidate.title) === normalizedQuery) ??
+        candidates.find(
+          (candidate) =>
+            candidate.movieTitle && normalizeBookText(candidate.movieTitle) === normalizedQuery
+        ))
+      : undefined) ?? candidates[0]
+  );
+}
+
+function normalizeBookText(value: string): string {
+  return value
+    .normalize('NFKD')
+    .toLocaleLowerCase()
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim();
+}
+
 function normalizeBookIdentity(title: string, author: string): string {
-  const normalize = (value: string) =>
-    value
-      .normalize('NFKD')
-      .toLocaleLowerCase()
-      .replace(/[\u0300-\u036f]/g, '')
-      .replace(/[^a-z0-9]+/g, ' ')
-      .trim();
-  return `${normalize(title)}|${normalize(author)}`;
+  return `${normalizeBookText(title)}|${normalizeBookText(author)}`;
 }

@@ -1,42 +1,57 @@
 import { useQuery } from '@tanstack/react-query';
-import { Image } from 'expo-image';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ComponentRef } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
 import { PremiseQuestion } from './premise-question';
+import { ResultAnnouncement } from './result-announcement';
 import { StoryPremise } from './story-premise';
 import { ThemedText } from './themed-text';
 
 import { Depth, Spacing } from '@/constants/theme';
 import { fetchAdaptationPractice, shouldResolvePracticeAdaptation } from '@/lib/daily-puzzle';
-import { resolvePracticeAdaptation } from '@/lib/supabase';
+import { resolvePracticeAdaptation, restoreLibraryBookForPractice } from '@/lib/supabase';
 import { getRoundPotential } from '@/lib/game-engine';
 import { sharePracticeChallenge } from '@/lib/practice-sharing';
 import { useScores } from '@/providers/app-data-provider';
 import { CompletionAction } from './completion-action';
+import type { Recommendation } from '@/data/library-data';
 
 export function AdaptationPractice({
   isbn13,
   title,
   author,
   tmdbId,
+  savedInLibrary = false,
+  recommendation,
   onClose,
 }: {
   isbn13: string;
   title: string;
   author: string;
   tmdbId?: number;
+  savedInLibrary?: boolean;
+  recommendation?: Recommendation | null;
   onClose: () => void;
 }) {
   const query = useQuery({
-    queryKey: ['adaptation-practice', isbn13, title, author, tmdbId],
+    queryKey: ['adaptation-practice', isbn13, title, author, tmdbId, savedInLibrary],
     queryFn: async ({ signal }) => {
       try {
         return await fetchAdaptationPractice(isbn13, title, author, tmdbId, undefined, signal);
       } catch (error) {
         if (!shouldResolvePracticeAdaptation(error)) throw error;
+        let lookupError = error;
+        if (savedInLibrary) {
+          await restoreLibraryBookForPractice(isbn13, signal, recommendation);
+          try {
+            return await fetchAdaptationPractice(isbn13, title, author, tmdbId, undefined, signal);
+          } catch (retryError) {
+            if (!shouldResolvePracticeAdaptation(retryError)) throw retryError;
+            lookupError = retryError;
+          }
+        }
         const resolved = await resolvePracticeAdaptation(isbn13, title, author, signal);
-        if (!resolved) throw new Error('This book does not have a playable screen adaptation.');
+        if (!resolved) throw lookupError;
         return fetchAdaptationPractice(
           resolved.isbn13,
           resolved.title,
@@ -53,15 +68,17 @@ export function AdaptationPractice({
   const [shareError, setShareError] = useState<string | null>(null);
   const { savePracticeScore } = useScores();
   const scoreSaved = useRef(false);
+  const scrollView = useRef<ComponentRef<typeof ScrollView>>(null);
 
   useEffect(() => {
     if (!selected || !query.data || scoreSaved.current) return;
     scoreSaved.current = true;
+    const correct = selected === query.data.correctChoiceId;
+    const points = correct ? getRoundPotential(hintsUsed) : 0;
     savePracticeScore({
       id: `${query.data.details.isbn13}-${Date.now()}-${Math.random().toString(36).slice(2)}`,
       isbn13: query.data.details.isbn13,
-      points:
-        selected === query.data.correctChoiceId ? getRoundPotential(hintsUsed) : 0,
+      points,
       completedAt: new Date().toISOString(),
     });
   }, [hintsUsed, query.data, savePracticeScore, selected]);
@@ -79,67 +96,90 @@ export function AdaptationPractice({
   }
 
   const { choices, correctChoiceId, details } = query.data;
-  if (selected) {
-    const correct = selected === correctChoiceId;
-    const points = correct ? getRoundPotential(hintsUsed) : 0;
-    return (
-      <ScrollView contentContainerStyle={styles.content}>
-        <ThemedText type="smallBold" style={styles.label}>
-          PRACTICE RESULT
+  const correct = selected === correctChoiceId;
+  const points = correct ? getRoundPotential(hintsUsed) : 0;
+  const result = selected ? (
+    <View style={styles.result}>
+      <ThemedText type="subtitle" style={styles.centered}>
+        {correct ? 'Correct match!' : 'Not quite this time'}
+      </ThemedText>
+      <ThemedText type="smallBold" style={correct ? styles.correct : styles.wrong}>
+        +{points} / 3 practice points
+      </ThemedText>
+      {details.characters ? (
+        <ThemedText type="small">Characters: {details.characters}</ThemedText>
+      ) : null}
+      <View style={styles.correctAnswer}>
+        <ThemedText type="smallBold" style={styles.correctAnswerLabel}>
+          Correct premise
         </ThemedText>
-        <ThemedText type="subtitle" style={styles.centered}>
-          {correct ? 'Correct match!' : 'Not quite this time'}
+        <ThemedText type="small">
+          {choices.find((choice) => choice.id === correctChoiceId)?.label ?? details.premiseShort}
         </ThemedText>
-        <ThemedText type="smallBold" style={correct ? styles.correct : styles.wrong}>
-          +{points} / 3 practice points
+      </View>
+      <StoryPremise text={details.storyPremise} />
+      <View style={styles.completionActions}>
+        <CompletionAction
+          accessibilityLabel="Share practice"
+          icon="share"
+          label="Share"
+          accent
+          subtle
+          onPress={() => {
+            setShareError(null);
+            void sharePracticeChallenge({
+              isbn13: details.isbn13,
+              title: details.title,
+              author: details.author,
+              movieTitle: details.movieTitle,
+              tmdbId: details.tmdbId ?? undefined,
+            }).catch((error) =>
+              setShareError(error instanceof Error ? error.message : 'Unable to share practice.')
+            );
+          }}
+        />
+        <CompletionAction
+          accessibilityLabel="Close practice"
+          icon="close"
+          label="Close"
+          subtle
+          onPress={onClose}
+        />
+      </View>
+      {shareError ? (
+        <ThemedText accessibilityRole="alert" type="small" style={styles.wrong}>
+          {shareError}
         </ThemedText>
-        <View style={styles.reveal}>
-          {details.moviePosterPath ? (
-            <Image
-              contentFit="cover"
-              source={{ uri: `https://image.tmdb.org/t/p/w342${details.moviePosterPath}` }}
-              style={styles.poster}
-            />
-          ) : null}
-          <View style={styles.revealCopy}>
-            <ThemedText type="smallBold">
-              {details.movieTitle} ({details.releaseYear})
-            </ThemedText>
-            {details.cast ? <ThemedText type="small">Cast: {details.cast}</ThemedText> : null}
-            {details.characters ? (
-              <ThemedText type="small">Characters: {details.characters}</ThemedText>
-            ) : null}
-          </View>
-        </View>
-        <View style={styles.correctAnswer}>
-          <ThemedText type="smallBold" style={styles.correctAnswerLabel}>
-            Correct premise
-          </ThemedText>
-          <ThemedText type="small">
-            {choices.find((choice) => choice.id === correctChoiceId)?.label ?? details.premiseShort}
-          </ThemedText>
-        </View>
-        <StoryPremise text={details.storyPremise} />
+      ) : null}
+    </View>
+  ) : undefined;
+
+  return (
+    <ScrollView ref={scrollView} contentContainerStyle={styles.content}>
+      <ResultAnnouncement
+        message={
+          selected
+            ? `${correct ? 'Correct match' : 'Not quite this time'}. ${points} practice points.`
+            : undefined
+        }
+      />
+      <ThemedText type="smallBold" style={styles.label}>
+        {selected ? 'PRACTICE RESULT' : `PRACTICE · ${getRoundPotential(hintsUsed)} PTS`}
+      </ThemedText>
+      <PremiseQuestion
+        details={details}
+        hintsUsed={hintsUsed}
+        key={details.isbn13}
+        choices={choices}
+        onHint={() => setHintsUsed((used) => used + 1)}
+        onAnswer={(choiceId) => {
+          scrollView.current?.scrollTo({ y: 0, animated: true });
+          setSelected(choiceId);
+        }}
+        result={result}
+      />
+      {!selected ? (
         <View style={styles.completionActions}>
-          <CompletionAction
-            accessibilityLabel="Share practice"
-            icon="share"
-            label="Share"
-            accent
-            subtle
-            onPress={() => {
-              setShareError(null);
-              void sharePracticeChallenge({
-                isbn13: details.isbn13,
-                title: details.title,
-                author: details.author,
-                movieTitle: details.movieTitle,
-                tmdbId: details.tmdbId ?? undefined,
-              }).catch((error) =>
-                setShareError(error instanceof Error ? error.message : 'Unable to share practice.')
-              );
-            }}
-          />
           <CompletionAction
             accessibilityLabel="Close practice"
             icon="close"
@@ -148,29 +188,7 @@ export function AdaptationPractice({
             onPress={onClose}
           />
         </View>
-        {shareError ? (
-          <ThemedText accessibilityRole="alert" type="small" style={styles.wrong}>
-            {shareError}
-          </ThemedText>
-        ) : null}
-      </ScrollView>
-    );
-  }
-
-  return (
-    <ScrollView contentContainerStyle={styles.content}>
-      <ThemedText type="smallBold" style={styles.label}>
-        PRACTICE · {getRoundPotential(hintsUsed)} PTS
-      </ThemedText>
-      <PremiseQuestion
-        details={details}
-        hintsUsed={hintsUsed}
-        key={details.isbn13}
-        choices={choices}
-        onHint={() => setHintsUsed((used) => used + 1)}
-        onAnswer={setSelected}
-      />
-      <PracticeButton label="Cancel practice" onPress={onClose} secondary />
+      ) : null}
     </ScrollView>
   );
 }
@@ -201,11 +219,7 @@ function PracticeButton({
     <Pressable
       accessibilityRole="button"
       onPress={onPress}
-      style={[
-        styles.button,
-        accent && styles.buttonAccent,
-        secondary && styles.buttonSecondary,
-      ]}>
+      style={[styles.button, accent && styles.buttonAccent, secondary && styles.buttonSecondary]}>
       <ThemedText
         type="smallBold"
         style={secondary ? styles.buttonSecondaryText : styles.buttonText}>
@@ -228,16 +242,7 @@ const styles = StyleSheet.create({
   centered: { textAlign: 'center' },
   correct: { color: '#2F7D5D', textAlign: 'center' },
   wrong: { color: '#A84732', textAlign: 'center' },
-  reveal: {
-    ...Depth.raised,
-    backgroundColor: '#F8F4EE',
-    borderRadius: 16,
-    flexDirection: 'row',
-    gap: Spacing.three,
-    padding: Spacing.three,
-  },
-  poster: { ...Depth.surface, aspectRatio: 2 / 3, borderRadius: 8, width: 90 },
-  revealCopy: { flex: 1, gap: Spacing.one },
+  result: { gap: Spacing.three },
   correctAnswer: {
     ...Depth.surface,
     backgroundColor: '#E6F1ED',

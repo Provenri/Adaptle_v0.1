@@ -4,11 +4,7 @@ import { localStorage } from './local-storage';
 
 const QUERY_CACHE_KEY = 'query-cache-v2';
 let persistTimer: ReturnType<typeof setTimeout> | null = null;
-const CACHEABLE_PREFIXES = [
-  'daily-puzzle',
-  'adaptation-practice',
-  'book-search',
-] as const;
+const CACHEABLE_PREFIXES = ['daily-puzzle', 'adaptation-practice', 'catalogue-search'] as const;
 
 export const queryClient = new QueryClient({
   defaultOptions: {
@@ -38,9 +34,7 @@ export function persistQueryCache(): void {
     query.state.status === 'success' &&
     query.state.dataUpdatedAt >= Date.now() - 12 * 60 * 60 * 1000 &&
     typeof query.queryKey[0] === 'string' &&
-    CACHEABLE_PREFIXES.includes(
-      query.queryKey[0] as (typeof CACHEABLE_PREFIXES)[number]
-    );
+    CACHEABLE_PREFIXES.includes(query.queryKey[0] as (typeof CACHEABLE_PREFIXES)[number]);
 
   if (process.env.NODE_ENV === 'test') {
     localStorage.set(

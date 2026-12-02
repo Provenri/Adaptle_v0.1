@@ -138,19 +138,3 @@ export function GiftIcon({ color, size = 24 }: { color: string; size?: number })
     </Svg>
   );
 }
-
-export function BarcodeIcon({ color, size = 24 }: { color: string; size?: number }) {
-  return (
-    <Svg
-      aria-hidden
-      fill="none"
-      height={size}
-      stroke={color}
-      strokeLinecap="round"
-      strokeWidth="1.8"
-      viewBox="0 0 24 24"
-      width={size}>
-      <Path d="M4 4v16M7 4v16M11 4v16M14 4v16M17 4v16M20 4v16" />
-    </Svg>
-  );
-}

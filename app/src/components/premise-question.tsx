@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import type { DailyRoundDetails } from '@/lib/daily-puzzle';
@@ -13,12 +13,14 @@ export function PremiseQuestion({
   choices,
   onHint,
   onAnswer,
+  result,
 }: {
   details: DailyRoundDetails;
   hintsUsed: number;
   choices: readonly GameChoice[];
   onHint: () => void;
   onAnswer: (choiceId: string) => void;
+  result?: ReactNode;
 }) {
   const [hintsExpanded, setHintsExpanded] = useState(false);
 
@@ -26,6 +28,7 @@ export function PremiseQuestion({
     <View style={styles.stack}>
       <View style={styles.workCard} testID="question-work-card">
         <CompactWorkSummary
+          variant="question"
           title={details.title}
           movieTitle={details.movieTitle}
           movieYear={details.releaseYear}
@@ -34,6 +37,7 @@ export function PremiseQuestion({
             author: details.author,
             publicationYear: details.publicationYear,
             director: details.director,
+            cast: details.cast,
           }}
         />
       </View>
@@ -42,73 +46,81 @@ export function PremiseQuestion({
         <ThemedText type="smallBold" style={styles.kicker}>
           What is the story&apos;s one-line premise?
         </ThemedText>
-        <ThemedText type="small" themeColor="textSecondary">
-          Choose the premise that belongs to this book and screen adaptation.
-        </ThemedText>
-      </View>
-
-      <View style={styles.section}>
-        <Pressable
-          accessibilityLabel="Need a clue?"
-          accessibilityRole="button"
-          accessibilityState={{ expanded: hintsExpanded }}
-          onPress={() => setHintsExpanded((expanded) => !expanded)}
-          style={({ pressed }) => [styles.hintToggle, pressed && styles.pressed]}>
-          <ThemedText type="smallBold" style={styles.sectionTitle}>
-            Need a clue?
+        {!result ? (
+          <ThemedText type="small" themeColor="textSecondary">
+            Choose the premise that belongs to this book and screen adaptation.
           </ThemedText>
-          <ThemedText type="smallBold" style={styles.hintToggleIcon}>
-            {hintsExpanded ? '−' : '+'}
-          </ThemedText>
-        </Pressable>
-        {hintsExpanded ? (
-          <View style={styles.hintList}>
-            <HintCard
-              number={1}
-              title="Setting"
-              unlocked={hintsUsed >= 1}
-              value={details.settingHint}
-              action={hintsUsed === 0 ? onHint : undefined}
-            />
-            <HintCard
-              number={2}
-              title="Character roles"
-              unlocked={hintsUsed >= 2}
-              value={details.characterHint}
-              action={hintsUsed === 1 ? onHint : undefined}
-            />
-            <HintCard
-              number={3}
-              title="Premise keywords"
-              unlocked={hintsUsed >= 3}
-              value={details.premiseKeywords.join(' · ')}
-              action={hintsUsed === 2 ? onHint : undefined}
-              actionLabel="Unlock final clue · 1 pt"
-            />
-          </View>
         ) : null}
       </View>
 
-      <View style={styles.section}>
-        <ThemedText type="smallBold" style={styles.sectionTitle}>
-          Select the story premise
-        </ThemedText>
-        {choices.map((choice, index) => (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={`Answer ${String.fromCharCode(65 + index)}: ${choice.label}`}
-            key={choice.id}
-            onPress={() => onAnswer(choice.id)}
-            style={({ pressed }) => [styles.choice, pressed && styles.pressed]}>
-            <View style={styles.choiceBadge}>
-              <ThemedText type="smallBold" style={styles.lightText}>
-                {String.fromCharCode(65 + index)}
+      {result ? (
+        result
+      ) : (
+        <>
+          <View style={styles.section}>
+            <Pressable
+              accessibilityLabel="Need a clue?"
+              accessibilityRole="button"
+              accessibilityState={{ expanded: hintsExpanded }}
+              onPress={() => setHintsExpanded((expanded) => !expanded)}
+              style={({ pressed }) => [styles.hintToggle, pressed && styles.pressed]}>
+              <ThemedText type="smallBold" style={styles.sectionTitle}>
+                Need a clue?
               </ThemedText>
-            </View>
-            <ThemedText style={styles.choiceText}>{choice.label}</ThemedText>
-          </Pressable>
-        ))}
-      </View>
+              <ThemedText type="smallBold" style={styles.hintToggleIcon}>
+                {hintsExpanded ? '−' : '+'}
+              </ThemedText>
+            </Pressable>
+            {hintsExpanded ? (
+              <View style={styles.hintList}>
+                <HintCard
+                  number={1}
+                  title="Setting"
+                  unlocked={hintsUsed >= 1}
+                  value={details.settingHint}
+                  action={hintsUsed === 0 ? onHint : undefined}
+                />
+                <HintCard
+                  number={2}
+                  title="Character roles"
+                  unlocked={hintsUsed >= 2}
+                  value={details.characterHint}
+                  action={hintsUsed === 1 ? onHint : undefined}
+                />
+                <HintCard
+                  number={3}
+                  title="Premise keywords"
+                  unlocked={hintsUsed >= 3}
+                  value={details.premiseKeywords.join(' · ')}
+                  action={hintsUsed === 2 ? onHint : undefined}
+                  actionLabel="Unlock final clue · 1 pt"
+                />
+              </View>
+            ) : null}
+          </View>
+
+          <View style={styles.section}>
+            <ThemedText type="smallBold" style={styles.sectionTitle}>
+              Select the story premise
+            </ThemedText>
+            {choices.map((choice, index) => (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`Answer ${String.fromCharCode(65 + index)}: ${choice.label}`}
+                key={choice.id}
+                onPress={() => onAnswer(choice.id)}
+                style={({ pressed }) => [styles.choice, pressed && styles.pressed]}>
+                <View style={styles.choiceBadge}>
+                  <ThemedText type="smallBold" style={styles.lightText}>
+                    {String.fromCharCode(65 + index)}
+                  </ThemedText>
+                </View>
+                <ThemedText style={styles.choiceText}>{choice.label}</ThemedText>
+              </Pressable>
+            ))}
+          </View>
+        </>
+      )}
     </View>
   );
 }
@@ -157,8 +169,8 @@ const styles = StyleSheet.create({
     backgroundColor: '#F8F4EE',
     borderRadius: 18,
     flexDirection: 'row',
-    gap: Spacing.two,
-    padding: Spacing.two,
+    gap: Spacing.three,
+    padding: Spacing.three,
   },
   prompt: { gap: Spacing.one },
   kicker: { color: '#A84732', fontSize: 13, lineHeight: 18, textTransform: 'uppercase' },

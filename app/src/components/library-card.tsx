@@ -1,10 +1,14 @@
+import * as Haptics from 'expo-haptics';
+import { useState } from 'react';
 import { Alert, Modal, Pressable, View } from 'react-native';
 import Svg, { Path, Polygon } from 'react-native-svg';
 import { CompactWorkSummary } from '@/components/compact-work-summary';
+import { BookPosterCover } from '@/components/book-poster-cover';
 import { ThemedText } from '@/components/themed-text';
 import type { LibraryBook, Recommendation } from '@/data/library-data';
 import { useLibraryData } from '@/providers/app-data-provider';
 import { recommendationColors, styles } from './library-styles';
+import { PremiseDialog } from './premise-dialog';
 
 export function LibrarySyncNotice() {
   const { books, libraryError, pendingUpdateBooks, retrySync, cancelPendingUpdate } =
@@ -141,83 +145,142 @@ export function RecommendationDialog({
 export function CompactBookCard({
   book,
   onRecommend,
+  recommendationHint,
   onPractice,
   onSummaryPress,
   onSummaryLongPress,
   onSummaryPressOut,
+  leadingAction,
+  premiseAvailable,
+  layout = 'list',
 }: {
   book: Pick<
     LibraryBook,
     'title' | 'movieTitle' | 'movieYear' | 'moviePosterPath' | 'recommendation'
-  >;
+  > &
+    Pick<Partial<LibraryBook>, 'isbn13' | 'storyPremise'>;
   onRecommend?: () => void;
+  recommendationHint?: string;
   onPractice?: () => void;
-  onSummaryPress?: () => void;
+  onSummaryPress?: () => boolean | void;
   onSummaryLongPress?: React.ComponentProps<typeof Pressable>['onLongPress'];
   onSummaryPressOut?: React.ComponentProps<typeof Pressable>['onPressOut'];
+  leadingAction?: React.ReactNode;
+  premiseAvailable?: boolean;
+  layout?: 'list' | 'grid';
 }) {
+  const [premiseOpen, setPremiseOpen] = useState(false);
+  const canViewPremise = premiseAvailable ?? Boolean(book.storyPremise?.trim());
   return (
-    <View style={styles.bookCard}>
-      <Pressable
-        accessibilityLabel={`Recommend ${book.title}`}
-        accessibilityHint={
-          onSummaryLongPress
-            ? 'Long press and drag to reorder this card'
-            : onSummaryPress
-              ? 'Choose a recommendation'
-              : 'Save this book before recommending it'
-        }
-        accessibilityRole="button"
-        accessibilityState={{ disabled: !onSummaryPress }}
-        disabled={!onSummaryPress}
-        onPress={onSummaryPress}
-        onLongPress={onSummaryLongPress}
-        onPressOut={onSummaryPressOut}
-        style={({ pressed }) => [styles.libraryCardSummary, pressed && styles.pressed]}>
-        <CompactWorkSummary
+    <>
+      <View style={layout === 'grid' ? styles.libraryGridCard : styles.bookCard}>
+        <Pressable
+          accessibilityLabel={`View premise for ${book.title}`}
+          accessibilityHint={
+            onSummaryLongPress
+              ? 'Long press and drag to reorder this card'
+              : canViewPremise
+                ? 'View the story premise'
+                : 'Premise is not available yet'
+          }
+          accessibilityRole="button"
+          accessibilityState={{ disabled: !canViewPremise && !onSummaryLongPress }}
+          disabled={!canViewPremise && !onSummaryLongPress}
+          onPress={() => {
+            if (onSummaryPress?.() === false) return;
+            if (canViewPremise) {
+              void Haptics.selectionAsync().catch((error) =>
+                console.warn('Unable to provide premise preview haptic feedback', error)
+              );
+              setPremiseOpen(true);
+            }
+          }}
+          onLongPress={onSummaryLongPress}
+          onPressOut={onSummaryPressOut}
+          style={({ pressed }) => [
+            layout === 'grid' ? styles.libraryGridPoster : styles.libraryCardSummary,
+            pressed && styles.pressed,
+          ]}>
+          {layout === 'grid' ? (
+            <BookPosterCover
+              title={book.title}
+              moviePosterPath={book.moviePosterPath}
+              movieTitle={book.movieTitle}
+              width="100%"
+              fallbackVariant="compact"
+            />
+          ) : (
+            <CompactWorkSummary
+              title={book.title}
+              moviePosterPath={book.moviePosterPath}
+              movieTitle={book.movieTitle}
+              movieYear={book.movieYear}
+            />
+          )}
+        </Pressable>
+        <View style={[styles.libraryCardActions, layout === 'grid' && styles.libraryGridActions]}>
+          {leadingAction ?? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={`Practice ${book.title}`}
+              accessibilityHint={
+                onPractice ? 'Play this adaptation' : 'Practice is unavailable for this book'
+              }
+              accessibilityState={{ disabled: !onPractice }}
+              disabled={!onPractice}
+              onPress={() => {
+                void Haptics.selectionAsync().catch((error) =>
+                  console.warn('Unable to provide practice haptic feedback', error)
+                );
+                onPractice?.();
+              }}
+              style={({ pressed }) => [
+                styles.libraryPlay,
+                layout === 'grid' && styles.libraryGridPlay,
+                !onPractice && styles.disabledControl,
+                pressed && styles.pressed,
+              ]}>
+              <LibraryIcon name="play" color="#173E32" size={22} />
+            </Pressable>
+          )}
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`Recommendation for ${book.title}: ${book.recommendation?.toLowerCase() ?? 'unrated'}`}
+            accessibilityHint={
+              recommendationHint ??
+              (onRecommend ? 'Choose a recommendation' : 'Save this book before recommending it')
+            }
+            accessibilityState={{ disabled: !onRecommend }}
+            disabled={!onRecommend}
+            onPress={() => {
+              void Haptics.selectionAsync().catch((error) =>
+                console.warn('Unable to provide recommendation haptic feedback', error)
+              );
+              onRecommend?.();
+            }}
+            style={({ pressed }) => [
+              styles.recommendationHeart,
+              !onRecommend && styles.disabledControl,
+              pressed && styles.pressed,
+            ]}>
+            <LibraryIcon
+              name={book.recommendation ? 'heart' : 'heart-outline'}
+              color={book.recommendation ? recommendationColors[book.recommendation] : '#858783'}
+              size={28}
+            />
+          </Pressable>
+        </View>
+      </View>
+      {premiseOpen ? (
+        <PremiseDialog
           title={book.title}
-          moviePosterPath={book.moviePosterPath}
-          movieTitle={book.movieTitle}
-          movieYear={book.movieYear}
+          isbn13={book.isbn13}
+          text={book.storyPremise}
+          visible
+          onClose={() => setPremiseOpen(false)}
         />
-      </Pressable>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={`Practice ${book.title}`}
-        accessibilityHint={
-          onPractice ? 'Play this adaptation' : 'Practice is unavailable for this book'
-        }
-        accessibilityState={{ disabled: !onPractice }}
-        disabled={!onPractice}
-        onPress={onPractice}
-        style={({ pressed }) => [
-          styles.libraryPlay,
-          !onPractice && styles.disabledControl,
-          pressed && styles.pressed,
-        ]}>
-        <LibraryIcon name="play" color="#173E32" size={22} />
-      </Pressable>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={`Recommendation for ${book.title}: ${book.recommendation?.toLowerCase() ?? 'unrated'}`}
-        accessibilityHint={
-          onRecommend ? 'Choose a recommendation' : 'Save this book before recommending it'
-        }
-        accessibilityState={{ disabled: !onRecommend }}
-        disabled={!onRecommend}
-        onPress={onRecommend}
-        style={({ pressed }) => [
-          styles.recommendationHeart,
-          !onRecommend && styles.disabledControl,
-          pressed && styles.pressed,
-        ]}>
-        <LibraryIcon
-          name={book.recommendation ? 'heart' : 'heart-outline'}
-          color={book.recommendation ? recommendationColors[book.recommendation] : '#858783'}
-          size={28}
-        />
-      </Pressable>
-    </View>
+      ) : null}
+    </>
   );
 }
 

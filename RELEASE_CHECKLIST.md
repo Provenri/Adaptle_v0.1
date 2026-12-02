@@ -43,12 +43,13 @@ Verify:
 - Schedule the service-only ISBN cover cleanup function and test the ISBN block operation against a non-user-facing sample.
 - Every future scheduled day has exactly five playable books, a 3 recent / 2 older mix, and exactly one eligible Common Thread; use `hybrid-schedule` and `generate-schedule-threads` before any schedule apply.
 - Anonymous authentication is enabled.
-- `booksearch-proxy`, `tmdb-proxy`, and `prepare-puzzle` are active.
-- The `prepare-puzzle` Edge Function has service-role, TMDB, and Anthropic secrets configured
-  server-side, with `LLM_PROVIDER=anthropic`, `LLM_MODEL=claude-haiku-5-5`, and
-  `LLM_EFFORT=medium`.
-- Verify puzzle preparation is idempotent, returns immediately, becomes ready within the timeout,
-  and exposes no partial content or server secrets.
+- `booksearch-proxy` and `tmdb-proxy` are active. Runtime Find no longer uses external book APIs or LLM services.
+- Before releasing catalogue-only discovery, retire older clients' search/preparation flows, delete the deployed `prepare-premise` and `prepare-puzzle` functions, apply `20261201190000_catalogue_only_discovery.sql`, then deploy the updated `booksearch-proxy` before the new client. Backend deployments/deletions and public privacy-policy publication require separate approval. Removing source directories does not delete deployed Edge Functions.
+- The forward migration removes only obsolete preparation jobs, their admission RPC, and the external-search cache. Preserve all catalogue books, stored premises, personal Library rows, recommendations, and scores; do not rewrite previously applied migrations.
+- Verify Search matches catalogue book titles, authors, and film titles; Surprise and Popular must exclude unadapted, future-scheduled, and incomplete books. Check the header Surprise button, field-adjacent Search button, keyboard submission, single-result behavior, and empty/error states. Old external-search caches must not reappear after an app restart.
+- Run `supabase/tests/catalogue_discovery.sql` against a disposable PostgreSQL database with prerequisite migrations, never production/shared databases. Verify published playable eligibility, RLS, organic and curated rankings, and preservation of legacy unadapted shelves.
+- Apply `20261202060000_saved_future_catalog_access.sql` after the catalogue-only migration to allow early practice for saved future-scheduled titles. This deliberately reveals those titles' future puzzle content to their owners; clients that know an ISBN can save it to gain access. Run `supabase/tests/saved_future_catalog_access.sql` on a disposable database and verify owner access, removal, isolation, and exclusion from discovery. Backend deployment requires separate approval.
+- Preserve `resolve-adaptation` for shared/legacy Practice links and `refresh-library-adaptation` for existing saved-book updates/offline queues. Catalogue content expansion remains an offline seeding operation.
 - Verify a playable library practice exposes “Share practice” and its universal `/practice?isbn=...` URL works on a clean browser without exposing premises or hints in share metadata.
 - RLS still limits personal tables to the authenticated user.
 - The development-only replay control is absent from production behavior.
@@ -139,7 +140,7 @@ xcrun simctl install booted /path/to/Adaptle.app
 2. Verify the anonymous sign-in succeeds.
 3. Complete today's six-round flow.
    Confirm both the daily flow and library “Play adaptation” use premise selection, conceal the premise before answering, and show setting/character/keyword hints.
-4. Test library search, ISBN scanning, saving, offline sync, and sharing.
+4. Test catalogue adaptation search, Surprise, saving, offline sync, and sharing.
    Test Library Book/Movie/Both recommendations, clearing, filters, disabled options for unadapted books, removal, and direct practice. Recommendations sync for the existing anonymous identity; separate installations cannot be linked without account linking.
 5. Confirm today's score and library data survive a full app restart.
 6. Publish the production artifact only after those checks pass.

@@ -20,42 +20,67 @@ export function CompactWorkSummary({
   movieYear,
   moviePosterPath,
   facts,
+  variant = 'compact',
 }: {
   title: string;
   movieTitle?: string | null;
   movieYear?: number | null;
   moviePosterPath?: string | null;
-  facts?: { author: string; publicationYear: number | null; director: string };
+  facts?: {
+    author: string;
+    publicationYear: number | null;
+    director: string;
+    cast: string;
+  };
+  variant?: 'compact' | 'question';
 }) {
+  const isQuestion = variant === 'question';
   return (
     <>
       <BookPosterCover
-        compact
+        fallbackVariant={variant}
         title={title}
         moviePosterPath={moviePosterPath}
         movieTitle={movieTitle}
-        width={48}
+        width={isQuestion ? 110 : 48}
       />
       <View style={styles.copy}>
-        <ThemedText numberOfLines={facts ? undefined : 2} style={styles.title}>
+        <ThemedText
+          numberOfLines={facts ? undefined : 2}
+          style={[styles.title, isQuestion && styles.questionTitle]}>
           {title}
         </ThemedText>
         {facts && (facts.author || facts.publicationYear) ? (
-          <ThemedText style={styles.metadata}>
+          <ThemedText style={[styles.metadata, isQuestion && styles.questionMetadata]}>
             {[facts.author, facts.publicationYear].filter(Boolean).join(' · ')}
           </ThemedText>
         ) : null}
-        <View style={styles.filmRow}>
-          <View style={styles.filmIcon} testID="film-icon">
-            <MovieIcon color="#173E32" size={14} />
+        <View
+          style={[
+            styles.filmRow,
+            isQuestion &&
+              Boolean(facts?.author || facts?.publicationYear) &&
+              styles.questionFilmRow,
+          ]}>
+          <View style={[styles.filmIcon, isQuestion && styles.questionFilmIcon]} testID="film-icon">
+            <MovieIcon color="#173E32" size={isQuestion ? 16 : 14} />
           </View>
-          <ThemedText numberOfLines={facts ? undefined : 2} style={styles.filmText}>
+          <ThemedText
+            numberOfLines={facts ? undefined : 2}
+            style={[styles.filmText, isQuestion && styles.questionFilmText]}>
             Film: {movieTitle ?? 'No known adaptation'}
             {movieTitle && movieYear ? ` (${movieYear})` : ''}
           </ThemedText>
         </View>
         {facts?.director ? (
-          <ThemedText style={styles.metadata}>Dir. {facts.director}</ThemedText>
+          <ThemedText style={[styles.metadata, isQuestion && styles.questionMetadata]}>
+            Dir. {facts.director}
+          </ThemedText>
+        ) : null}
+        {facts?.cast ? (
+          <ThemedText style={[styles.metadata, isQuestion && styles.questionMetadata]}>
+            Cast: {facts.cast}
+          </ThemedText>
         ) : null}
       </View>
     </>
@@ -69,4 +94,9 @@ const styles = StyleSheet.create({
   filmIcon: { marginTop: 1 },
   filmText: { color: '#17221D', flex: 1, fontSize: 12, lineHeight: 16 },
   metadata: { color: '#60646C', fontSize: 12, lineHeight: 16 },
+  questionTitle: { fontSize: 18, lineHeight: 24 },
+  questionFilmRow: { marginTop: 4 },
+  questionFilmIcon: { marginTop: 2 },
+  questionFilmText: { fontSize: 14, lineHeight: 20 },
+  questionMetadata: { fontSize: 14, lineHeight: 20 },
 });

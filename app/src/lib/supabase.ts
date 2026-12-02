@@ -2,11 +2,17 @@ import { createClient, FunctionsHttpError, type SupabaseClient } from '@supabase
 
 import { mmkvSupabaseStorage } from './local-storage';
 import type { OfflineMutation } from './offline-queue';
-import { PermanentMutationError } from './offline-queue';
+import { enqueueOfflineMutation, getOfflineMutations, PermanentMutationError } from './offline-queue';
 import { fetchJson } from './http';
 import type { DailyScore } from './scores';
 import type { PracticeScore } from './practice-scores';
-import { isRecommendation, type BookCandidate, type LibraryBook } from '@/data/library-data';
+import {
+  hasPlayableAdaptation,
+  isRecommendation,
+  type BookCandidate,
+  type LibraryBook,
+  type Recommendation,
+} from '@/data/library-data';
 import type { ContactSubmission } from './contact';
 
 let client: SupabaseClient | null = null;
@@ -461,6 +467,53 @@ export async function fetchUserLibrary(): Promise<LibraryBook[]> {
   return books;
 }
 
+export async function restoreLibraryBookForPractice(
+  isbn13: string,
+  signal: AbortSignal,
+  recommendation?: Recommendation | null
+): Promise<void> {
+  const supabase = getSupabaseClient();
+  if (!supabase) throw new Error('Supabase is not configured');
+  await initializeAnonymousSession();
+  const {
+    data: { user },
+    error: userError,
+  } = await supabase.auth.getUser();
+  if (userError) throw userError;
+  if (!user) throw new Error('A signed-in session is required to sync this saved book.');
+  const { error } = await supabase
+    .from('user_library')
+    .upsert({ user_id: user.id, isbn13 }, { onConflict: 'user_id,isbn13', ignoreDuplicates: true })
+    .abortSignal(signal);
+  if (error) {
+    throw new Error(`Unable to sync this saved book for practice: ${error.message}`);
+  }
+  if (recommendation) {
+    const { error: recommendationError } = await supabase
+      .from('library_recommendations')
+      .upsert(
+        { user_id: user.id, isbn13, recommendation },
+        { onConflict: 'user_id,isbn13', ignoreDuplicates: true }
+      )
+      .abortSignal(signal);
+    if (recommendationError) {
+      if (
+        !getOfflineMutations().some(
+          (mutation) =>
+            mutation.type === 'library-recommendation-update' &&
+            mutation.payload.isbn13 === isbn13
+        )
+      ) {
+        enqueueOfflineMutation({
+          type: 'library-recommendation-update',
+          payload: { isbn13, recommendation },
+        });
+      }
+      throw new Error(`Unable to sync this book's recommendation: ${recommendationError.message}`);
+    }
+  }
+}
+
 export type TmdbProvider = {
   name: string;
   logoPath: string | null;
@@ -511,38 +564,40 @@ export async function fetchPopularBooks(
   const { data, error } = await request;
   if (error) throw error;
 
-  return ((data ?? []) as PopularBookRow[]).map((row) => ({
-    isbn13: row.isbn13,
-    title: row.book_title,
-    author: row.author,
-    publicationYear: row.publication_year,
-    genre: row.genre,
-    coverTheme: row.cover_theme,
-    numberOfPages: null,
-    subjects: [],
-    source: 'openlibrary_manual',
-    inCatalog: true,
-    hasAdaptation: Boolean(row.tmdb_id && row.movie_title),
-    tmdbId: row.tmdb_id ?? undefined,
-    movieTitle: row.movie_title ?? undefined,
-    releaseYear: row.release_year,
-    moviePosterPath: row.movie_poster_path,
-    director: row.director ?? undefined,
-    leadActors: Array.isArray(row.lead_actors) ? row.lead_actors : undefined,
-    leadCharacters: Array.isArray(row.lead_characters) ? row.lead_characters : undefined,
-    settingHint: row.setting_hint ?? undefined,
-    characterHint: row.character_hint ?? undefined,
-    storyPremise: row.story_premise ?? undefined,
-    premiseShort: row.premise_short ?? undefined,
-    premiseDecoys: Array.isArray(row.premise_decoys)
-      ? row.premise_decoys.filter((value): value is string => typeof value === 'string')
-      : undefined,
-    premiseKeywords: Array.isArray(row.premise_keywords)
-      ? row.premise_keywords.filter((value): value is string => typeof value === 'string')
-      : undefined,
-    rankingSource: row.source === 'organic' ? 'organic' : 'curated',
-    readerCount: typeof row.reader_count === 'number' ? row.reader_count : null,
-  }));
+  return ((data ?? []) as PopularBookRow[])
+    .map((row): PopularBook => ({
+      isbn13: row.isbn13,
+      title: row.book_title,
+      author: row.author,
+      publicationYear: row.publication_year,
+      genre: row.genre,
+      coverTheme: row.cover_theme,
+      numberOfPages: null,
+      subjects: [],
+      source: 'openlibrary_manual',
+      inCatalog: true,
+      hasAdaptation: Boolean(row.tmdb_id && row.movie_title),
+      tmdbId: row.tmdb_id ?? undefined,
+      movieTitle: row.movie_title ?? undefined,
+      releaseYear: row.release_year,
+      moviePosterPath: row.movie_poster_path,
+      director: row.director ?? undefined,
+      leadActors: Array.isArray(row.lead_actors) ? row.lead_actors : undefined,
+      leadCharacters: Array.isArray(row.lead_characters) ? row.lead_characters : undefined,
+      settingHint: row.setting_hint ?? undefined,
+      characterHint: row.character_hint ?? undefined,
+      storyPremise: row.story_premise ?? undefined,
+      premiseShort: row.premise_short ?? undefined,
+      premiseDecoys: Array.isArray(row.premise_decoys)
+        ? row.premise_decoys.filter((value): value is string => typeof value === 'string')
+        : undefined,
+      premiseKeywords: Array.isArray(row.premise_keywords)
+        ? row.premise_keywords.filter((value): value is string => typeof value === 'string')
+        : undefined,
+      rankingSource: row.source === 'organic' ? 'organic' : 'curated',
+      readerCount: typeof row.reader_count === 'number' ? row.reader_count : null,
+    }))
+    .filter(hasPlayableAdaptation);
 }
 
 export type TmdbProviders = {
@@ -615,130 +670,37 @@ export async function fetchTmdbProviders(
   };
 }
 
+export async function fetchCatalogStoryPremise(
+  isbn13: string,
+  signal: AbortSignal
+): Promise<string | null> {
+  const supabase = getSupabaseClient();
+  if (!supabase) throw new Error('Supabase is not configured');
+  await initializeAnonymousSession();
+  const { data, error } = await supabase
+    .from('catalog_items')
+    .select('story_premise')
+    .eq('isbn13', isbn13)
+    .abortSignal(signal)
+    .maybeSingle();
+  if (error) throw error;
+  return data?.story_premise?.trim() || null;
+}
+
 export async function searchBookCatalog(
   query: string,
-  adaptationsOnly = false,
-  popularOnly = false,
   signal?: AbortSignal
 ): Promise<BookCandidate[]> {
   const normalized = query.trim();
   if (normalized.length < 2) return [];
 
-  const isbn13 = normalized.replace(/[^0-9]/g, '');
-  const action = /^\d{13}$/.test(isbn13) ? 'isbn' : 'search';
-  const parameter =
-    action === 'isbn'
-      ? `isbn=${encodeURIComponent(isbn13)}`
-      : `q=${encodeURIComponent(normalized)}`;
   const payload = await invokeBookSearch(
-    `?action=${action}&${parameter}&adaptations_only=${adaptationsOnly ? 'true' : 'false'}&popular_only=${popularOnly ? 'true' : 'false'}`,
+    `?action=search&q=${encodeURIComponent(normalized)}`,
     signal
   );
-  return payload.items;
-}
-
-export type PuzzlePreparationStatus = {
-  isbn13: string;
-  status: 'QUEUED' | 'PROCESSING' | 'READY' | 'FAILED';
-  errorMessage: string | null;
-  updatedAt: string;
-};
-
-export async function startPuzzlePreparation(
-  candidate: BookCandidate,
-  signal?: AbortSignal
-): Promise<PuzzlePreparationStatus> {
-  const supabase = getSupabaseClient();
-  if (!supabase) throw new Error('Supabase is not configured');
-  await initializeAnonymousSession();
-  const {
-    data: { session },
-    error,
-  } = await supabase.auth.getSession();
-  if (error) throw error;
-  if (!session) throw new Error('A signed-in session is required to prepare a puzzle');
-
-  const baseUrl = process.env.EXPO_PUBLIC_SUPABASE_URL;
-  if (!baseUrl) throw new Error('Supabase URL is not configured');
-  const { response, payload } = await fetchJson(`${baseUrl}/functions/v1/prepare-puzzle`, {
-    method: 'POST',
-    signal,
-    headers: {
-      Authorization: `Bearer ${session.access_token}`,
-      apikey: process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY ?? '',
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify({
-      isbn13: candidate.isbn13,
-      title: candidate.title,
-      author: candidate.author,
-      genre: candidate.genre,
-      coverTheme: candidate.coverTheme,
-      publicationYear: candidate.publicationYear,
-      numberOfPages: candidate.numberOfPages,
-      tmdbId: candidate.tmdbId,
-      movieTitle: candidate.movieTitle,
-      releaseYear: candidate.releaseYear,
-      director: candidate.director,
-      moviePosterPath: candidate.moviePosterPath,
-      leadActors: candidate.leadActors,
-      leadCharacters: candidate.leadCharacters,
-    }),
-  });
-  if (!response.ok) {
-    const errorPayload = payload as { error?: unknown };
-    throw new Error(
-      typeof errorPayload.error === 'string'
-        ? errorPayload.error
-        : 'Unable to prepare this puzzle right now.'
-    );
-  }
-  const result = payload as { isbn13: string; status: PuzzlePreparationStatus['status'] };
-  return { ...result, errorMessage: null, updatedAt: new Date().toISOString() };
-}
-
-export async function fetchPuzzlePreparationStatus(
-  isbn13: string
-): Promise<PuzzlePreparationStatus | null> {
-  const supabase = getSupabaseClient();
-  if (!supabase) return null;
-  await initializeAnonymousSession();
-  const {
-    data: { session },
-    error,
-  } = await supabase.auth.getSession();
-  if (error) throw error;
-  if (!session) throw new Error('A signed-in session is required to check puzzle preparation');
-  const baseUrl = process.env.EXPO_PUBLIC_SUPABASE_URL;
-  if (!baseUrl) throw new Error('Supabase URL is not configured');
-  const { response, payload } = await fetchJson(
-    `${baseUrl}/functions/v1/prepare-puzzle?isbn13=${encodeURIComponent(isbn13)}`,
-    {
-      headers: {
-        Authorization: `Bearer ${session.access_token}`,
-        apikey: process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY ?? '',
-      },
-    }
+  return payload.items.filter(
+    (candidate) => candidate.inCatalog && hasPlayableAdaptation(candidate)
   );
-  if (!response.ok) {
-    const errorPayload = payload as { error?: unknown };
-    throw new Error(
-      typeof errorPayload.error === 'string'
-        ? errorPayload.error
-        : 'Unable to load puzzle preparation status.'
-    );
-  }
-  if (!payload) return null;
-  const data = payload as PuzzlePreparationStatus;
-  const status = data.status;
-  const isStale =
-    (status === 'QUEUED' || status === 'PROCESSING') &&
-    Date.parse(data.updatedAt) < Date.now() - 3 * 60 * 1000;
-  return {
-    ...data,
-    status: isStale ? 'FAILED' : status,
-    errorMessage: isStale ? 'Puzzle preparation took too long. Please retry.' : data.errorMessage,
-  };
 }
 
 export async function getSurpriseBook(): Promise<BookCandidate | null> {

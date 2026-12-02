@@ -10,13 +10,13 @@ export function BookPosterCover({
   movieTitle,
   title,
   width,
-  compact = false,
+  fallbackVariant = 'default',
 }: {
   moviePosterPath?: string | null;
   movieTitle?: string | null;
   title: string;
   width: DimensionValue;
-  compact?: boolean;
+  fallbackVariant?: 'default' | 'compact' | 'question';
 }) {
   const [failed, setFailed] = useState(false);
   const unavailableText = movieTitle
@@ -39,10 +39,21 @@ export function BookPosterCover({
     <View
       accessibilityLabel={unavailableText}
       accessibilityRole="image"
-      style={[styles.unavailable, compact && styles.compactUnavailable, { width }]}>
+      style={[
+        styles.unavailable,
+        fallbackVariant === 'compact' && styles.compactUnavailable,
+        fallbackVariant === 'question' && styles.questionUnavailable,
+        fallbackVariant === 'question' &&
+          typeof width === 'number' && { aspectRatio: undefined, minHeight: width * 1.5 },
+        { width },
+      ]}>
       <ThemedText
         type="smallBold"
-        style={[styles.unavailableText, compact && styles.compactUnavailableText]}>
+        style={[
+          styles.unavailableText,
+          fallbackVariant === 'compact' && styles.compactUnavailableText,
+          fallbackVariant === 'question' && styles.questionUnavailableText,
+        ]}>
         {unavailableText}
       </ThemedText>
     </View>
@@ -65,4 +76,6 @@ const styles = StyleSheet.create({
   unavailableText: { color: '#60646C', textAlign: 'center' },
   compactUnavailable: { padding: 2 },
   compactUnavailableText: { fontSize: 9, lineHeight: 11 },
+  questionUnavailable: { padding: 4 },
+  questionUnavailableText: { fontSize: 11, lineHeight: 14 },
 });

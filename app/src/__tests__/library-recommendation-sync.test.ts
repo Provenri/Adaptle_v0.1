@@ -1,5 +1,16 @@
-import { fetchUserLibrary, syncOfflineMutation } from '@/lib/supabase';
+import {
+  fetchPopularBooks,
+  fetchUserLibrary,
+  restoreLibraryBookForPractice,
+  searchBookCatalog,
+  syncOfflineMutation,
+} from '@/lib/supabase';
 import { FunctionsHttpError } from '@supabase/supabase-js';
+import { fetchJson } from '@/lib/http';
+import type { BookCandidate } from '@/data/library-data';
+import * as offlineQueue from '@/lib/offline-queue';
+
+jest.mock('@/lib/http', () => ({ fetchJson: jest.fn() }));
 
 const mockUpsert = jest.fn();
 const mockRange = jest.fn();
@@ -7,6 +18,7 @@ const mockOrder = jest.fn();
 const mockSelect = jest.fn();
 const mockFrom = jest.fn();
 const mockGetSession = jest.fn();
+const mockGetUser = jest.fn();
 const mockRpc = jest.fn();
 const mockInvoke = jest.fn();
 
@@ -16,7 +28,7 @@ jest.mock('@supabase/supabase-js', () => ({
     from: mockFrom,
     rpc: mockRpc,
     functions: { invoke: mockInvoke },
-    auth: { getSession: mockGetSession },
+    auth: { getSession: mockGetSession, getUser: mockGetUser },
   }),
 }));
 
@@ -36,6 +48,7 @@ beforeAll(() => {
 beforeEach(() => {
   jest.clearAllMocks();
   mockGetSession.mockResolvedValue({ data: { session: {} }, error: null });
+  mockGetUser.mockResolvedValue({ data: { user: { id: 'user-1' } }, error: null });
   mockUpsert.mockResolvedValue({ error: null });
   mockRpc.mockResolvedValue({ error: null });
   mockInvoke.mockResolvedValue({ error: null });
@@ -44,6 +57,118 @@ beforeEach(() => {
   mockFrom.mockImplementation((table: string) =>
     table === 'library_recommendations' ? { upsert: mockUpsert } : { select: mockSelect }
   );
+});
+
+it('restores a locally saved book without overwriting an existing shelf entry', async () => {
+  const abortSignal = jest.fn().mockResolvedValue({ error: null });
+  mockFrom.mockReturnValue({ upsert: mockUpsert });
+  mockUpsert.mockReturnValue({ abortSignal });
+  const signal = new AbortController().signal;
+  await restoreLibraryBookForPractice('9780000000001', signal);
+  expect(mockUpsert).toHaveBeenCalledWith(
+    { user_id: 'user-1', isbn13: '9780000000001' },
+    { onConflict: 'user_id,isbn13', ignoreDuplicates: true }
+  );
+  expect(abortSignal).toHaveBeenCalledWith(signal);
+});
+
+it('reports failures restoring a local book rather than claiming it has no adaptation', async () => {
+  const abortSignal = jest.fn().mockResolvedValue({ error: { message: 'Shelf unavailable' } });
+  mockFrom.mockReturnValue({ upsert: mockUpsert });
+  mockUpsert.mockReturnValue({ abortSignal });
+  await expect(
+    restoreLibraryBookForPractice('9780000000001', new AbortController().signal)
+  ).rejects.toThrow('Unable to sync this saved book for practice: Shelf unavailable');
+});
+
+it('preserves a local recommendation without overwriting an existing server recommendation', async () => {
+  const abortSignal = jest.fn().mockResolvedValue({ error: null });
+  mockFrom.mockReturnValue({ upsert: mockUpsert });
+  mockUpsert.mockReturnValue({ abortSignal });
+  await restoreLibraryBookForPractice('9780000000001', new AbortController().signal, 'BOTH');
+  expect(mockFrom).toHaveBeenCalledWith('library_recommendations');
+  expect(mockUpsert).toHaveBeenLastCalledWith(
+    { user_id: 'user-1', isbn13: '9780000000001', recommendation: 'BOTH' },
+    { onConflict: 'user_id,isbn13', ignoreDuplicates: true }
+  );
+});
+
+it('keeps a failed recommendation restoration queued for sync', async () => {
+  const queue = jest.spyOn(offlineQueue, 'enqueueOfflineMutation');
+  const abortSignal = jest
+    .fn()
+    .mockResolvedValueOnce({ error: null })
+    .mockResolvedValueOnce({ error: { message: 'Recommendation unavailable' } });
+  mockFrom.mockReturnValue({ upsert: mockUpsert });
+  mockUpsert.mockReturnValue({ abortSignal });
+  await expect(
+    restoreLibraryBookForPractice('9780000000001', new AbortController().signal, 'BOTH')
+  ).rejects.toThrow("Unable to sync this book's recommendation: Recommendation unavailable");
+  expect(queue).toHaveBeenCalledWith({
+    type: 'library-recommendation-update',
+    payload: { isbn13: '9780000000001', recommendation: 'BOTH' },
+  });
+  queue.mockRestore();
+});
+
+describe('catalogue-only discovery client', () => {
+  const book: BookCandidate = {
+    isbn13: '9780000000001',
+    title: 'Book',
+    author: 'Author',
+    coverTheme: 'scifi_teal',
+    genre: null,
+    numberOfPages: null,
+    publicationYear: null,
+    subjects: [],
+    source: 'openlibrary_manual',
+    inCatalog: true,
+    tmdbId: 42,
+    movieTitle: 'Film',
+    settingHint: 'Setting',
+    characterHint: 'Characters',
+    premiseShort: 'Premise',
+    premiseDecoys: ['Different premise', 'Another premise'],
+    premiseKeywords: ['One', 'Two'],
+  };
+
+  it('uses only catalogue text search and excludes external or unplayable legacy results', async () => {
+    const signal = new AbortController().signal;
+    jest.mocked(fetchJson).mockResolvedValueOnce({
+      response: new Response(),
+      payload: { items: [book, { ...book, inCatalog: false }, { ...book, tmdbId: undefined }] },
+    });
+    expect(await searchBookCatalog('  Film  ', signal)).toEqual([book]);
+    expect(fetchJson).toHaveBeenCalledWith(
+      'https://test.invalid/functions/v1/booksearch-proxy?action=search&q=Film',
+      expect.objectContaining({ signal })
+    );
+  });
+
+  it('keeps Popular adaptation-only even while an older server returns unadapted books', async () => {
+    const row = {
+      isbn13: book.isbn13,
+      book_title: book.title,
+      author: book.author,
+      cover_theme: book.coverTheme,
+      tmdb_id: 42,
+      movie_title: 'Film',
+      setting_hint: 'Setting',
+      character_hint: 'Characters',
+      premise_short: 'Premise',
+      premise_decoys: book.premiseDecoys,
+      premise_keywords: book.premiseKeywords,
+      source: 'organic',
+      reader_count: 6,
+    };
+    mockRpc.mockResolvedValueOnce({
+      data: [row, { ...row, isbn13: '9780000000002', tmdb_id: null }],
+      error: null,
+    });
+    expect(await fetchPopularBooks(null)).toEqual([
+      expect.objectContaining({ isbn13: book.isbn13, readerCount: 6, rankingSource: 'organic' }),
+    ]);
+  });
 });
 
 it('replaces an edition using the atomic server operation and retries errors', async () => {

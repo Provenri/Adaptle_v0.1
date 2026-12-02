@@ -1,5 +1,5 @@
 import { Image } from 'expo-image';
-import { useEffect, useReducer, useRef, useState } from 'react';
+import { useEffect, useReducer, useRef, useState, type ComponentRef, type ReactNode } from 'react';
 import {
   Modal,
   Platform,
@@ -15,6 +15,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { TypographicCover } from '@/components/typographic-cover';
 import { StoryPremise } from '@/components/story-premise';
 import { PremiseQuestion } from '@/components/premise-question';
+import { ResultAnnouncement } from '@/components/result-announcement';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { OpenBookArchAppIcon } from '@/components/OpenBookArchAppIcon';
@@ -185,6 +186,7 @@ function DailyGame({
   const details = dailyPuzzle.roundDetails[round.id];
   const lastResult = state.results.at(-1);
   const completedScoreSaved = useRef(false);
+  const scrollView = useRef<ComponentRef<typeof ScrollView>>(null);
 
   useEffect(() => {
     if (state.phase === 'complete' && !completedScoreSaved.current) {
@@ -272,9 +274,17 @@ function DailyGame({
     <ThemedView style={styles.root}>
       <SafeAreaView style={styles.safeArea}>
         <ScrollView
+          ref={scrollView}
           contentContainerStyle={styles.content}
           showsVerticalScrollIndicator={false}
           testID="play-scroll-view">
+          <ResultAnnouncement
+            message={
+              (state.phase === 'reveal' || state.phase === 'bonus-reveal') && lastResult
+                ? `${lastResult.correct ? 'Correct' : 'Not quite'}. ${lastResult.points} points.`
+                : undefined
+            }
+          />
           <View style={styles.headingRow}>
             <View style={styles.brandRow}>
               <View style={styles.headerLogoSlot}>
@@ -330,62 +340,76 @@ function DailyGame({
             </View>
           </Modal>
 
-          {state.phase === 'question' ? (
+          {state.phase === 'question' || state.phase === 'reveal' ? (
             <PremiseQuestion
               details={details}
               hintsUsed={state.hintsUsed}
               key={round.id}
               choices={round.choices}
               onHint={() => dispatch({ type: 'unlock-hint' })}
-              onAnswer={(choiceId) => dispatch({ type: 'submit-answer', choiceId })}
-            />
-          ) : null}
-
-          {state.phase === 'reveal' ? (
-            <RevealView
-              correct={lastResult?.correct ?? false}
-              correctPremise={
-                round.choices.find((choice) => choice.id === round.correctChoiceId)?.label ??
-                details.premiseShort
-              }
-              details={details}
-              hintsUsed={lastResult?.hintsUsed ?? 0}
-              points={lastResult?.points ?? 0}
-              onContinue={() => dispatch({ type: 'continue' })}
-              nextLabel={
-                state.roundIndex === enginePuzzle.rounds.length - 1
-                  ? 'Start bonus round'
-                  : `Next round (${state.roundIndex + 2} of 5)`
-              }
-              saved={books.some((book) => book.isbn13 === details.isbn13)}
-              onSave={() => {
-                if (books.some((book) => book.isbn13 === details.isbn13)) return;
-                saveBook(details);
-                setSavedThisSession((current) => ({ ...current, [details.isbn13]: true }));
+              onAnswer={(choiceId) => {
+                scrollView.current?.scrollTo({ y: 0, animated: true });
+                dispatch({ type: 'submit-answer', choiceId });
               }}
+              result={
+                state.phase === 'reveal' ? (
+                  <RevealView
+                    correct={lastResult?.correct ?? false}
+                    correctPremise={
+                      round.choices.find((choice) => choice.id === round.correctChoiceId)?.label ??
+                      details.premiseShort
+                    }
+                    details={details}
+                    hintsUsed={lastResult?.hintsUsed ?? 0}
+                    points={lastResult?.points ?? 0}
+                    onContinue={() => {
+                      scrollView.current?.scrollTo({ y: 0, animated: false });
+                      dispatch({ type: 'continue' });
+                    }}
+                    nextLabel={
+                      state.roundIndex === enginePuzzle.rounds.length - 1
+                        ? 'Start bonus round'
+                        : `Next round (${state.roundIndex + 2} of 5)`
+                    }
+                    saved={books.some((book) => book.isbn13 === details.isbn13)}
+                    onSave={() => {
+                      if (books.some((book) => book.isbn13 === details.isbn13)) return;
+                      saveBook(details);
+                      setSavedThisSession((current) => ({ ...current, [details.isbn13]: true }));
+                    }}
+                  />
+                ) : undefined
+              }
             />
           ) : null}
 
-          {state.phase === 'bonus' ? (
+          {state.phase === 'bonus' || state.phase === 'bonus-reveal' ? (
             <BonusView
               choices={enginePuzzle.bonus.choices}
               items={dailyPuzzle.bonusItems}
-              onAnswer={(choiceId) => dispatch({ type: 'submit-bonus', choiceId })}
-            />
-          ) : null}
-
-          {state.phase === 'bonus-reveal' ? (
-            <ResultPanel
-              correct={lastResult?.correct ?? false}
-              points={lastResult?.points ?? 0}
-              title={lastResult?.correct ? 'Common thread found!' : 'Not quite this time'}
-              description={`The shared connection was: ${
-                enginePuzzle.bonus.choices.find(
-                  (choice) => choice.id === enginePuzzle.bonus.correctChoiceId
-                )?.label ?? 'the common thread'
-              }.`}
-              actionLabel="See daily score"
-              onAction={() => dispatch({ type: 'continue' })}
+              onAnswer={(choiceId) => {
+                scrollView.current?.scrollTo({ y: 0, animated: true });
+                dispatch({ type: 'submit-bonus', choiceId });
+              }}
+              result={
+                state.phase === 'bonus-reveal' ? (
+                  <ResultPanel
+                    correct={lastResult?.correct ?? false}
+                    points={lastResult?.points ?? 0}
+                    title={lastResult?.correct ? 'Common thread found!' : 'Not quite this time'}
+                    description={`The shared connection was: ${
+                      enginePuzzle.bonus.choices.find(
+                        (choice) => choice.id === enginePuzzle.bonus.correctChoiceId
+                      )?.label ?? 'the common thread'
+                    }.`}
+                    actionLabel="See daily score"
+                    onAction={() => {
+                      scrollView.current?.scrollTo({ y: 0, animated: false });
+                      dispatch({ type: 'continue' });
+                    }}
+                  />
+                ) : undefined
+              }
             />
           ) : null}
 
@@ -466,44 +490,11 @@ function RevealView({
   return (
     <View style={styles.stack}>
       <ResultBanner correct={correct} points={points} hintsUsed={hintsUsed} />
-      <View style={styles.adaptationCard}>
-        <View style={styles.posterFrame}>
-          {details.moviePosterPath ? (
-            <Image
-              accessibilityLabel={`${details.movieTitle} poster`}
-              contentFit="cover"
-              source={{ uri: `https://image.tmdb.org/t/p/w342${details.moviePosterPath}` }}
-              style={styles.poster}
-            />
-          ) : (
-            <View style={styles.posterPlaceholder}>
-              <ThemedText style={styles.posterPlaceholderText}>{details.movieTitle}</ThemedText>
-            </View>
-          )}
-          <ThemedText style={styles.posterSource}>TMDB</ThemedText>
-        </View>
-        <View style={styles.adaptationCopy}>
-          <ThemedText type="smallBold" style={styles.kicker}>
-            The adaptation
-          </ThemedText>
-          <ThemedText type="subtitle" style={styles.adaptationTitle}>
-            {details.movieTitle} ({details.releaseYear})
-          </ThemedText>
-          <ThemedText type="small" themeColor="textSecondary">
-            Dir. {details.director}
-          </ThemedText>
-          {details.cast ? (
-            <ThemedText type="small" themeColor="textSecondary">
-              Cast: {details.cast}
-            </ThemedText>
-          ) : null}
-          {details.characters ? (
-            <ThemedText type="small" themeColor="textSecondary">
-              Characters: {details.characters}
-            </ThemedText>
-          ) : null}
-        </View>
-      </View>
+      {details.characters ? (
+        <ThemedText type="small" themeColor="textSecondary">
+          Characters: {details.characters}
+        </ThemedText>
+      ) : null}
       <View style={styles.correctAnswer}>
         <ThemedText type="smallBold" style={styles.correctAnswerLabel}>
           Correct premise
@@ -572,10 +563,12 @@ function BonusView({
   choices,
   items,
   onAnswer,
+  result,
 }: {
   choices: DailyPuzzle['bonus']['choices'];
   items: readonly [BonusItem, BonusItem];
   onAnswer: (choiceId: string) => void;
+  result?: ReactNode;
 }) {
   return (
     <View style={styles.stack}>
@@ -608,21 +601,22 @@ function BonusView({
       <ThemedText type="smallBold" style={styles.sectionTitle}>
         What do these two works have in common?
       </ThemedText>
-      {choices.map((choice, index) => (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={`Bonus answer ${String.fromCharCode(65 + index)}: ${choice.label}`}
-          key={choice.id}
-          onPress={() => onAnswer(choice.id)}
-          style={({ pressed }) => [styles.choice, pressed && styles.pressed]}>
-          <View style={styles.choiceBadge}>
-            <ThemedText type="smallBold" style={styles.lightText}>
-              {String.fromCharCode(65 + index)}
-            </ThemedText>
-          </View>
-          <ThemedText style={styles.choiceText}>{choice.label}</ThemedText>
-        </Pressable>
-      ))}
+      {result ??
+        choices.map((choice, index) => (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`Bonus answer ${String.fromCharCode(65 + index)}: ${choice.label}`}
+            key={choice.id}
+            onPress={() => onAnswer(choice.id)}
+            style={({ pressed }) => [styles.choice, pressed && styles.pressed]}>
+            <View style={styles.choiceBadge}>
+              <ThemedText type="smallBold" style={styles.lightText}>
+                {String.fromCharCode(65 + index)}
+              </ThemedText>
+            </View>
+            <ThemedText style={styles.choiceText}>{choice.label}</ThemedText>
+          </Pressable>
+        ))}
     </View>
   );
 }
@@ -931,12 +925,6 @@ const styles = StyleSheet.create({
   stack: {
     gap: Spacing.three,
   },
-  kicker: {
-    color: '#A84732',
-    fontSize: 12,
-    lineHeight: 16,
-    textTransform: 'uppercase',
-  },
   section: {
     gap: Spacing.two,
   },
@@ -981,14 +969,6 @@ const styles = StyleSheet.create({
     gap: Spacing.three,
     padding: Spacing.five,
   },
-  adaptationCard: {
-    ...Depth.surface,
-    backgroundColor: '#F8F4EE',
-    borderRadius: 18,
-    flexDirection: 'row',
-    gap: Spacing.three,
-    padding: Spacing.three,
-  },
   correctAnswer: {
     ...Depth.surface,
     backgroundColor: '#EDF3EC',
@@ -1000,50 +980,6 @@ const styles = StyleSheet.create({
     color: '#117579',
     letterSpacing: 0.8,
     textTransform: 'uppercase',
-  },
-  posterFrame: {
-    ...Depth.raised,
-    aspectRatio: 2 / 3,
-    backgroundColor: '#173E32',
-    borderRadius: 8,
-    overflow: 'hidden',
-    width: 112,
-  },
-  poster: {
-    width: '100%',
-    height: '100%',
-  },
-  posterPlaceholder: {
-    alignItems: 'center',
-    flex: 1,
-    justifyContent: 'center',
-    padding: Spacing.two,
-  },
-  posterPlaceholderText: {
-    color: '#FFF8E7',
-    fontWeight: '700',
-    textAlign: 'center',
-  },
-  posterSource: {
-    backgroundColor: 'rgba(0, 0, 0, 0.72)',
-    bottom: 0,
-    color: '#FFFFFF',
-    fontSize: 8,
-    fontWeight: '700',
-    left: 0,
-    letterSpacing: 1,
-    padding: 3,
-    position: 'absolute',
-    right: 0,
-    textAlign: 'center',
-  },
-  adaptationCopy: {
-    flex: 1,
-    gap: Spacing.one,
-  },
-  adaptationTitle: {
-    fontSize: 24,
-    lineHeight: 30,
   },
   attribution: {
     fontSize: 11,

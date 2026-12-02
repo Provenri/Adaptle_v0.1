@@ -1,47 +1,35 @@
-import {
-  BarcodeScanningResult,
-  CameraView,
-  useCameraPermissions,
-  type PermissionResponse,
-} from 'expo-camera';
+import * as Haptics from 'expo-haptics';
 import { useQuery } from '@tanstack/react-query';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   Animated,
-  FlatList,
-  Modal,
   PanResponder,
   Pressable,
   ScrollView,
-  StyleSheet,
   TextInput,
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import Svg, { Circle, Path } from 'react-native-svg';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { OpenBookArchAppIcon } from '@/components/OpenBookArchAppIcon';
-import { BarcodeIcon, GiftIcon } from '@/components/tab-icons';
+import { GiftIcon } from '@/components/tab-icons';
 import {
   canUpdateSavedBook,
-  hasPlayableAdaptation,
   findExistingLibraryMatch,
+  findBestBookSearchMatch,
   type BookCandidate,
   type LibraryBook,
 } from '@/data/library-data';
 import {
-  fetchPuzzlePreparationStatus,
   fetchPopularBooks,
   getSurpriseBook,
   searchBookCatalog,
-  startPuzzlePreparation,
-  type PuzzlePreparationStatus,
   type PopularBook,
 } from '@/lib/supabase';
 import { useLibraryData } from '@/providers/app-data-provider';
-import { AdaptationPractice } from '@/components/adaptation-practice';
 import {
   CompactBookCard,
   LibrarySyncNotice,
@@ -49,52 +37,35 @@ import {
 } from '@/components/library-card';
 import { styles } from '@/components/library-styles';
 
-export function AddBookContent({
+export function FindAdaptationContent({
   onAdd,
-  onPuzzlePrepared,
+  addedIsbn,
 }: {
   onAdd: (candidate: BookCandidate) => void;
-  onPuzzlePrepared?: () => Promise<void>;
+  addedIsbn?: string | null;
 }) {
   const { books, pendingUpdateIsbns } = useLibraryData();
   const [recommendationIsbn, setRecommendationIsbn] = useState<string | null>(null);
+  const [recommendationPrompt, setRecommendationPrompt] = useState<{ isbn13: string } | null>(null);
   const [query, setQuery] = useState('');
   const [submittedQuery, setSubmittedQuery] = useState('');
   const [transientResult, setTransientResult] = useState<BookCandidate | null>(null);
-  const [transientResultSource, setTransientResultSource] = useState<'scan' | 'surprise' | null>(
-    null
-  );
   const [dismissedResults, setDismissedResults] = useState<Set<string>>(() => new Set());
   const [isSurprising, setIsSurprising] = useState(false);
-  const [scanning, setScanning] = useState(false);
-  const [adaptationsOnly, setAdaptationsOnly] = useState(false);
   const [popularWindow, setPopularWindow] = useState<'all' | 'week'>('all');
-  const [scanError, setScanError] = useState<string | null>(null);
-  const [preparationJobs, setPreparationJobs] = useState<Record<string, PuzzlePreparationStatus>>(
-    {}
-  );
-  const [practiceCandidate, setPracticeCandidate] = useState<BookCandidate | null>(null);
-  const notifiedPuzzleReadyRef = useRef(new Set<string>());
-  const [permission, requestPermission] = useCameraPermissions();
+  const [surpriseError, setSurpriseError] = useState<string | null>(null);
   const searchQuery = useQuery({
-    queryKey: ['book-search', submittedQuery, adaptationsOnly],
-    queryFn: ({ signal }) => searchBookCatalog(submittedQuery, adaptationsOnly, false, signal),
+    queryKey: ['catalogue-search', submittedQuery],
+    queryFn: ({ signal }) => searchBookCatalog(submittedQuery, signal),
     enabled: submittedQuery.length >= 2,
     staleTime: 5 * 60 * 1000,
   });
-  const results = (transientResult ? [transientResult] : (searchQuery.data ?? []))
-    .filter((candidate) => !dismissedResults.has(candidate.isbn13))
-    .filter((candidate) => Boolean(transientResult) || !adaptationsOnly || candidate.hasAdaptation)
-    .filter(
-      (candidate, index, all) => all.findIndex((item) => item.isbn13 === candidate.isbn13) === index
-    );
-  const incompleteAdaptationsKey = results
-    .filter((candidate) => candidate.hasAdaptation && !hasPlayableAdaptation(candidate))
-    .map((candidate) => candidate.isbn13)
-    .sort()
-    .join('|');
+  const bestSearchMatch = findBestBookSearchMatch(searchQuery.data ?? [], submittedQuery);
+  const results = (
+    transientResult ? [transientResult] : bestSearchMatch ? [bestSearchMatch] : []
+  ).filter((candidate) => !dismissedResults.has(candidate.isbn13));
   const popularQuery = useQuery({
-    queryKey: ['popular-books', popularWindow],
+    queryKey: ['popular-adaptations', popularWindow],
     queryFn: ({ signal }) => fetchPopularBooks(popularWindow === 'week' ? 7 : null, signal),
     staleTime: 15 * 60 * 1000,
   });
@@ -104,117 +75,24 @@ export function AddBookContent({
     : 'Recommended to get started';
 
   useEffect(() => {
-    const isbns = incompleteAdaptationsKey.split('|').filter(Boolean);
-    if (isbns.length === 0) return;
-    let disposed = false;
-    void Promise.all(
-      isbns.map(async (isbn13) => {
-        try {
-          const job = await fetchPuzzlePreparationStatus(isbn13);
-          return job ? ([isbn13, job] as const) : null;
-        } catch (error) {
-          console.warn('Unable to load puzzle preparation status', error);
-          return null;
-        }
-      })
-    ).then((entries) => {
-      if (disposed) return;
-      const jobs = Object.fromEntries(
-        entries.filter(
-          (entry): entry is readonly [string, PuzzlePreparationStatus] => entry !== null
-        )
-      ) as Record<string, PuzzlePreparationStatus>;
-      setPreparationJobs((current) => ({ ...current, ...jobs }));
-    });
-    return () => {
-      disposed = true;
-    };
-  }, [incompleteAdaptationsKey]);
+    if (!recommendationPrompt) return;
+    const timer = setTimeout(() => setRecommendationPrompt(null), 3000);
+    return () => clearTimeout(timer);
+  }, [recommendationPrompt]);
 
-  useEffect(() => {
-    const pendingIsbns = Object.values(preparationJobs)
-      .filter((job) => job.status === 'QUEUED' || job.status === 'PROCESSING')
-      .map((job) => job.isbn13);
-    if (pendingIsbns.length === 0) return;
-    let disposed = false;
-    const timer = setInterval(() => {
-      void Promise.all(
-        pendingIsbns.map(async (isbn13) => {
-          try {
-            return await fetchPuzzlePreparationStatus(isbn13);
-          } catch (error) {
-            console.warn('Unable to refresh puzzle preparation status', error);
-            return null;
-          }
-        })
-      ).then((jobs) => {
-        if (disposed) return;
-        setPreparationJobs((current) => ({
-          ...current,
-          ...Object.fromEntries(
-            jobs
-              .filter((job): job is PuzzlePreparationStatus => job !== null)
-              .map((job) => [job.isbn13, job])
-          ),
-        }));
-      });
-    }, 3_000);
-    return () => {
-      disposed = true;
-      clearInterval(timer);
-    };
-  }, [preparationJobs]);
-
-  useEffect(() => {
-    for (const job of Object.values(preparationJobs)) {
-      if (job.status === 'READY' && !notifiedPuzzleReadyRef.current.has(job.isbn13)) {
-        notifiedPuzzleReadyRef.current.add(job.isbn13);
-        void onPuzzlePrepared?.().catch((error) => {
-          console.warn('Unable to refresh library after puzzle preparation', error);
-        });
-      }
+  const recommendBook = (candidate: BookCandidate, savedBook?: LibraryBook) => {
+    if (savedBook) {
+      setRecommendationPrompt(null);
+      setRecommendationIsbn(savedBook.isbn13);
+    } else {
+      setRecommendationPrompt({ isbn13: candidate.isbn13 });
     }
-  }, [onPuzzlePrepared, preparationJobs]);
-
-  const preparePuzzle = async (candidate: BookCandidate) => {
-    setPreparationJobs((current) => ({
-      ...current,
-      [candidate.isbn13]: {
-        isbn13: candidate.isbn13,
-        status: 'QUEUED',
-        errorMessage: null,
-        updatedAt: new Date().toISOString(),
-      },
-    }));
-    try {
-      const job = await startPuzzlePreparation(candidate);
-      setPreparationJobs((current) => ({ ...current, [candidate.isbn13]: job }));
-    } catch (error) {
-      setPreparationJobs((current) => ({
-        ...current,
-        [candidate.isbn13]: {
-          isbn13: candidate.isbn13,
-          status: 'FAILED',
-          errorMessage:
-            error instanceof Error ? error.message : 'Unable to prepare this puzzle right now.',
-          updatedAt: new Date().toISOString(),
-        },
-      }));
-    }
-  };
-
-  const startScanning = async () => {
-    setScanError(null);
-    const response: PermissionResponse | undefined = permission?.granted
-      ? permission
-      : await requestPermission();
-    if (response?.granted) setScanning(true);
   };
 
   const submitSearch = () => {
     if (query.trim().length < 2) return;
     setTransientResult(null);
-    setTransientResultSource(null);
+    setSurpriseError(null);
     setDismissedResults(new Set());
     if (query.trim() === submittedQuery) {
       void searchQuery.refetch();
@@ -225,387 +103,270 @@ export function AddBookContent({
 
   const showSurpriseBook = async () => {
     setIsSurprising(true);
-    setScanError(null);
+    setSurpriseError(null);
     try {
       const candidate = await getSurpriseBook();
       if (candidate) {
         setDismissedResults(new Set());
         setTransientResult(candidate);
-        setTransientResultSource('surprise');
         setSubmittedQuery('');
       } else {
-        setScanError('No surprise adaptation is available right now.');
+        setSurpriseError('No surprise adaptation is available right now.');
       }
     } catch (error) {
-      setScanError(error instanceof Error ? error.message : 'Surprise search failed.');
+      setSurpriseError(error instanceof Error ? error.message : 'Surprise search failed.');
     } finally {
       setIsSurprising(false);
-    }
-  };
-
-  const handleBarcode = async ({ data }: BarcodeScanningResult) => {
-    setScanning(false);
-    const isbn13 = data.replace(/[^0-9]/g, '');
-    setQuery(isbn13);
-    try {
-      const candidates = await searchBookCatalog(isbn13);
-      if (candidates[0]) {
-        setDismissedResults(new Set());
-        setTransientResult(candidates[0]);
-        setTransientResultSource('scan');
-        setSubmittedQuery('');
-      } else {
-        setScanError('No book was found for that ISBN.');
-      }
-    } catch (error) {
-      setScanError(error instanceof Error ? error.message : 'ISBN lookup failed.');
     }
   };
 
   return (
     <ThemedView style={styles.modalRoot}>
       <SafeAreaView style={styles.modalSafeArea}>
-        {scanning ? (
-          <View style={styles.cameraContainer}>
-            <CameraView
-              testID="find-camera"
-              barcodeScannerSettings={{ barcodeTypes: ['ean13'] }}
-              onBarcodeScanned={handleBarcode}
-              style={StyleSheet.absoluteFill}
-            />
-            <View style={styles.cameraOverlay}>
-              <ThemedText type="subtitle" style={styles.cameraTitle}>
-                Scan an ISBN-13 barcode
+        <ScrollView
+          contentContainerStyle={styles.modalContent}
+          keyboardShouldPersistTaps="handled"
+          showsVerticalScrollIndicator={false}>
+          <View style={styles.headingRow}>
+            <View style={[styles.brandRow, styles.findBrandRow]}>
+              <View style={styles.headerLogoSlot}>
+                <OpenBookArchAppIcon size={48} />
+              </View>
+              <ThemedText
+                numberOfLines={1}
+                adjustsFontSizeToFit
+                minimumFontScale={0.8}
+                style={[styles.headerTitle, styles.findHeaderTitle]}
+                type="subtitle">
+                Find an Adaptation
               </ThemedText>
+            </View>
+            <View style={styles.headingAction}>
               <Pressable
                 accessibilityRole="button"
-                onPress={() => setScanning(false)}
-                style={styles.cameraClose}>
-                <ThemedText type="smallBold" style={styles.lightText}>
-                  Cancel scan
-                </ThemedText>
-              </Pressable>
-            </View>
-          </View>
-        ) : (
-          <ScrollView
-            contentContainerStyle={styles.modalContent}
-            keyboardShouldPersistTaps="handled"
-            showsVerticalScrollIndicator={false}>
-            <View style={styles.headingRow}>
-              <View style={styles.brandRow}>
-                <View style={styles.headerLogoSlot}>
-                  <OpenBookArchAppIcon size={48} />
-                </View>
-                <ThemedText numberOfLines={1} style={styles.headerTitle} type="subtitle">
-                  Find a Book
-                </ThemedText>
-              </View>
-              <View style={styles.headingAction}>
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel="Scan barcode"
-                  onPress={startScanning}
-                  style={({ pressed }) => [styles.headerScanButton, pressed && styles.pressed]}>
-                  <BarcodeIcon color="#163C32" size={28} />
-                </Pressable>
-              </View>
-            </View>
-            <View style={styles.searchRow}>
-              <TextInput
-                accessibilityLabel="Search book catalog"
-                onChangeText={setQuery}
-                placeholder="Title, author, or ISBN…"
-                placeholderTextColor="#60646C"
-                returnKeyType="search"
-                onSubmitEditing={submitSearch}
-                style={[styles.searchInput, styles.modalSearchInput]}
-                value={query}
-              />
-              <View style={styles.adaptationControl}>
-                <Pressable
-                  accessibilityLabel="About adaptations-only search"
-                  accessibilityRole="button"
-                  hitSlop={8}
-                  onPress={() =>
-                    Alert.alert(
-                      'Adaptations only',
-                      'Turn this on to search only for books with a known screen adaptation.'
-                    )
-                  }
-                  style={({ pressed }) => [styles.adaptationInfoButton, pressed && styles.pressed]}>
-                  <ThemedText type="smallBold" style={styles.adaptationInfoText}>
-                    i
-                  </ThemedText>
-                </Pressable>
-                <Pressable
-                  accessibilityLabel="Show search results with screen adaptations only"
-                  accessibilityRole="switch"
-                  accessibilityState={{ checked: adaptationsOnly }}
-                  onPress={() => {
-                    setTransientResult(null);
-                    setTransientResultSource(null);
-                    setDismissedResults(new Set());
-                    setAdaptationsOnly((current) => !current);
-                  }}
-                  style={({ pressed }) => [styles.adaptationToggle, pressed && styles.pressed]}>
-                  <View style={[styles.toggleTrack, adaptationsOnly && styles.toggleTrackActive]}>
-                    <View
-                      style={[styles.toggleThumb, adaptationsOnly && styles.toggleThumbActive]}
-                    />
-                  </View>
-                </Pressable>
-              </View>
-              <Pressable
                 accessibilityLabel="Surprise me"
-                accessibilityRole="button"
-                accessibilityState={{ busy: isSurprising }}
+                accessibilityHint="Discover a random catalogue adaptation"
+                accessibilityState={{ busy: isSurprising, disabled: isSurprising }}
                 disabled={isSurprising}
                 onPress={() => void showSurpriseBook()}
-                style={({ pressed }) => [styles.surpriseButton, pressed && styles.pressed]}>
+                style={({ pressed }) => [styles.searchButton, pressed && styles.pressed]}>
                 {isSurprising ? (
-                  <ActivityIndicator color="#FFFFFF" size="small" />
+                  <ActivityIndicator color="#173E32" size="small" />
                 ) : (
-                  <GiftIcon color="#FFFFFF" size={24} />
+                  <GiftIcon color="#173E32" size={24} />
                 )}
               </Pressable>
             </View>
-            {permission?.granted === false && (
-              <ThemedText type="small" style={styles.permissionText}>
-                Camera permission is required to scan. You can still search above.
+          </View>
+          <View style={styles.searchRow}>
+            <TextInput
+              accessibilityLabel="Search book catalog"
+              onChangeText={setQuery}
+              placeholder="Book, author, or film…"
+              placeholderTextColor="#60646C"
+              returnKeyType="search"
+              onSubmitEditing={submitSearch}
+              style={[styles.searchInput, styles.modalSearchInput]}
+              value={query}
+            />
+            <Pressable
+              accessibilityLabel="Search adaptations"
+              accessibilityRole="button"
+              accessibilityState={{ disabled: query.trim().length < 2 }}
+              disabled={query.trim().length < 2}
+              onPress={submitSearch}
+              style={({ pressed }) => [
+                styles.searchButton,
+                query.trim().length < 2 && styles.disabledControl,
+                pressed && styles.pressed,
+              ]}>
+              <Svg aria-hidden width={24} height={24} viewBox="0 0 24 24">
+                <Circle cx={10.5} cy={10.5} r={6.5} fill="none" stroke="#173E32" strokeWidth={2} />
+                <Path d="m16 16 5 5" stroke="#173E32" strokeWidth={2} strokeLinecap="round" />
+              </Svg>
+            </Pressable>
+          </View>
+          {surpriseError ? (
+            <ThemedText accessibilityRole="alert" type="small" style={styles.errorText}>
+              {surpriseError}
+            </ThemedText>
+          ) : null}
+          <LibrarySyncNotice />
+          {searchQuery.isFetching ? (
+            <View style={styles.loadingRow}>
+              <ActivityIndicator color="#117579" size="small" />
+              <ThemedText type="small" themeColor="textSecondary">
+                Searching the catalog…
               </ThemedText>
-            )}
-            {scanError ? (
-              <ThemedText accessibilityRole="alert" type="small" style={styles.errorText}>
-                {scanError}
+            </View>
+          ) : null}
+          {searchQuery.isError ? (
+            <ThemedText accessibilityRole="alert" type="small" style={styles.errorText}>
+              {searchQuery.error instanceof Error
+                ? searchQuery.error.message
+                : 'Book search failed.'}
+            </ThemedText>
+          ) : null}
+          <View style={styles.results}>
+            {!searchQuery.isFetching &&
+            !searchQuery.isError &&
+            submittedQuery.length >= 2 &&
+            results.length === 0 ? (
+              <ThemedText type="small" themeColor="textSecondary" style={styles.centered}>
+                This adaptation isn’t in Adaptle yet.
               </ThemedText>
             ) : null}
-            <LibrarySyncNotice />
-            {searchQuery.isFetching ? (
-              <View style={styles.loadingRow}>
-                <ActivityIndicator color="#117579" size="small" />
-                <ThemedText type="small" themeColor="textSecondary">
-                  Searching the catalog…
-                </ThemedText>
-              </View>
-            ) : null}
-            {searchQuery.isError ? (
-              <ThemedText accessibilityRole="alert" type="small" style={styles.errorText}>
-                {searchQuery.error instanceof Error
-                  ? searchQuery.error.message
-                  : 'Book search failed.'}
-              </ThemedText>
-            ) : null}
-            <View style={styles.results}>
-              {!searchQuery.isFetching &&
-              !searchQuery.isError &&
-              submittedQuery.length >= 2 &&
-              results.length === 0 ? (
-                <ThemedText type="small" themeColor="textSecondary" style={styles.centered}>
-                  No books found. Check the title, author, or ISBN.
-                </ThemedText>
-              ) : null}
-              {results.map((candidate) => {
-                const savedBook = findExistingLibraryMatch(books, candidate);
-                const pendingUpdate =
-                  Boolean(savedBook && pendingUpdateIsbns.includes(savedBook.isbn13)) ||
-                  pendingUpdateIsbns.includes(candidate.isbn13);
-                const preparationJob = preparationJobs[candidate.isbn13];
-                const puzzleReady =
-                  candidate.inCatalog === false &&
-                  (hasPlayableAdaptation(candidate) || preparationJob?.status === 'READY');
-                const puzzlePending =
-                  preparationJob?.status === 'QUEUED' || preparationJob?.status === 'PROCESSING';
-                const canPrepare =
-                  candidate.inCatalog === false &&
-                  Boolean(candidate.hasAdaptation && candidate.tmdbId && candidate.movieTitle) &&
-                  !puzzleReady;
-                return (
-                  <SwipeableResult
-                    onDismiss={() =>
-                      setDismissedResults((current) => new Set(current).add(candidate.isbn13))
-                    }
-                    key={candidate.isbn13}>
-                    <View style={styles.resultCard} testID={`find-result-${candidate.isbn13}`}>
-                      {transientResultSource === 'surprise' ? (
-                        <View style={styles.surpriseHint}>
-                          <ThemedText
-                            numberOfLines={1}
-                            type="small"
-                            themeColor="textSecondary"
-                            style={styles.surpriseHintText}>
-                            Surprise pick, press
-                          </ThemedText>
-                          <GiftIcon color="#A84732" size={16} />
-                          <ThemedText
-                            numberOfLines={1}
-                            type="small"
-                            themeColor="textSecondary"
-                            style={styles.surpriseHintText}>
-                            to refresh
-                          </ThemedText>
-                        </View>
-                      ) : null}
-                      <DiscoveryCard
+            {results.map((candidate) => {
+              const savedBook = findExistingLibraryMatch(books, candidate);
+              const pendingUpdate =
+                Boolean(savedBook && pendingUpdateIsbns.includes(savedBook.isbn13)) ||
+                pendingUpdateIsbns.includes(candidate.isbn13);
+              const card = (
+                <>
+                  <DiscoveryCard
+                    candidate={candidate}
+                    savedBook={savedBook}
+                    onRecommend={() => recommendBook(candidate, savedBook)}
+                    leadingAction={
+                      <LibraryActionIcon
                         candidate={candidate}
                         savedBook={savedBook}
-                        onRecommend={
-                          savedBook ? () => setRecommendationIsbn(savedBook.isbn13) : undefined
-                        }
-                        onPractice={puzzleReady ? () => setPracticeCandidate(candidate) : undefined}
+                        pendingUpdate={pendingUpdate}
+                        onPress={() => onAdd(candidate)}
                       />
-                      <View style={styles.resultActions}>
-                        {canPrepare ? (
-                          <Pressable
-                            accessibilityRole="button"
-                            accessibilityState={{
-                              busy: puzzlePending,
-                              disabled: puzzlePending,
-                            }}
-                            disabled={puzzlePending}
-                            onPress={() => void preparePuzzle(candidate)}
-                            style={({ pressed }) => [
-                              styles.resultPuzzleButton,
-                              puzzlePending && styles.disabledButton,
-                              pressed && !puzzlePending && styles.pressed,
-                            ]}>
-                            <ThemedText type="smallBold" style={styles.resultAddText}>
-                              {puzzlePending
-                                ? 'Preparing puzzle…'
-                                : preparationJob?.status === 'FAILED'
-                                  ? 'Retry puzzle preparation'
-                                  : 'Prepare Puzzle'}
-                            </ThemedText>
-                          </Pressable>
-                        ) : null}
-                        <LibraryActionButton
-                          candidate={candidate}
-                          savedBook={savedBook}
-                          pendingUpdate={pendingUpdate}
-                          onPress={() => onAdd(candidate)}
-                        />
-                      </View>
-                      {puzzlePending ? (
+                    }
+                  />
+                  <View style={styles.addedNoticeRow}>
+                    {addedIsbn === candidate.isbn13 ? (
+                      <ThemedText type="small" themeColor="textSecondary">
+                        Added to Library
+                      </ThemedText>
+                    ) : !savedBook && recommendationPrompt?.isbn13 === candidate.isbn13 ? (
+                      <ThemedText
+                        accessibilityLiveRegion="polite"
+                        type="small"
+                        themeColor="textSecondary">
+                        Add to Library to recommend
+                      </ThemedText>
+                    ) : null}
+                  </View>
+                </>
+              );
+              return (
+                <SwipeableResult
+                  onDismiss={() =>
+                    setDismissedResults((current) => new Set(current).add(candidate.isbn13))
+                  }
+                  key={candidate.isbn13}>
+                  <View style={styles.resultCard} testID={`find-result-${candidate.isbn13}`}>
+                    {transientResult ? (
+                      <View style={styles.surpriseHint}>
                         <ThemedText
-                          accessibilityLiveRegion="polite"
+                          numberOfLines={1}
                           type="small"
                           themeColor="textSecondary"
-                          style={styles.centered}>
-                          Preparing your puzzle. This can take about a minute.
+                          style={styles.surpriseHintText}>
+                          Surprise pick, press
                         </ThemedText>
-                      ) : preparationJob?.status === 'FAILED' && preparationJob.errorMessage ? (
-                        <ThemedText accessibilityRole="alert" type="small" style={styles.errorText}>
-                          {preparationJob.errorMessage}
+                        <GiftIcon color="#173E32" size={16} />
+                        <ThemedText
+                          numberOfLines={1}
+                          type="small"
+                          themeColor="textSecondary"
+                          style={styles.surpriseHintText}>
+                          to refresh
                         </ThemedText>
-                      ) : null}
-                    </View>
-                  </SwipeableResult>
-                );
-              })}
-            </View>
-            <View style={styles.popularSection}>
-              <View style={styles.popularHeadingRow}>
-                <ThemedText type="default" style={styles.popularHeading}>
-                  {popularTitle}
-                </ThemedText>
-                <View style={styles.popularWindowControl}>
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityState={{ selected: popularWindow === 'all' }}
-                    onPress={() => setPopularWindow('all')}
-                    style={[
-                      styles.popularWindowButton,
-                      popularWindow === 'all' && styles.popularWindowButtonSelected,
-                    ]}>
-                    <ThemedText
-                      type="smallBold"
-                      style={
-                        popularWindow === 'all'
-                          ? styles.popularWindowTextSelected
-                          : styles.popularWindowText
-                      }>
-                      All time
-                    </ThemedText>
-                  </Pressable>
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityState={{ selected: popularWindow === 'week' }}
-                    onPress={() => setPopularWindow('week')}
-                    style={[
-                      styles.popularWindowButton,
-                      popularWindow === 'week' && styles.popularWindowButtonSelected,
-                    ]}>
-                    <ThemedText
-                      type="smallBold"
-                      style={
-                        popularWindow === 'week'
-                          ? styles.popularWindowTextSelected
-                          : styles.popularWindowText
-                      }>
-                      This week
-                    </ThemedText>
-                  </Pressable>
-                </View>
+                      </View>
+                    ) : null}
+                    {card}
+                  </View>
+                </SwipeableResult>
+              );
+            })}
+          </View>
+          <View style={styles.popularSection}>
+            <View style={styles.popularHeadingRow}>
+              <ThemedText type="default" style={styles.popularHeading}>
+                {popularTitle}
+              </ThemedText>
+              <View style={styles.popularWindowControl}>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: popularWindow === 'all' }}
+                  onPress={() => setPopularWindow('all')}
+                  style={[
+                    styles.popularWindowButton,
+                    popularWindow === 'all' && styles.popularWindowButtonSelected,
+                  ]}>
+                  <ThemedText
+                    type="smallBold"
+                    style={
+                      popularWindow === 'all'
+                        ? styles.popularWindowTextSelected
+                        : styles.popularWindowText
+                    }>
+                    All time
+                  </ThemedText>
+                </Pressable>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: popularWindow === 'week' }}
+                  onPress={() => setPopularWindow('week')}
+                  style={[
+                    styles.popularWindowButton,
+                    popularWindow === 'week' && styles.popularWindowButtonSelected,
+                  ]}>
+                  <ThemedText
+                    type="smallBold"
+                    style={
+                      popularWindow === 'week'
+                        ? styles.popularWindowTextSelected
+                        : styles.popularWindowText
+                    }>
+                    This week
+                  </ThemedText>
+                </Pressable>
               </View>
-              {popularQuery.isPending ? (
-                <ActivityIndicator color="#117579" size="small" />
-              ) : popularQuery.isError ? (
-                <ThemedText accessibilityRole="alert" type="small" style={styles.errorText}>
-                  {popularQuery.error instanceof Error
-                    ? popularQuery.error.message
-                    : 'Recommendations are unavailable.'}
-                </ThemedText>
-              ) : (
-                <FlatList
-                  horizontal
-                  data={popularBooks}
-                  keyExtractor={(book) => book.isbn13}
-                  showsHorizontalScrollIndicator={false}
-                  contentContainerStyle={styles.popularList}
-                  renderItem={({ item: book }) => {
-                    const savedBook = findExistingLibraryMatch(books, book);
-                    return (
-                      <PopularBookCard
-                        savedBook={savedBook}
-                        pendingUpdate={
-                          Boolean(savedBook && pendingUpdateIsbns.includes(savedBook.isbn13)) ||
-                          pendingUpdateIsbns.includes(book.isbn13)
-                        }
-                        book={book}
-                        onAdd={() => onAdd(book)}
-                        onRecommend={
-                          savedBook ? () => setRecommendationIsbn(savedBook.isbn13) : undefined
-                        }
-                      />
-                    );
-                  }}
-                />
-              )}
             </View>
-          </ScrollView>
-        )}
+            {popularQuery.isPending ? (
+              <ActivityIndicator color="#117579" size="small" />
+            ) : popularQuery.isError ? (
+              <ThemedText accessibilityRole="alert" type="small" style={styles.errorText}>
+                {popularQuery.error instanceof Error
+                  ? popularQuery.error.message
+                  : 'Recommendations are unavailable.'}
+              </ThemedText>
+            ) : (
+              <View style={styles.popularList} testID="popular-books-list">
+                {popularBooks.map((book) => {
+                  const savedBook = findExistingLibraryMatch(books, book);
+                  return (
+                    <PopularBookCard
+                      key={book.isbn13}
+                      added={addedIsbn === book.isbn13}
+                      showRecommendationPrompt={
+                        !savedBook && recommendationPrompt?.isbn13 === book.isbn13
+                      }
+                      savedBook={savedBook}
+                      pendingUpdate={
+                        Boolean(savedBook && pendingUpdateIsbns.includes(savedBook.isbn13)) ||
+                        pendingUpdateIsbns.includes(book.isbn13)
+                      }
+                      book={book}
+                      onAdd={() => onAdd(book)}
+                      onRecommend={() => recommendBook(book, savedBook)}
+                    />
+                  );
+                })}
+              </View>
+            )}
+          </View>
+        </ScrollView>
       </SafeAreaView>
       <RecommendationDialog
         book={books.find((book) => book.isbn13 === recommendationIsbn)}
         onClose={() => setRecommendationIsbn(null)}
       />
-      <Modal
-        animationType="slide"
-        onRequestClose={() => setPracticeCandidate(null)}
-        presentationStyle="fullScreen"
-        visible={practiceCandidate !== null}>
-        {practiceCandidate ? (
-          <SafeAreaView style={styles.modalSafeArea}>
-            <AdaptationPractice
-              author={practiceCandidate.author}
-              isbn13={practiceCandidate.isbn13}
-              onClose={() => setPracticeCandidate(null)}
-              title={practiceCandidate.title}
-              tmdbId={practiceCandidate.tmdbId}
-            />
-          </SafeAreaView>
-        ) : null}
-      </Modal>
     </ThemedView>
   );
 }
@@ -616,32 +377,49 @@ function PopularBookCard({
   pendingUpdate,
   onAdd,
   onRecommend,
+  added,
+  showRecommendationPrompt,
 }: {
   book: PopularBook;
   savedBook?: LibraryBook;
   pendingUpdate: boolean;
   onAdd: () => void;
   onRecommend?: () => void;
+  added: boolean;
+  showRecommendationPrompt: boolean;
 }) {
   return (
     <View style={styles.popularCard} testID={`popular-book-${book.isbn13}`}>
-      <DiscoveryCard candidate={book} savedBook={savedBook} onRecommend={onRecommend} />
+      <DiscoveryCard
+        candidate={book}
+        savedBook={savedBook}
+        onRecommend={onRecommend}
+        leadingAction={
+          <LibraryActionIcon
+            candidate={book}
+            savedBook={savedBook}
+            pendingUpdate={pendingUpdate}
+            onPress={onAdd}
+          />
+        }
+      />
+      {added || showRecommendationPrompt ? (
+        <View style={styles.addedNoticeRow}>
+          <ThemedText accessibilityLiveRegion="polite" type="small" themeColor="textSecondary">
+            {added ? 'Added to Library' : 'Add to Library to recommend'}
+          </ThemedText>
+        </View>
+      ) : null}
       <ThemedText type="small" themeColor="textSecondary" style={styles.popularCount}>
         {book.readerCount
           ? `${book.readerCount} ${book.readerCount === 1 ? 'reader' : 'readers'}`
           : 'Adaptle pick'}
       </ThemedText>
-      <LibraryActionButton
-        candidate={book}
-        savedBook={savedBook}
-        pendingUpdate={pendingUpdate}
-        onPress={onAdd}
-      />
     </View>
   );
 }
 
-function LibraryActionButton({
+function LibraryActionIcon({
   candidate,
   savedBook,
   pendingUpdate,
@@ -652,49 +430,85 @@ function LibraryActionButton({
   pendingUpdate: boolean;
   onPress: () => void;
 }) {
-  const added = Boolean(savedBook);
-  const canUpdate = canUpdateSavedBook(savedBook, candidate);
-  const disabled = pendingUpdate || (added && !canUpdate);
+  const { disabled, label, canUpdate, added } = getLibraryActionState(
+    candidate,
+    savedBook,
+    pendingUpdate
+  );
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityState={{ disabled }}
+      accessibilityLabel={label}
+      accessibilityState={{ disabled, busy: pendingUpdate }}
       disabled={disabled}
-      onPress={onPress}
+      onPress={() => {
+        void Haptics.selectionAsync().catch((error) =>
+          console.warn('Unable to provide library action haptic feedback', error)
+        );
+        onPress();
+      }}
       style={({ pressed }) => [
-        styles.resultAddButton,
-        disabled && styles.resultAddButtonAdded,
+        styles.resultAddIcon,
+        disabled && styles.disabledControl,
         pressed && !disabled && styles.pressed,
       ]}>
-      <ThemedText
-        type="smallBold"
-        style={disabled ? styles.resultAddTextAdded : styles.resultAddText}>
-        {pendingUpdate
-          ? 'Update pending'
-          : canUpdate
-            ? 'Update saved book'
-            : added
-              ? 'Added to library'
-              : 'Add to library'}
-      </ThemedText>
+      <Svg aria-hidden width={28} height={28} viewBox="0 0 24 24">
+        <Circle cx={12} cy={12} r={9} fill="none" stroke="#173E32" strokeWidth={1.8} />
+        <Path
+          d={
+            pendingUpdate
+              ? 'M12 7v5l3 2'
+              : canUpdate
+                ? 'M7 12a5 5 0 0 1 8.5-3.5L17 10M17 7v3h-3M17 12a5 5 0 0 1-8.5 3.5L7 14M7 17v-3h3'
+                : added
+                  ? 'm8 12 3 3 5-6'
+                  : 'M12 7v10M7 12h10'
+          }
+          fill="none"
+          stroke="#173E32"
+          strokeWidth={1.8}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+      </Svg>
     </Pressable>
   );
+}
+
+function getLibraryActionState(
+  candidate: BookCandidate,
+  savedBook: LibraryBook | undefined,
+  pendingUpdate: boolean
+) {
+  const added = Boolean(savedBook);
+  const canUpdate = canUpdateSavedBook(savedBook, candidate);
+  const disabled = pendingUpdate || (added && !canUpdate);
+  const label = pendingUpdate
+    ? 'Update pending'
+    : canUpdate
+      ? 'Update saved book'
+      : added
+        ? 'Added to library'
+        : 'Add to library';
+  return { added, canUpdate, disabled, label };
 }
 
 function DiscoveryCard({
   candidate,
   savedBook,
   onRecommend,
-  onPractice,
+  leadingAction,
 }: {
   candidate: BookCandidate;
   savedBook?: LibraryBook;
   onRecommend?: () => void;
-  onPractice?: () => void;
+  leadingAction?: React.ReactNode;
 }) {
   return (
     <CompactBookCard
       book={{
+        isbn13: candidate.isbn13,
+        storyPremise: candidate.storyPremise || savedBook?.storyPremise,
         title: candidate.title,
         movieTitle: candidate.movieTitle ?? savedBook?.movieTitle,
         movieYear: candidate.releaseYear ?? savedBook?.movieYear,
@@ -702,8 +516,11 @@ function DiscoveryCard({
         recommendation: savedBook?.recommendation,
       }}
       onRecommend={onRecommend}
-      onSummaryPress={onRecommend}
-      onPractice={onPractice}
+      recommendationHint={savedBook ? undefined : 'Add to Library before recommending'}
+      premiseAvailable={Boolean(
+        candidate.inCatalog || candidate.storyPremise || savedBook?.storyPremise
+      )}
+      leadingAction={leadingAction}
     />
   );
 }
@@ -760,8 +577,10 @@ function SwipeableResult({
   );
 
   return (
-    <View style={styles.swipeableResult}>
-      <Animated.View style={[styles.dismissTarget, { opacity: dismissProgress }]}>
+    <View pointerEvents="box-none" style={styles.swipeableResult} testID="find-swipe-result">
+      <Animated.View
+        pointerEvents="none"
+        style={[styles.dismissTarget, { opacity: dismissProgress }]}>
         <ThemedText type="smallBold" style={styles.dismissText}>
           Dismiss
         </ThemedText>
