@@ -74,11 +74,15 @@ export function PremiseDialog({
 }
 
 export function AdaptationComparisonDialog({
+  title,
+  movieTitle,
   isbn13,
   comparison,
   visible,
   onClose,
 }: {
+  title: string;
+  movieTitle?: string;
   isbn13?: string;
   comparison?: AdaptationComparison;
   visible: boolean;
@@ -99,6 +103,17 @@ export function AdaptationComparisonDialog({
       <View style={styles.backdrop}>
         <View accessibilityViewIsModal style={styles.dialog}>
           <ScrollView contentContainerStyle={styles.content}>
+            <View style={styles.heading}>
+              <ThemedText type="smallBold" style={styles.title}>
+                Book ↔ Movie
+              </ThemedText>
+              <ThemedText style={styles.workTitle}>{title}</ThemedText>
+              {movieTitle?.trim() ? (
+                <ThemedText type="small" themeColor="textSecondary">
+                  Film: {movieTitle}
+                </ThemedText>
+              ) : null}
+            </View>
             {resolvedComparison ? (
               <>
                 <View style={styles.reasons}>
@@ -177,7 +192,9 @@ const styles = StyleSheet.create({
     width: '100%',
   },
   content: { gap: Spacing.three },
+  heading: { gap: Spacing.one },
   title: { color: '#173E32' },
+  workTitle: { color: '#17221D', fontSize: 20, fontWeight: '700', lineHeight: 28 },
   reasons: { gap: Spacing.two },
   reasonBook: {
     backgroundColor: '#EDF3EC',

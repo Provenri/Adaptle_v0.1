@@ -1772,6 +1772,8 @@ describe('compact recommendation heart', () => {
     expect(screen.queryByRole('button', { name: 'Play One' })).toBeNull();
     await fireEvent.press(screen.getByRole('button', { name: 'More actions for One' }));
     await fireEvent.press(screen.getByRole('button', { name: 'Read or Watch One' }));
+    expect(screen.getByText('Book ↔ Movie')).toBeTruthy();
+    expect(screen.getAllByText('One')).toHaveLength(2);
     expect(screen.getByText('Read first if…')).toBeTruthy();
     expect(screen.queryByText('Different Stories')).toBeNull();
     expect(screen.queryByText('Either order')).toBeNull();
@@ -1811,6 +1813,8 @@ describe('compact recommendation heart', () => {
     expect(control.props.accessibilityState.disabled).toBe(false);
     expect(StyleSheet.flatten(control.props.style)).toMatchObject({ height: 44 });
     await fireEvent.press(control);
+    expect(grid.getByText('Book ↔ Movie')).toBeTruthy();
+    expect(grid.getByText('Book')).toBeTruthy();
     expect(grid.getByText('Read first if…')).toBeTruthy();
     expect(grid.queryByText('Different Stories')).toBeNull();
     expect(grid.queryByText('Either order')).toBeNull();
