@@ -234,6 +234,7 @@ export const styles = StyleSheet.create({
     justifyContent: 'center',
     width: 44,
   },
+  libraryListHeartIcon: { transform: [{ translateX: 6 }] },
   recommendBook: { backgroundColor: recommendationColors.BOOK },
   recommendMovie: { backgroundColor: recommendationColors.MOVIE },
   recommendBoth: { backgroundColor: recommendationColors.BOTH },

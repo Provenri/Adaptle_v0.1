@@ -338,11 +338,13 @@ export function CompactBookCard({
               !onRecommend && styles.disabledControl,
               pressed && styles.pressed,
             ]}>
-            <LibraryIcon
-              name={book.recommendation ? 'heart' : 'heart-outline'}
-              color={book.recommendation ? recommendationColors[book.recommendation] : '#858783'}
-              size={22}
-            />
+            <View style={listOverflow && styles.libraryListHeartIcon}>
+              <LibraryIcon
+                name={book.recommendation ? 'heart' : 'heart-outline'}
+                color={book.recommendation ? recommendationColors[book.recommendation] : '#858783'}
+                size={22}
+              />
+            </View>
           </Pressable>
           {layout === 'list' && listOverflow ? (
             <Pressable
