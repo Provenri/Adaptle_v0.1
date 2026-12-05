@@ -190,6 +190,10 @@ export default function LibraryScreen() {
                 <CompactBookCard
                   layout="grid"
                   book={book}
+                  listMenuOpen={listActionsIsbn === book.isbn13}
+                  onListMenuOpenChange={(open) =>
+                    setListActionsIsbn(open ? book.isbn13 : null)
+                  }
                   premiseAvailable={Boolean(
                     book.storyPremise?.trim() || hasPlayableAdaptation(book)
                   )}

@@ -564,10 +564,13 @@ describe('tab screens', () => {
       expect(screen.getAllByLabelText('No screen adaptation available')).toHaveLength(3);
       expect(screen.queryByText('Film: Blade Runner (1982)')).toBeNull();
       expect(screen.queryByTestId(`library-drag-${gridBooks[0].isbn13}`)).toBeNull();
+      await fireEvent.press(
+        screen.getByRole('button', { name: 'More actions for Grid book 1' })
+      );
       expect(
-        screen.getByRole('button', { name: 'Practice Grid book 1' }).props.accessibilityState
-          .disabled
+        screen.getByRole('button', { name: 'Play Grid book 1' }).props.accessibilityState.disabled
       ).toBe(true);
+      await fireEvent.press(screen.getByLabelText('Close actions for Grid book 1'));
 
       await fireEvent.press(screen.getByRole('button', { name: 'Book 1' }));
       expect(screen.getAllByTestId(/^library-book-/)).toHaveLength(1);
@@ -609,9 +612,12 @@ describe('tab screens', () => {
       expect(
         screen.getByRole('button', { name: /Recommendation for .*Electric Sheep.*: book/ })
       ).toBeTruthy();
-      await fireEvent.press(screen.getByRole('button', { name: /Practice .*Electric Sheep/ }));
+      await fireEvent.press(
+        screen.getByRole('button', { name: /More actions for .*Electric Sheep/ })
+      );
+      await fireEvent.press(screen.getByRole('button', { name: /Play .*Electric Sheep/ }));
       expect(await screen.findByTestId('question-work-card')).toBeTruthy();
-      expect(Haptics.selectionAsync).toHaveBeenCalledTimes(3);
+      expect(Haptics.selectionAsync).toHaveBeenCalledTimes(4);
       await fireEvent.press(screen.getByRole('button', { name: 'Close practice' }));
       expect(screen.getByRole('button', { name: 'Show list view' })).toBeTruthy();
     } finally {
@@ -1809,9 +1815,10 @@ describe('compact recommendation heart', () => {
       />,
       { wrapper: AppDataProvider }
     );
+    await fireEvent.press(grid.getByRole('button', { name: 'More actions for Book' }));
     const control = grid.getByRole('button', { name: 'Read or Watch Book' });
     expect(control.props.accessibilityState.disabled).toBe(false);
-    expect(StyleSheet.flatten(control.props.style)).toMatchObject({ height: 44 });
+    expect(StyleSheet.flatten(control.props.style)).toMatchObject({ minHeight: 44 });
     await fireEvent.press(control);
     expect(grid.getByText('Book ↔ Movie')).toBeTruthy();
     expect(grid.getByText('Book')).toBeTruthy();
@@ -1819,7 +1826,7 @@ describe('compact recommendation heart', () => {
     expect(grid.queryByText('Different Stories')).toBeNull();
     expect(grid.queryByText('Either order')).toBeNull();
     expect(grid.queryByText('REMIX')).toBeNull();
-    expect(Haptics.selectionAsync).toHaveBeenCalledTimes(1);
+    expect(Haptics.selectionAsync).toHaveBeenCalledTimes(2);
     await fireEvent.press(grid.getByRole('button', { name: 'Close adaptation comparison' }));
   });
 
