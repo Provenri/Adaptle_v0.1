@@ -1,11 +1,11 @@
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 
 import { z } from "zod";
 
 import { checkpointPath, writeCheckpoint } from "../lib/checkpoint.js";
 import { mapConcurrent } from "../lib/concurrency.js";
 import { requireEnv } from "../lib/env.js";
-import { fetchJson } from "../lib/http.js";
+import { fetchJson, sleep } from "../lib/http.js";
 import { createLlmClient, type LlmJsonClient } from "../lib/llm.js";
 import {
   ADAPTATION_ARCHETYPES,
@@ -14,7 +14,8 @@ import {
   type AdaptationComparison,
 } from "../types.js";
 
-const CONCURRENCY = 4;
+const LLM_CONCURRENCY = 4;
+const SOURCE_DELAY_MS = 300;
 const BANNED_CLICHES = [
   "internal monologue",
   "deeper character development",
@@ -234,6 +235,48 @@ type ComparisonSourceEvidence = {
   retrievedAt: string;
 };
 
+type ComparisonFailure = {
+  stage: "SOURCE" | "GENERATION";
+  isbn13: string;
+  title: string;
+  reason: string;
+};
+
+export function selectComparisonCandidates(
+  books: readonly CatalogComparisonSource[],
+  existingIsbns: ReadonlySet<string>,
+  sourceFailureIsbns: ReadonlySet<string>,
+  limit: number | undefined,
+): CatalogComparisonSource[] {
+  const available = books.filter(
+    (book) =>
+      !existingIsbns.has(book.isbn13) && !sourceFailureIsbns.has(book.isbn13),
+  );
+  return limit ? available.slice(0, limit) : available;
+}
+
+function readSourceFailures(): Map<string, ComparisonFailure> {
+  const path = checkpointPath("adaptation-comparison-failures");
+  if (!existsSync(path)) return new Map();
+  try {
+    const rows = JSON.parse(readFileSync(path, "utf8"));
+    if (!Array.isArray(rows)) return new Map();
+    return new Map(
+      rows
+        .filter(
+          (row): row is ComparisonFailure =>
+            row?.stage === "SOURCE" &&
+            typeof row.isbn13 === "string" &&
+            typeof row.title === "string" &&
+            typeof row.reason === "string",
+        )
+        .map((row) => [row.isbn13, row]),
+    );
+  } catch {
+    return new Map();
+  }
+}
+
 function cleanSourceText(value: string, maxLength: number): string {
   return value
     .replace(/<[^>]*>/g, " ")
@@ -286,6 +329,7 @@ async function fetchBookSynopsis(
   );
   const workKey = edition?.works?.[0]?.key;
   if (workKey) {
+    await sleep(1_100);
     const work = await fetchJson<OpenLibraryDescription>(
       `https://openlibrary.org${workKey}.json`,
       { allow404: true, retries: 3 },
@@ -371,18 +415,35 @@ export async function generateAdaptationComparisons(options: {
   const googleBooksApiKey = process.env.GOOGLE_BOOKS_API_KEY;
   const isbnDbApiKey = process.env.ISBNDB_API_KEY;
   const filter = options.isbn13 ? `&isbn13=eq.${options.isbn13}` : "";
-  const limit = options.limit ? `&limit=${options.limit}` : "";
-  const books = await fetchJson<CatalogComparisonSource[]>(
-    `${baseUrl}/rest/v1/catalog_items?select=isbn13,book_title,author,movie_title,release_year,tmdb_id&tmdb_id=not.is.null&movie_title=not.is.null${filter}${limit}`,
+  const catalogueBooks = await fetchJson<CatalogComparisonSource[]>(
+    `${baseUrl}/rest/v1/catalog_items?select=isbn13,book_title,author,movie_title,release_year,tmdb_id&tmdb_id=not.is.null&movie_title=not.is.null${filter}&limit=1000`,
     { headers: { apikey: serviceKey, Authorization: `Bearer ${serviceKey}` } },
   );
-  if (!books?.length) throw new Error("No adapted catalogue books matched the comparison request.");
+  if (!catalogueBooks?.length) throw new Error("No adapted catalogue books matched the comparison request.");
+  const existingRows = await fetchJson<Array<{ isbn13: string }>>(
+    `${baseUrl}/rest/v1/adaptation_comparisons?select=isbn13`,
+    { headers: { apikey: serviceKey, Authorization: `Bearer ${serviceKey}` } },
+  );
+  const existingIsbns = new Set((existingRows ?? []).map((row) => row.isbn13));
+  const rememberedSourceFailures = readSourceFailures();
+  const sourceFailureIsbns = options.isbn13
+    ? new Set<string>()
+    : new Set(rememberedSourceFailures.keys());
+  const books = selectComparisonCandidates(
+    catalogueBooks,
+    existingIsbns,
+    sourceFailureIsbns,
+    options.limit,
+  );
+  if (!books.length) throw new Error("Every matched adapted catalogue book already has a comparison.");
 
-  const generated: AdaptationComparison[] = [];
-  const results = await mapConcurrent(
-    books,
-    CONCURRENCY,
-    async (book) => {
+  const prepared: Array<{
+    book: CatalogComparisonSource;
+    evidence: ComparisonSourceEvidence;
+  }> = [];
+  const sourceFailures: Array<{ isbn13: string; title: string; reason: string }> = [];
+  for (const [index, book] of books.entries()) {
+    try {
       const evidence = await fetchComparisonSourceEvidence({
         isbn13: book.isbn13,
         tmdbId: book.tmdb_id,
@@ -392,7 +453,29 @@ export async function generateAdaptationComparisons(options: {
         bookTitle: book.book_title,
         author: book.author,
       });
-      const raw = await client.completeJson({
+      prepared.push({ book, evidence });
+      rememberedSourceFailures.delete(book.isbn13);
+    } catch (error) {
+      sourceFailures.push({
+        isbn13: book.isbn13,
+        title: book.book_title,
+        reason: error instanceof Error ? error.message : String(error),
+      });
+    }
+    if (index < books.length - 1) await sleep(SOURCE_DELAY_MS);
+  }
+  console.log(
+    `Source evidence ready for ${prepared.length}/${books.length} comparisons (${sourceFailures.length} missing or unavailable).`,
+  );
+
+  const generated: AdaptationComparison[] = [];
+  const generationFailures: Array<{ isbn13: string; title: string; reason: string }> = [];
+  const results = await mapConcurrent(
+    prepared,
+    LLM_CONCURRENCY,
+    async ({ book, evidence }) => {
+      try {
+        const raw = await client.completeJson({
         system: COMPARISON_SYSTEM_PROMPT,
         prompt: buildComparisonPrompt({
           bookTitle: book.book_title,
@@ -406,34 +489,56 @@ export async function generateAdaptationComparisons(options: {
         schemaName: "adaptation_comparison",
         jsonSchema: COMPARISON_JSON_SCHEMA as unknown as Record<string, unknown>,
       });
-      const copy = validateComparisonCopy(raw);
-      return AdaptationComparisonSchema.parse({
-        isbn13: book.isbn13,
-        bookTitle: book.book_title,
-        author: book.author,
-        movieTitle: book.movie_title,
-        releaseYear: book.release_year,
-        bookSource: evidence.bookSource,
-        movieSource: "TMDB",
-        sourcesRetrievedAt: evidence.retrievedAt,
-        archetype: copy.archetype,
-        badgeLabel: copy.badge_label,
-        recommendedOrder: copy.recommended_order,
-        readFirstIf: copy.read_first_if,
-        watchFirstIf: copy.watch_first_if,
-        oneLineVerdict: copy.one_line_verdict,
-        editorialStatus: "DRAFT",
-        contentVersion: 1,
-        generatedAt: new Date().toISOString(),
-        reviewedAt: null,
-      });
+        const copy = validateComparisonCopy(raw);
+        return AdaptationComparisonSchema.parse({
+          isbn13: book.isbn13,
+          bookTitle: book.book_title,
+          author: book.author,
+          movieTitle: book.movie_title,
+          releaseYear: book.release_year,
+          bookSource: evidence.bookSource,
+          movieSource: "TMDB",
+          sourcesRetrievedAt: evidence.retrievedAt,
+          archetype: copy.archetype,
+          badgeLabel: copy.badge_label,
+          recommendedOrder: copy.recommended_order,
+          readFirstIf: copy.read_first_if,
+          watchFirstIf: copy.watch_first_if,
+          oneLineVerdict: copy.one_line_verdict,
+          editorialStatus: "DRAFT",
+          contentVersion: 1,
+          generatedAt: new Date().toISOString(),
+          reviewedAt: null,
+        });
+      } catch (error) {
+        generationFailures.push({
+          isbn13: book.isbn13,
+          title: book.book_title,
+          reason: error instanceof Error ? error.message : String(error),
+        });
+        throw error;
+      }
     },
-    (completed, failed) => console.log(`  ${completed}/${books.length} comparisons (${failed} failed)`),
+    (completed, failed) =>
+      console.log(`  ${completed}/${prepared.length} generated (${failed} failed)`),
   );
   for (const result of results) if (result) generated.push(result);
 
   const path = writeCheckpoint("adaptation-comparison-candidates", generated);
+  for (const failure of sourceFailures) {
+    rememberedSourceFailures.set(failure.isbn13, {
+      stage: "SOURCE",
+      ...failure,
+    });
+  }
+  writeCheckpoint("adaptation-comparison-failures", [
+    ...rememberedSourceFailures.values(),
+    ...generationFailures.map((failure) => ({ stage: "GENERATION", ...failure })),
+  ]);
   console.log(`Draft candidates written: ${path}`);
+  console.log(
+    `Failures recorded for ${sourceFailures.length + generationFailures.length} titles.`,
+  );
   console.log("Review this checkpoint, set editorialStatus to APPROVED and reviewedAt, then upload it.");
   return path;
 }

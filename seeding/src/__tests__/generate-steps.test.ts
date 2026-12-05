@@ -6,6 +6,7 @@ import {
   buildComparisonPrompt,
   COMPARISON_JSON_SCHEMA,
   validateComparisonCopy,
+  selectComparisonCandidates,
 } from "../steps/adaptation-comparisons.js";
 import {
   buildPremiseReviewPrompt,
@@ -165,6 +166,24 @@ describe("buildHintPrompt", () => {
           badge_label: "FAITHFUL_CONDENSED",
         }),
       ).toThrow(/user-facing text/);
+    });
+
+    it("skips existing comparisons and remembered source failures", () => {
+      const books = ["one", "two", "three"].map((suffix) => ({
+        isbn13: `978000000000${suffix}`,
+        book_title: suffix,
+        author: "Author",
+        movie_title: "Movie",
+        release_year: 2020,
+        tmdb_id: 1,
+      }));
+      const selected = selectComparisonCandidates(
+        books,
+        new Set(["978000000000one"]),
+        new Set(["978000000000two"]),
+        20,
+      );
+      expect(selected.map((book) => book.book_title)).toEqual(["three"]);
     });
 
     it("requires an editorial review timestamp before approval", () => {
