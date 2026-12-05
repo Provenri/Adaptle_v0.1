@@ -65,25 +65,19 @@ export const styles = StyleSheet.create({
     width: 44,
   },
   libraryGridItem: { width: '33.333333%', paddingHorizontal: Spacing.one },
-  libraryGridCard: { alignItems: 'stretch', position: 'relative' },
+  libraryGridCard: { alignItems: 'stretch' },
   libraryGridPoster: { width: '100%' },
-  libraryGridHeartAction: {
-    ...Depth.surface,
-    backgroundColor: Colors.light.surface,
-    borderRadius: 999,
-    position: 'absolute',
-    right: Spacing.two,
-    top: Spacing.two,
-    zIndex: 2,
+  libraryGridFooterActions: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    marginTop: Spacing.one,
   },
-  libraryGridMoreAction: {
+  libraryGridRoundAction: {
     ...Depth.surface,
     backgroundColor: Colors.light.surface,
     borderRadius: 999,
-    bottom: Spacing.two,
-    position: 'absolute',
-    right: Spacing.two,
-    zIndex: 2,
+    height: 44,
+    width: 44,
   },
   libraryCardActions: {
     flexDirection: 'row',

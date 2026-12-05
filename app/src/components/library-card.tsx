@@ -248,7 +248,7 @@ export function CompactBookCard({
       }}
       style={({ pressed }) => [
         styles.recommendationHeart,
-        layout === 'grid' && styles.libraryGridHeartAction,
+        layout === 'grid' && styles.libraryGridRoundAction,
         !onRecommend && styles.disabledControl,
         pressed && styles.pressed,
       ]}>
@@ -278,7 +278,7 @@ export function CompactBookCard({
         }}
         style={({ pressed }) => [
           styles.libraryMore,
-          layout === 'grid' && styles.libraryGridMoreAction,
+          layout === 'grid' && styles.libraryGridRoundAction,
           pressed && styles.pressed,
         ]}>
         <LibraryIcon name="more" color="#173E32" size={22} />
@@ -331,10 +331,10 @@ export function CompactBookCard({
           )}
         </Pressable>
         {layout === 'grid' ? (
-          <>
+          <View style={styles.libraryGridFooterActions}>
             {recommendationButton}
             {moreButton}
-          </>
+          </View>
         ) : (
           <View style={styles.libraryCardActions}>
           {!listOverflow ? (
