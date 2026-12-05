@@ -67,7 +67,13 @@ export const styles = StyleSheet.create({
   libraryGridItem: { width: '33.333333%', paddingHorizontal: Spacing.one },
   libraryGridCard: { alignItems: 'stretch' },
   libraryGridPoster: { width: '100%' },
-  libraryGridActions: { justifyContent: 'space-between' },
+  libraryGridActions: { gap: 0, justifyContent: 'space-between' },
+  libraryGridAction: {
+    flex: 1,
+    minHeight: 44,
+    paddingLeft: 0,
+    width: 'auto',
+  },
   libraryGridPlay: { paddingLeft: 0 },
   libraryCardActions: {
     flexDirection: 'row',
@@ -169,6 +175,12 @@ export const styles = StyleSheet.create({
     justifyContent: 'center',
     minHeight: 48,
     paddingLeft: Spacing.two,
+    width: 44,
+  },
+  libraryCompare: {
+    alignItems: 'center',
+    height: 44,
+    justifyContent: 'center',
     width: 44,
   },
   recommendationHeart: {

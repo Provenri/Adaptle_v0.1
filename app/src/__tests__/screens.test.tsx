@@ -1693,6 +1693,44 @@ describe('score sharing', () => {
 });
 
 describe('compact recommendation heart', () => {
+  it('adds a Read or Watch comparison control only to grid cards', async () => {
+    const comparison = {
+      archetype: 'REMIX' as const,
+      badgeLabel: 'Different Stories',
+      recommendedOrder: 'EITHER' as const,
+      readFirstIf: 'You want the complete written version.',
+      watchFirstIf: 'You want the shorter screen version.',
+      oneLineVerdict: 'Same premise, different story paths.',
+      contentVersion: 1,
+    };
+    const list = await render(
+      <CompactBookCard
+        book={{ title: 'Book', adaptationComparison: comparison }}
+        premiseAvailable
+      />
+    );
+    expect(list.queryByRole('button', { name: 'Read or Watch Book' })).toBeNull();
+    await list.unmount();
+
+    const grid = await render(
+      <CompactBookCard
+        layout="grid"
+        book={{ title: 'Book', adaptationComparison: comparison }}
+        premiseAvailable
+      />,
+      { wrapper: AppDataProvider }
+    );
+    const control = grid.getByRole('button', { name: 'Read or Watch Book' });
+    expect(control.props.accessibilityState.disabled).toBe(false);
+    expect(StyleSheet.flatten(control.props.style)).toMatchObject({ height: 44 });
+    await fireEvent.press(control);
+    expect(grid.getByText('Different Stories')).toBeTruthy();
+    expect(grid.getByText('Either order')).toBeTruthy();
+    expect(grid.queryByText('REMIX')).toBeNull();
+    expect(Haptics.selectionAsync).toHaveBeenCalledTimes(1);
+    await fireEvent.press(grid.getByRole('button', { name: 'Close adaptation comparison' }));
+  });
+
   it('keeps the right-side controls compact without shrinking their touch targets', async () => {
     const onPractice = jest.fn();
     const screen = await render(

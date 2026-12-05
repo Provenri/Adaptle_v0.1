@@ -171,6 +171,13 @@ export function CompactBookCard({
 }) {
   const [premiseOpen, setPremiseOpen] = useState(false);
   const canViewPremise = premiseAvailable ?? Boolean(book.storyPremise?.trim());
+  const openComparison = () => {
+    if (!canViewPremise) return;
+    void Haptics.selectionAsync().catch((error) =>
+      console.warn('Unable to provide comparison haptic feedback', error)
+    );
+    setPremiseOpen(true);
+  };
   return (
     <>
       <View style={layout === 'grid' ? styles.libraryGridCard : styles.bookCard}>
@@ -188,12 +195,7 @@ export function CompactBookCard({
           disabled={!canViewPremise && !onSummaryLongPress}
           onPress={() => {
             if (onSummaryPress?.() === false) return;
-            if (canViewPremise) {
-              void Haptics.selectionAsync().catch((error) =>
-                console.warn('Unable to provide premise preview haptic feedback', error)
-              );
-              setPremiseOpen(true);
-            }
+            openComparison();
           }}
           onLongPress={onSummaryLongPress}
           onPressOut={onSummaryPressOut}
@@ -236,13 +238,35 @@ export function CompactBookCard({
               }}
               style={({ pressed }) => [
                 styles.libraryPlay,
-                layout === 'grid' && styles.libraryGridPlay,
+                layout === 'grid' && styles.libraryGridAction,
                 !onPractice && styles.disabledControl,
                 pressed && styles.pressed,
               ]}>
               <LibraryIcon name="play" color="#173E32" size={22} />
             </Pressable>
           )}
+          {layout === 'grid' ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={`Read or Watch ${book.title}`}
+              accessibilityHint={
+                canViewPremise
+                  ? 'Open the book and movie comparison'
+                  : 'Comparison is unavailable for this book'
+              }
+              accessibilityState={{ disabled: !canViewPremise }}
+              disabled={!canViewPremise}
+              hitSlop={4}
+              onPress={openComparison}
+              style={({ pressed }) => [
+                styles.libraryCompare,
+                styles.libraryGridAction,
+                !canViewPremise && styles.disabledControl,
+                pressed && styles.pressed,
+              ]}>
+              <LibraryIcon name="bookmark" color="#173E32" size={22} />
+            </Pressable>
+          ) : null}
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={`Recommendation for ${book.title}: ${book.recommendation?.toLowerCase() ?? 'unrated'}`}
@@ -260,6 +284,7 @@ export function CompactBookCard({
             }}
             style={({ pressed }) => [
               styles.recommendationHeart,
+              layout === 'grid' && styles.libraryGridAction,
               !onRecommend && styles.disabledControl,
               pressed && styles.pressed,
             ]}>
@@ -299,7 +324,7 @@ function LibraryIcon({
   color,
   size = 20,
 }: {
-  name: 'heart' | 'heart-outline' | 'play';
+  name: 'bookmark' | 'heart' | 'heart-outline' | 'play';
   color: string;
   size?: number;
 }) {
@@ -312,6 +337,14 @@ function LibraryIcon({
           fill={name === 'heart' ? color : 'none'}
           stroke={color}
           strokeWidth={2}
+          strokeLinejoin="round"
+        />
+      ) : name === 'bookmark' ? (
+        <Path
+          d="M6.5 3.5h11v17l-5.5-4-5.5 4Z"
+          fill="none"
+          stroke={color}
+          strokeWidth={1.8}
           strokeLinejoin="round"
         />
       ) : (
