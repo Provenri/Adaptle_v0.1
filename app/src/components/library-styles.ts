@@ -74,10 +74,10 @@ export const styles = StyleSheet.create({
   },
   libraryGridRoundAction: {
     ...Depth.surface,
-    backgroundColor: Colors.light.surface,
+    backgroundColor: '#E6F1ED',
     borderRadius: 999,
-    height: 44,
-    width: 44,
+    height: 40,
+    width: 40,
   },
   libraryCardActions: {
     flexDirection: 'row',

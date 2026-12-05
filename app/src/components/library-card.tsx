@@ -239,6 +239,7 @@ export function CompactBookCard({
       }
       accessibilityState={{ disabled: !onRecommend }}
       disabled={!onRecommend}
+      hitSlop={layout === 'grid' ? 2 : undefined}
       onPress={() => {
         setActionMenuOpen(false);
         void Haptics.selectionAsync().catch((error) =>
@@ -269,7 +270,7 @@ export function CompactBookCard({
         accessibilityLabel={`More actions for ${book.title}`}
         accessibilityHint="Open Play and Read or Watch actions"
         accessibilityState={{ expanded: actionMenuOpen }}
-        hitSlop={4}
+        hitSlop={layout === 'grid' ? 2 : 4}
         onPress={() => {
           void Haptics.selectionAsync().catch((error) =>
             console.warn('Unable to provide Library menu haptic feedback', error)
