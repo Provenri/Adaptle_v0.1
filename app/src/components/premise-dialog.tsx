@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
-import { Depth, Spacing } from '@/constants/theme';
+import { Colors, Depth, Spacing } from '@/constants/theme';
 import type { AdaptationComparison, RecommendedOrder } from '@/data/library-data';
 import { fetchCatalogAdaptationPreview } from '@/lib/supabase';
 import { StoryPremise } from './story-premise';
@@ -147,7 +147,7 @@ const styles = StyleSheet.create({
   },
   dialog: {
     ...Depth.floating,
-    backgroundColor: '#F8F4EE',
+    backgroundColor: Colors.light.surface,
     borderRadius: 18,
     padding: Spacing.three,
     maxWidth: 520,

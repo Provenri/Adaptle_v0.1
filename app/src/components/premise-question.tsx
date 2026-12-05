@@ -3,7 +3,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 
 import type { DailyRoundDetails } from '@/lib/daily-puzzle';
 import type { GameChoice } from '@/lib/game-engine';
-import { Depth, Spacing } from '@/constants/theme';
+import { Colors, Depth, Spacing } from '@/constants/theme';
 import { ThemedText } from './themed-text';
 import { CompactWorkSummary } from './compact-work-summary';
 
@@ -166,7 +166,7 @@ const styles = StyleSheet.create({
   workCard: {
     ...Depth.raised,
     alignItems: 'center',
-    backgroundColor: '#F8F4EE',
+    backgroundColor: Colors.light.surface,
     borderRadius: 18,
     flexDirection: 'row',
     gap: Spacing.three,

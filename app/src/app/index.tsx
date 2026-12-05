@@ -20,7 +20,7 @@ import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { OpenBookArchAppIcon } from '@/components/OpenBookArchAppIcon';
 import { OpenBookArchLogo } from '@/components/OpenBookArchLogo';
-import { BottomTabInset, Depth, MaxContentWidth, Spacing } from '@/constants/theme';
+import { BottomTabInset, Colors, Depth, MaxContentWidth, Spacing } from '@/constants/theme';
 import type { BonusItem, DailyRoundDetails, ProductionDailyPuzzle } from '@/lib/daily-puzzle';
 import {
   createGameState,
@@ -813,7 +813,7 @@ const styles = StyleSheet.create({
   welcomeCard: {
     ...Depth.raised,
     alignItems: 'center',
-    backgroundColor: '#F8F4EE',
+    backgroundColor: Colors.light.surface,
     borderRadius: 24,
     gap: Spacing.three,
     padding: Spacing.five,
@@ -852,7 +852,7 @@ const styles = StyleSheet.create({
   statusPanel: {
     ...Depth.raised,
     alignItems: 'center',
-    backgroundColor: '#F8F4EE',
+    backgroundColor: Colors.light.surface,
     borderRadius: 22,
     gap: Spacing.three,
     padding: Spacing.five,
@@ -969,7 +969,7 @@ const styles = StyleSheet.create({
   resultPanel: {
     ...Depth.raised,
     alignItems: 'center',
-    backgroundColor: '#F8F4EE',
+    backgroundColor: Colors.light.surface,
     borderRadius: 22,
     gap: Spacing.three,
     padding: Spacing.five,

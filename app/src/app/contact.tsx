@@ -13,7 +13,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ThemedText } from '@/components/themed-text';
 import { PageTransition } from '@/components/page-transition';
-import { BottomTabInset, Depth, MaxContentWidth, Spacing } from '@/constants/theme';
+import { BottomTabInset, Colors, Depth, MaxContentWidth, Spacing } from '@/constants/theme';
 import { CONTACT_CATEGORIES, type ContactCategory } from '@/lib/contact';
 import { LEGAL_CONFIG } from '@/lib/legal';
 import { submitContactRequest } from '@/lib/supabase';
@@ -228,7 +228,7 @@ const styles = StyleSheet.create({
   intro: { lineHeight: 22 },
   form: { gap: Spacing.three },
   input: {
-    backgroundColor: '#F8F4EE',
+    backgroundColor: Colors.light.surface,
     borderColor: '#CCD2CF',
     borderRadius: 12,
     borderWidth: 1,

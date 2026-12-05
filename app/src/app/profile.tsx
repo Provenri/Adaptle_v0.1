@@ -6,7 +6,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { OpenBookArchAppIcon } from '@/components/OpenBookArchAppIcon';
 import { ThemedText } from '@/components/themed-text';
 import { PageTransition } from '@/components/page-transition';
-import { BottomTabInset, Depth, MaxContentWidth, Spacing } from '@/constants/theme';
+import { BottomTabInset, Colors, Depth, MaxContentWidth, Spacing } from '@/constants/theme';
 import {
   createGuestAlias,
   getGuestIdentity,
@@ -318,7 +318,7 @@ const styles = StyleSheet.create({
   statsRow: { flexDirection: 'row', gap: Spacing.two },
   stat: {
     alignItems: 'center',
-    backgroundColor: '#F8F4EE',
+    backgroundColor: Colors.light.surface,
     borderRadius: 14,
     flex: 1,
     padding: Spacing.two,
@@ -327,7 +327,7 @@ const styles = StyleSheet.create({
   statLabel: { textAlign: 'center' },
   practicePointsRow: {
     alignItems: 'center',
-    backgroundColor: '#F8F4EE',
+    backgroundColor: Colors.light.surface,
     borderRadius: 14,
     flexDirection: 'row',
     gap: Spacing.three,
@@ -351,7 +351,7 @@ const styles = StyleSheet.create({
   userId: { color: '#163C32', flexShrink: 1 },
   links: {
     ...Depth.raised,
-    backgroundColor: '#F8F4EE',
+    backgroundColor: Colors.light.surface,
     borderRadius: 18,
     overflow: 'hidden',
   },

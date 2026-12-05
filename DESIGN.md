@@ -8,9 +8,9 @@ colors:
   tertiary: "#A84732"
   amber: "#F2A65A"
   success: "#2F7D5D"
-  background-light: "#FFFFFF"
+  background-light: "#FBF9F5"
   background-dark: "#000000"
-  surface: "#F8F4EE"
+  surface: "#F5F0E8"
   surface-muted: "#F4EEE6"
   surface-selected: "#E0E1E6"
   surface-highlight: "#EDF3EC"
@@ -108,7 +108,7 @@ components:
 ## Visual atmosphere
 
 - Warm, restrained, literary-cinematic, and clear rather than gamified or dashboard-like.
-- White or black platform backgrounds carry the screen; warm parchment surfaces define content groups.
+- Warm off-white or black platform backgrounds carry the screen; darker warm parchment surfaces define content groups. White remains reserved for controls and intentionally raised white surfaces.
 - Deep forest green anchors actions and navigation. Teal marks active progress and labels. Terracotta is reserved for adaptation prompts, answer markers, removal, and incorrect states.
 - Favor clear editorial hierarchy over decorative flourishes, hero photography, invented statistics, or extra marketing copy.
 - Use restrained forest-tinted shadows to give collectible and interactive surfaces a physical hierarchy. Reserve the strongest elevation for floating actions and navigation; keep form fields and reading surfaces visually calm.

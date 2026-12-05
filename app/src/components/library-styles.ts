@@ -1,5 +1,5 @@
 import { StyleSheet } from 'react-native';
-import { BottomTabInset, Depth, MaxContentWidth, Spacing } from '@/constants/theme';
+import { BottomTabInset, Colors, Depth, MaxContentWidth, Spacing } from '@/constants/theme';
 
 export const recommendationColors = {
   BOOK: '#173E32',
@@ -155,7 +155,7 @@ export const styles = StyleSheet.create({
   bookCard: {
     ...Depth.raised,
     alignItems: 'center',
-    backgroundColor: '#F8F4EE',
+    backgroundColor: Colors.light.surface,
     borderRadius: 18,
     flexDirection: 'row',
     gap: 0,
@@ -237,7 +237,7 @@ export const styles = StyleSheet.create({
     ...Depth.floating,
     alignItems: 'center',
     alignSelf: 'center',
-    backgroundColor: '#F8F4EE',
+    backgroundColor: Colors.light.surface,
     borderRadius: 24,
     gap: Spacing.two,
     maxWidth: 520,
