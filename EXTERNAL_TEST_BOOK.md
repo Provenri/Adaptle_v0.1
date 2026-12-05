@@ -205,7 +205,7 @@ Runtime preparation cases PREP-01–10 are retired; puzzle content is prepared o
 | LIB-03 | Filter counts            | Add unrated, Book, Movie, and Both books.       | All/Unrated/Book/Movie counts match; Both counts for Book and Movie.               |
 | LIB-04 | Filter selection         | Select each filter.                            | Correct subset appears and selected state is clear.                               |
 | LIB-05 | Shelf search             | Search within Library.                         | Matching title/author remains; clear search restores list.                        |
-| LIB-06 | Compact card             | Inspect a saved card.                          | Poster, book title, film title, practice control, and a colored or outlined recommendation heart appear. |
+| LIB-06 | Compact card             | Inspect a saved list card.                     | Poster, book title, film title, recommendation heart, and vertical More control appear; Play and Read or Watch are initially hidden. |
 | LIB-07 | Recommendation dialog    | Press a recommendation heart.                  | Book, Movie, Both, clear, close, and removal actions are available.               |
 | LIB-08 | Recommendation           | Choose or clear a recommendation.              | Choice persists after restart and remote sync without a reading status.           |
 | LIB-09 | Long-press reorder       | Long-press a card and drag.                    | Card moves, auto-scroll works near list edges, order persists.                    |
@@ -213,11 +213,14 @@ Runtime preparation cases PREP-01–10 are retired; puzzle content is prepared o
 | LIB-11 | Unadapted book           | Open the recommendation dialog for an unadapted book. | Movie and Both are disabled; Book remains available.                       |
 | LIB-12 | Remove                   | Remove a book and confirm.                     | Personal shelf row disappears; confirmation protects against accidental deletion. |
 | LIB-13 | Re-add                   | Re-add a removed book.                         | Book returns once without duplicate rows.                                         |
-| LIB-14 | Practice action          | Press Play on a playable saved book.           | Practice launches.                                                                |
-| LIB-15 | Incomplete adaptation    | Inspect a saved book without full puzzle data. | Practice control is disabled until content is fully playable.                     |
+| LIB-14 | Action popover           | Tap a list card's vertical More control.       | An anchored popover shows Play and Read or Watch; tapping More again closes it.   |
+| LIB-14A | Practice action         | Open More and press Play on a playable book.   | The popover closes and Practice launches.                                         |
+| LIB-15 | Incomplete adaptation    | Open More for a book without full puzzle data. | Play is disabled until content is fully playable.                                 |
 | LIB-16 | Long title               | Test the longest available title.              | Layout remains readable without obscuring controls.                               |
-| LIB-17 | List and grid            | Toggle list/grid with filters and search applied. | Both show the same filtered books; list supports reordering and grid shows poster tiles. |
-| LIB-18 | Premise preview          | Tap a card with a story premise.               | The preview opens without changing the saved recommendation.                      |
+| LIB-17 | List and grid            | Toggle list/grid with filters and search applied. | Both show the same filtered books; list supports reordering and its overflow menu, while grid keeps three direct controls. |
+| LIB-18 | Comparison action        | Open More and press Read or Watch.             | The popover closes and the Book/Movie comparison opens without changing the recommendation. |
+| LIB-19 | Single open menu         | Open More for one card, then another card.     | Only one action popover remains open; opening or tapping another card closes the first. |
+| LIB-20 | Premise fallback         | Tap a card with a story premise but no comparison. | The existing premise preview opens from the card or Read or Watch action.        |
 
 ## 13. Library practice
 

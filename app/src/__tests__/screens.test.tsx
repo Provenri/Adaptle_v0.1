@@ -1,4 +1,4 @@
-import type { ReactElement } from 'react';
+import { useState, type ReactElement } from 'react';
 import * as Haptics from 'expo-haptics';
 import {
   AccessibilityInfo,
@@ -466,8 +466,13 @@ describe('tab screens', () => {
     expect(screen.getByRole('button', { name: 'Book 1' })).toBeTruthy();
     await fireEvent.press(screen.getByRole('button', { name: 'Book 1' }));
     expect(
-      screen.getByRole('button', { name: 'Practice Do Androids Dream of Electric Sheep?' })
+      screen.getByRole('button', {
+        name: 'More actions for Do Androids Dream of Electric Sheep?',
+      })
     ).toBeTruthy();
+    expect(
+      screen.queryByRole('button', { name: 'Play Do Androids Dream of Electric Sheep?' })
+    ).toBeNull();
     await fireEvent.press(
       screen.getByRole('button', {
         name: 'Recommendation for Do Androids Dream of Electric Sheep?: book',
@@ -686,9 +691,11 @@ describe('tab screens', () => {
     let screen = await renderScreen(<LibraryScreen />);
     expect(await screen.findByText('Unadapted book')).toBeTruthy();
     expect(screen.getByText('Film: No known adaptation')).toBeTruthy();
+    await fireEvent.press(
+      screen.getByRole('button', { name: 'More actions for Unadapted book' })
+    );
     expect(
-      screen.getByRole('button', { name: 'Practice Unadapted book' }).props.accessibilityState
-        .disabled
+      screen.getByRole('button', { name: 'Play Unadapted book' }).props.accessibilityState.disabled
     ).toBe(true);
     await fireEvent.press(
       screen.getByRole('button', { name: 'Recommendation for Unadapted book: unrated' })
@@ -787,7 +794,12 @@ describe('tab screens', () => {
     const screen = await renderScreen(<LibraryScreen />);
 
     await fireEvent.press(
-      screen.getByRole('button', { name: 'Practice Do Androids Dream of Electric Sheep?' })
+      screen.getByRole('button', {
+        name: 'More actions for Do Androids Dream of Electric Sheep?',
+      })
+    );
+    await fireEvent.press(
+      screen.getByRole('button', { name: 'Play Do Androids Dream of Electric Sheep?' })
     );
     expect(await screen.findByText("What is the story's one-line premise?")).toBeTruthy();
     const workCard = within(screen.getByTestId('question-work-card'));
@@ -866,7 +878,12 @@ describe('tab screens', () => {
       });
     const screen = await renderScreen(<LibraryScreen />);
     await fireEvent.press(
-      screen.getByRole('button', { name: 'Practice Do Androids Dream of Electric Sheep?' })
+      screen.getByRole('button', {
+        name: 'More actions for Do Androids Dream of Electric Sheep?',
+      })
+    );
+    await fireEvent.press(
+      screen.getByRole('button', { name: 'Play Do Androids Dream of Electric Sheep?' })
     );
     expect(await screen.findByText("What is the story's one-line premise?")).toBeTruthy();
     expect(supabaseModule.restoreLibraryBookForPractice).toHaveBeenCalledWith(
@@ -1693,6 +1710,72 @@ describe('score sharing', () => {
 });
 
 describe('compact recommendation heart', () => {
+  it('opens one list overflow menu with Play and Read or Watch actions', async () => {
+    const onPlay = jest.fn();
+    function Harness() {
+      const [openIsbn, setOpenIsbn] = useState<string | null>(null);
+      return (
+        <>
+          <CompactBookCard
+            listOverflow
+            listMenuOpen={openIsbn === 'one'}
+            onListMenuOpenChange={(open) => setOpenIsbn(open ? 'one' : null)}
+            book={{
+              isbn13: 'one',
+              title: 'One',
+              storyPremise: 'One story premise.',
+              adaptationComparison: {
+                archetype: 'REMIX',
+                badgeLabel: 'Different Stories',
+                recommendedOrder: 'EITHER',
+                readFirstIf: 'You want the complete written story.',
+                watchFirstIf: 'You want the shorter screen story.',
+                oneLineVerdict: 'Same premise, different story paths.',
+                contentVersion: 1,
+              },
+            }}
+            premiseAvailable
+            onPractice={onPlay}
+            onRecommend={jest.fn()}
+          />
+          <CompactBookCard
+            listOverflow
+            listMenuOpen={openIsbn === 'two'}
+            onListMenuOpenChange={(open) => setOpenIsbn(open ? 'two' : null)}
+            book={{ isbn13: 'two', title: 'Two' }}
+            onRecommend={jest.fn()}
+          />
+        </>
+      );
+    }
+    const screen = await render(<Harness />, { wrapper: AppDataProvider });
+    expect(screen.queryByRole('button', { name: 'Play One' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Read or Watch One' })).toBeNull();
+
+    await fireEvent.press(screen.getByRole('button', { name: 'More actions for One' }));
+    expect(screen.getByRole('button', { name: 'Play One' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Read or Watch One' })).toBeTruthy();
+
+    await fireEvent.press(screen.getByRole('button', { name: 'More actions for Two' }));
+    expect(screen.queryByRole('button', { name: 'Play One' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Read or Watch One' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Play Two' }).props.accessibilityState.disabled).toBe(
+      true
+    );
+
+    await fireEvent.press(screen.getByRole('button', { name: 'More actions for Two' }));
+    expect(screen.queryByRole('button', { name: 'Play Two' })).toBeNull();
+    await fireEvent.press(screen.getByRole('button', { name: 'More actions for One' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Play One' }));
+    expect(onPlay).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole('button', { name: 'Play One' })).toBeNull();
+    await fireEvent.press(screen.getByRole('button', { name: 'More actions for One' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Read or Watch One' }));
+    expect(screen.getByText('Different Stories')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Read or Watch One' })).toBeNull();
+    await fireEvent.press(screen.getByRole('button', { name: 'Close adaptation comparison' }));
+  });
+
   it('adds a Read or Watch comparison control only to grid cards', async () => {
     const comparison = {
       archetype: 'REMIX' as const,

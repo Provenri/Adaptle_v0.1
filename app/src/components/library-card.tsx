@@ -1,7 +1,7 @@
 import * as Haptics from 'expo-haptics';
 import { useState } from 'react';
 import { Alert, Modal, Pressable, View } from 'react-native';
-import Svg, { Path, Polygon } from 'react-native-svg';
+import Svg, { Circle, Path, Polygon } from 'react-native-svg';
 import { CompactWorkSummary } from '@/components/compact-work-summary';
 import { BookPosterCover } from '@/components/book-poster-cover';
 import { ThemedText } from '@/components/themed-text';
@@ -153,6 +153,9 @@ export function CompactBookCard({
   leadingAction,
   premiseAvailable,
   layout = 'list',
+  listOverflow = false,
+  listMenuOpen = false,
+  onListMenuOpenChange,
 }: {
   book: Pick<
     LibraryBook,
@@ -168,6 +171,9 @@ export function CompactBookCard({
   leadingAction?: React.ReactNode;
   premiseAvailable?: boolean;
   layout?: 'list' | 'grid';
+  listOverflow?: boolean;
+  listMenuOpen?: boolean;
+  onListMenuOpenChange?: (open: boolean) => void;
 }) {
   const [premiseOpen, setPremiseOpen] = useState(false);
   const canViewPremise = premiseAvailable ?? Boolean(book.storyPremise?.trim());
@@ -180,7 +186,11 @@ export function CompactBookCard({
   };
   return (
     <>
-      <View style={layout === 'grid' ? styles.libraryGridCard : styles.bookCard}>
+      <View
+        style={[
+          layout === 'grid' ? styles.libraryGridCard : styles.bookCard,
+          listOverflow && listMenuOpen && styles.bookCardMenuOpen,
+        ]}>
         <Pressable
           accessibilityLabel={`View adaptation comparison for ${book.title}`}
           accessibilityHint={
@@ -195,6 +205,7 @@ export function CompactBookCard({
           disabled={!canViewPremise && !onSummaryLongPress}
           onPress={() => {
             if (onSummaryPress?.() === false) return;
+            if (listOverflow) onListMenuOpenChange?.(false);
             openComparison();
           }}
           onLongPress={onSummaryLongPress}
@@ -221,7 +232,8 @@ export function CompactBookCard({
           )}
         </Pressable>
         <View style={[styles.libraryCardActions, layout === 'grid' && styles.libraryGridActions]}>
-          {leadingAction ?? (
+          {layout === 'grid' || !listOverflow ? (
+            leadingAction ?? (
             <Pressable
               accessibilityRole="button"
               accessibilityLabel={`Practice ${book.title}`}
@@ -244,7 +256,8 @@ export function CompactBookCard({
               ]}>
               <LibraryIcon name="play" color="#173E32" size={22} />
             </Pressable>
-          )}
+            )
+          ) : null}
           {layout === 'grid' ? (
             <Pressable
               accessibilityRole="button"
@@ -277,6 +290,7 @@ export function CompactBookCard({
             accessibilityState={{ disabled: !onRecommend }}
             disabled={!onRecommend}
             onPress={() => {
+              if (listOverflow) onListMenuOpenChange?.(false);
               void Haptics.selectionAsync().catch((error) =>
                 console.warn('Unable to provide recommendation haptic feedback', error)
               );
@@ -294,7 +308,73 @@ export function CompactBookCard({
               size={28}
             />
           </Pressable>
+          {layout === 'list' && listOverflow ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={`More actions for ${book.title}`}
+              accessibilityHint="Open Play and Read or Watch actions"
+              accessibilityState={{ expanded: listMenuOpen }}
+              hitSlop={4}
+              onPress={() => {
+                void Haptics.selectionAsync().catch((error) =>
+                  console.warn('Unable to provide Library menu haptic feedback', error)
+                );
+                onListMenuOpenChange?.(!listMenuOpen);
+              }}
+              style={({ pressed }) => [
+                styles.libraryMore,
+                pressed && styles.pressed,
+              ]}>
+              <LibraryIcon name="more" color="#173E32" size={22} />
+            </Pressable>
+          ) : null}
         </View>
+        {layout === 'list' && listOverflow && listMenuOpen ? (
+          <View accessibilityLabel={`Actions for ${book.title}`} style={styles.libraryActionMenu}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={`Play ${book.title}`}
+              accessibilityState={{ disabled: !onPractice }}
+              disabled={!onPractice}
+              onPress={() => {
+                onListMenuOpenChange?.(false);
+                void Haptics.selectionAsync().catch((error) =>
+                  console.warn('Unable to provide practice haptic feedback', error)
+                );
+                onPractice?.();
+              }}
+              style={({ pressed }) => [
+                styles.libraryActionMenuRow,
+                !onPractice && styles.disabledControl,
+                pressed && styles.pressed,
+              ]}>
+              <LibraryIcon name="play" color="#173E32" size={20} />
+              <ThemedText type="smallBold" style={styles.libraryActionMenuText}>
+                Play
+              </ThemedText>
+            </Pressable>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={`Read or Watch ${book.title}`}
+              accessibilityState={{ disabled: !canViewPremise }}
+              disabled={!canViewPremise}
+              onPress={() => {
+                onListMenuOpenChange?.(false);
+                openComparison();
+              }}
+              style={({ pressed }) => [
+                styles.libraryActionMenuRow,
+                styles.libraryActionMenuLastRow,
+                !canViewPremise && styles.disabledControl,
+                pressed && styles.pressed,
+              ]}>
+              <LibraryIcon name="bookmark" color="#173E32" size={20} />
+              <ThemedText type="smallBold" style={styles.libraryActionMenuText}>
+                Read or Watch
+              </ThemedText>
+            </Pressable>
+          </View>
+        ) : null}
       </View>
       {premiseOpen ? (
         <AdaptationComparisonDialog
@@ -324,7 +404,7 @@ function LibraryIcon({
   color,
   size = 20,
 }: {
-  name: 'bookmark' | 'heart' | 'heart-outline' | 'play';
+  name: 'bookmark' | 'heart' | 'heart-outline' | 'more' | 'play';
   color: string;
   size?: number;
 }) {
@@ -347,6 +427,12 @@ function LibraryIcon({
           strokeWidth={1.8}
           strokeLinejoin="round"
         />
+      ) : name === 'more' ? (
+        <>
+          <Circle cx={12} cy={5} r={1.7} fill={color} />
+          <Circle cx={12} cy={12} r={1.7} fill={color} />
+          <Circle cx={12} cy={19} r={1.7} fill={color} />
+        </>
       ) : (
         <Polygon points="6,3 21,12 6,21" fill={color} />
       )}

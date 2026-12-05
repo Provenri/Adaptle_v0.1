@@ -28,6 +28,7 @@ export default function LibraryScreen() {
   const [query, setQuery] = useState('');
   const [searchOpen, setSearchOpen] = useState(false);
   const [viewMode, setViewMode] = useState<'list' | 'grid'>('list');
+  const [listActionsIsbn, setListActionsIsbn] = useState<string | null>(null);
   const [draggingIsbn, setDraggingIsbn] = useState<string | null>(null);
   const listRef = useRef<FlatList<LibraryBook>>(null);
   const viewportRef = useRef<React.ComponentRef<typeof View>>(null);
@@ -201,6 +202,10 @@ export default function LibraryScreen() {
                 book={book}
                 dragging={draggingIsbn === book.isbn13}
                 translateY={translateY}
+                listMenuOpen={listActionsIsbn === book.isbn13}
+                onListMenuOpenChange={(open) =>
+                  setListActionsIsbn(open ? book.isbn13 : null)
+                }
                 onCardRef={(view) => {
                   if (view) cardRefs.current.set(book.isbn13, view);
                   else cardRefs.current.delete(book.isbn13);
@@ -235,6 +240,7 @@ export default function LibraryScreen() {
                       setDraggingIsbn(null);
                       translateY.setValue(0);
                       scrollOffset.current = 0;
+                      setListActionsIsbn(null);
                       setViewMode((mode) => (mode === 'list' ? 'grid' : 'list'));
                     }}
                     style={({ pressed }) => [styles.libraryViewButton, pressed && styles.pressed]}>
@@ -265,6 +271,7 @@ export default function LibraryScreen() {
                     accessibilityRole="button"
                     accessibilityState={{ expanded: searchOpen }}
                     onPress={() => {
+                      setListActionsIsbn(null);
                       setSearchOpen((open) => !open);
                       if (searchOpen) setQuery('');
                     }}
@@ -282,7 +289,10 @@ export default function LibraryScreen() {
                     option={option}
                     label={{ ALL: 'All', UNRATED: 'Unrated', BOOK: 'Book', MOVIE: 'Movie' }[option]}
                     selected={filter === option}
-                    onPress={() => setFilter(option)}
+                    onPress={() => {
+                      setListActionsIsbn(null);
+                      setFilter(option);
+                    }}
                   />
                 ))}
               </View>
@@ -292,7 +302,10 @@ export default function LibraryScreen() {
                   <TextInput
                     accessibilityLabel="Search my library"
                     autoFocus
-                    onChangeText={setQuery}
+                    onChangeText={(value) => {
+                      setListActionsIsbn(null);
+                      setQuery(value);
+                    }}
                     placeholder="Search my shelf…"
                     placeholderTextColor="#60646C"
                     style={[styles.searchInput, styles.shelfSearchInput]}
@@ -302,6 +315,7 @@ export default function LibraryScreen() {
                     accessibilityLabel="Clear and close shelf search"
                     accessibilityRole="button"
                     onPress={() => {
+                      setListActionsIsbn(null);
                       setQuery('');
                       setSearchOpen(false);
                     }}
@@ -409,6 +423,8 @@ function LibraryBookCard({
   onDragEnd,
   onDragMove,
   onDragStart,
+  listMenuOpen,
+  onListMenuOpenChange,
 }: {
   book: LibraryBook;
   onRecommend: () => void;
@@ -419,6 +435,8 @@ function LibraryBookCard({
   onDragEnd: (pageY: number | null) => void;
   onDragMove: (pageY: number) => void;
   onDragStart: (pageY: number) => void;
+  listMenuOpen: boolean;
+  onListMenuOpenChange: (open: boolean) => void;
 }) {
   const dragStarted = useRef(false);
   const panActive = useRef(false);
@@ -468,7 +486,11 @@ function LibraryBookCard({
           premiseAvailable={Boolean(book.storyPremise?.trim() || hasPlayableAdaptation(book))}
           onRecommend={onRecommend}
           onPractice={onPractice}
+          listOverflow
+          listMenuOpen={listMenuOpen}
+          onListMenuOpenChange={onListMenuOpenChange}
           onSummaryPress={() => {
+            onListMenuOpenChange(false);
             return !dragStarted.current;
           }}
           onSummaryLongPress={(event) => {
