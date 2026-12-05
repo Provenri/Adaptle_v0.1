@@ -163,7 +163,6 @@ export const styles = StyleSheet.create({
     paddingRight: 0,
     position: 'relative',
   },
-  bookCardMenuOpen: { zIndex: 20 },
   libraryCardSummary: {
     alignItems: 'center',
     flex: 1,
@@ -200,9 +199,15 @@ export const styles = StyleSheet.create({
     minWidth: 168,
     overflow: 'hidden',
     position: 'absolute',
-    right: Spacing.two,
-    top: '100%',
-    zIndex: 30,
+    zIndex: 2,
+  },
+  libraryActionMenuOverlay: { flex: 1 },
+  libraryActionMenuBackdrop: {
+    bottom: 0,
+    left: 0,
+    position: 'absolute',
+    right: 0,
+    top: 0,
   },
   libraryActionMenuRow: {
     alignItems: 'center',

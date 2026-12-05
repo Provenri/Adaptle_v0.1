@@ -1,6 +1,6 @@
 import * as Haptics from 'expo-haptics';
-import { useState } from 'react';
-import { Alert, Modal, Pressable, View } from 'react-native';
+import { useRef, useState } from 'react';
+import { Alert, Dimensions, Modal, Pressable, View } from 'react-native';
 import Svg, { Circle, Path, Polygon } from 'react-native-svg';
 import { CompactWorkSummary } from '@/components/compact-work-summary';
 import { BookPosterCover } from '@/components/book-poster-cover';
@@ -8,7 +8,8 @@ import { ThemedText } from '@/components/themed-text';
 import type { LibraryBook, Recommendation } from '@/data/library-data';
 import { useLibraryData } from '@/providers/app-data-provider';
 import { recommendationColors, styles } from './library-styles';
-import { AdaptationComparisonDialog } from './premise-dialog';
+import { AdaptationComparisonDialog, PremiseDialog } from './premise-dialog';
+import { BottomTabInset, Spacing } from '@/constants/theme';
 
 export function LibrarySyncNotice() {
   const { books, libraryError, pendingUpdateBooks, retrySync, cancelPendingUpdate } =
@@ -176,23 +177,57 @@ export function CompactBookCard({
   onListMenuOpenChange?: (open: boolean) => void;
 }) {
   const [premiseOpen, setPremiseOpen] = useState(false);
+  const [comparisonOpen, setComparisonOpen] = useState(false);
+  const [menuAnchor, setMenuAnchor] = useState<{ left: number; top: number } | null>(null);
+  const menuButtonRef = useRef<React.ComponentRef<typeof View>>(null);
   const canViewPremise = premiseAvailable ?? Boolean(book.storyPremise?.trim());
-  const openComparison = () => {
+  const canViewComparison =
+    Boolean(book.adaptationComparison) || Boolean(premiseAvailable);
+  const openPremise = () => {
     if (!canViewPremise) return;
+    void Haptics.selectionAsync().catch((error) =>
+      console.warn('Unable to provide premise haptic feedback', error)
+    );
+    setPremiseOpen(true);
+  };
+  const openComparison = () => {
+    if (!canViewComparison) return;
     void Haptics.selectionAsync().catch((error) =>
       console.warn('Unable to provide comparison haptic feedback', error)
     );
-    setPremiseOpen(true);
+    setComparisonOpen(true);
+  };
+  const toggleActionMenu = () => {
+    if (listMenuOpen) {
+      onListMenuOpenChange?.(false);
+      return;
+    }
+    const window = Dimensions.get('window');
+    setMenuAnchor({
+      left: Math.max(Spacing.three, window.width - 192),
+      top: 96,
+    });
+    menuButtonRef.current?.measureInWindow((x, y, width, height) => {
+      const menuWidth = 176;
+      const menuHeight = 96;
+      setMenuAnchor({
+        left: Math.max(Spacing.three, Math.min(window.width - menuWidth - Spacing.three, x + width - menuWidth)),
+        top:
+          y + height + menuHeight <= window.height - BottomTabInset
+            ? y + height + Spacing.one
+            : Math.max(Spacing.three, y - menuHeight - Spacing.one),
+      });
+    });
+    onListMenuOpenChange?.(true);
   };
   return (
     <>
       <View
         style={[
           layout === 'grid' ? styles.libraryGridCard : styles.bookCard,
-          listOverflow && listMenuOpen && styles.bookCardMenuOpen,
         ]}>
         <Pressable
-          accessibilityLabel={`View adaptation comparison for ${book.title}`}
+          accessibilityLabel={`View premise for ${book.title}`}
           accessibilityHint={
             onSummaryLongPress
               ? 'Long press and drag to reorder this card'
@@ -206,7 +241,7 @@ export function CompactBookCard({
           onPress={() => {
             if (onSummaryPress?.() === false) return;
             if (listOverflow) onListMenuOpenChange?.(false);
-            openComparison();
+            openPremise();
           }}
           onLongPress={onSummaryLongPress}
           onPressOut={onSummaryPressOut}
@@ -263,24 +298,25 @@ export function CompactBookCard({
               accessibilityRole="button"
               accessibilityLabel={`Read or Watch ${book.title}`}
               accessibilityHint={
-                canViewPremise
+                canViewComparison
                   ? 'Open the book and movie comparison'
                   : 'Comparison is unavailable for this book'
               }
-              accessibilityState={{ disabled: !canViewPremise }}
-              disabled={!canViewPremise}
+              accessibilityState={{ disabled: !canViewComparison }}
+              disabled={!canViewComparison}
               hitSlop={4}
               onPress={openComparison}
               style={({ pressed }) => [
                 styles.libraryCompare,
                 styles.libraryGridAction,
-                !canViewPremise && styles.disabledControl,
+                !canViewComparison && styles.disabledControl,
                 pressed && styles.pressed,
               ]}>
               <LibraryIcon name="bookmark" color="#173E32" size={22} />
             </Pressable>
           ) : null}
           <Pressable
+            ref={menuButtonRef}
             accessibilityRole="button"
             accessibilityLabel={`Recommendation for ${book.title}: ${book.recommendation?.toLowerCase() ?? 'unrated'}`}
             accessibilityHint={
@@ -319,7 +355,7 @@ export function CompactBookCard({
                 void Haptics.selectionAsync().catch((error) =>
                   console.warn('Unable to provide Library menu haptic feedback', error)
                 );
-                onListMenuOpenChange?.(!listMenuOpen);
+                toggleActionMenu();
               }}
               style={({ pressed }) => [
                 styles.libraryMore,
@@ -329,8 +365,21 @@ export function CompactBookCard({
             </Pressable>
           ) : null}
         </View>
-        {layout === 'list' && listOverflow && listMenuOpen ? (
-          <View accessibilityLabel={`Actions for ${book.title}`} style={styles.libraryActionMenu}>
+        {layout === 'list' && listOverflow && listMenuOpen && menuAnchor ? (
+          <Modal
+            animationType="fade"
+            transparent
+            visible
+            onRequestClose={() => onListMenuOpenChange?.(false)}>
+            <View style={styles.libraryActionMenuOverlay}>
+              <Pressable
+                accessibilityLabel={`Close actions for ${book.title}`}
+                onPress={() => onListMenuOpenChange?.(false)}
+                style={styles.libraryActionMenuBackdrop}
+              />
+              <View
+                accessibilityLabel={`Actions for ${book.title}`}
+                style={[styles.libraryActionMenu, menuAnchor]}>
             <Pressable
               accessibilityRole="button"
               accessibilityLabel={`Play ${book.title}`}
@@ -356,8 +405,8 @@ export function CompactBookCard({
             <Pressable
               accessibilityRole="button"
               accessibilityLabel={`Read or Watch ${book.title}`}
-              accessibilityState={{ disabled: !canViewPremise }}
-              disabled={!canViewPremise}
+              accessibilityState={{ disabled: !canViewComparison }}
+              disabled={!canViewComparison}
               onPress={() => {
                 onListMenuOpenChange?.(false);
                 openComparison();
@@ -365,7 +414,7 @@ export function CompactBookCard({
               style={({ pressed }) => [
                 styles.libraryActionMenuRow,
                 styles.libraryActionMenuLastRow,
-                !canViewPremise && styles.disabledControl,
+                !canViewComparison && styles.disabledControl,
                 pressed && styles.pressed,
               ]}>
               <LibraryIcon name="bookmark" color="#173E32" size={20} />
@@ -373,10 +422,21 @@ export function CompactBookCard({
                 Read or Watch
               </ThemedText>
             </Pressable>
-          </View>
+              </View>
+            </View>
+          </Modal>
         ) : null}
       </View>
       {premiseOpen ? (
+        <PremiseDialog
+          title={book.title}
+          isbn13={book.isbn13}
+          text={book.storyPremise}
+          visible
+          onClose={() => setPremiseOpen(false)}
+        />
+      ) : null}
+      {comparisonOpen ? (
         <AdaptationComparisonDialog
           title={book.title}
           movieTitle={book.movieTitle}
@@ -384,7 +444,7 @@ export function CompactBookCard({
           text={book.storyPremise}
           comparison={book.adaptationComparison}
           visible
-          onClose={() => setPremiseOpen(false)}
+          onClose={() => setComparisonOpen(false)}
         />
       ) : null}
     </>

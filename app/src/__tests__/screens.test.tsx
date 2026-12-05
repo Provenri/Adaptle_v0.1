@@ -481,20 +481,20 @@ describe('tab screens', () => {
     await fireEvent.press(screen.getByRole('button', { name: 'Clear recommendation' }));
   });
 
-  it('opens a Library comparison preview without opening recommendations', async () => {
+  it('opens a Library premise preview without opening recommendations or comparisons', async () => {
     const screen = await renderScreen(<LibraryScreen />);
     await fireEvent.press(
-      screen.getByRole('button', { name: /View adaptation comparison for .*Electric Sheep/ })
+      screen.getByRole('button', { name: /View premise for .*Electric Sheep/ })
     );
     expect(Haptics.selectionAsync).toHaveBeenCalledTimes(1);
     expect(
       await screen.findByRole('button', { name: /Story premise: A weary hunter/ })
     ).toBeTruthy();
-    expect(screen.getByText('Different Stories')).toBeTruthy();
-    expect(screen.getByText('Either order')).toBeTruthy();
+    expect(screen.queryByText('Different Stories')).toBeNull();
+    expect(screen.queryByText('Either order')).toBeNull();
     expect(screen.queryByText('REMIX')).toBeNull();
     expect(screen.queryByText('Which would you recommend?')).toBeNull();
-    await fireEvent.press(screen.getByRole('button', { name: 'Close adaptation comparison' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Close premise' }));
     expect(screen.queryByRole('button', { name: /Story premise:/ })).toBeNull();
     await fireEvent.press(
       screen.getByRole('button', { name: /Recommendation for .*Electric Sheep/ })
@@ -596,12 +596,12 @@ describe('tab screens', () => {
     try {
       await fireEvent.press(screen.getByRole('button', { name: 'Show grid view' }));
       await fireEvent.press(
-        screen.getByRole('button', { name: /View adaptation comparison for .*Electric Sheep/ })
+        screen.getByRole('button', { name: /View premise for .*Electric Sheep/ })
       );
       expect(
         await screen.findByRole('button', { name: /Story premise: A weary hunter/ })
       ).toBeTruthy();
-      await fireEvent.press(screen.getByRole('button', { name: 'Close adaptation comparison' }));
+      await fireEvent.press(screen.getByRole('button', { name: 'Close premise' }));
       await fireEvent.press(
         screen.getByRole('button', { name: /Recommendation for .*Electric Sheep/ })
       );
@@ -649,7 +649,7 @@ describe('tab screens', () => {
     }
     await fireEvent.press(
       await screen.findByRole('button', {
-        name: 'View adaptation comparison for Preview Book',
+        name: 'View premise for Preview Book',
       })
     );
     expect(Haptics.selectionAsync).toHaveBeenCalledTimes(1);
@@ -657,7 +657,7 @@ describe('tab screens', () => {
       screen.getByRole('button', { name: `Story premise: ${candidate.storyPremise}` })
     ).toBeTruthy();
     expect(screen.queryByText('Which would you recommend?')).toBeNull();
-    await fireEvent.press(screen.getByRole('button', { name: 'Close adaptation comparison' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Close premise' }));
   });
 
   it('migrates cached reading statuses without losing books or recommendations', async () => {
@@ -1582,7 +1582,7 @@ describe('tab screens', () => {
   it('restores Library scrolling after a long press without a drag', async () => {
     const screen = await renderScreen(<LibraryScreen />);
     const card = screen.getAllByRole('button', {
-      name: /View adaptation comparison for .*Electric Sheep/,
+      name: /View premise for .*Electric Sheep/,
     })[0];
 
     await fireEvent(card, 'longPress', { nativeEvent: { pageY: 300 } });
@@ -1598,7 +1598,7 @@ describe('tab screens', () => {
   it('restores Library scrolling when a drag is cancelled', async () => {
     const screen = await renderScreen(<LibraryScreen />);
     const card = screen.getAllByRole('button', {
-      name: /View adaptation comparison for .*Electric Sheep/,
+      name: /View premise for .*Electric Sheep/,
     })[0];
 
     await fireEvent(card, 'longPress', { nativeEvent: { pageY: 300 } });
@@ -1756,9 +1756,10 @@ describe('compact recommendation heart', () => {
     expect(screen.getByRole('button', { name: 'Play One' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Read or Watch One' })).toBeTruthy();
 
-    await fireEvent.press(screen.getByRole('button', { name: 'More actions for Two' }));
+    await fireEvent.press(screen.getByLabelText('Close actions for One'));
     expect(screen.queryByRole('button', { name: 'Play One' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Read or Watch One' })).toBeNull();
+    await fireEvent.press(screen.getByRole('button', { name: 'More actions for Two' }));
     expect(screen.getByRole('button', { name: 'Play Two' }).props.accessibilityState.disabled).toBe(
       true
     );

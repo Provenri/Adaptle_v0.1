@@ -3,7 +3,7 @@ import { Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
 import { Colors, Depth, Spacing } from '@/constants/theme';
 import type { AdaptationComparison, RecommendedOrder } from '@/data/library-data';
-import { fetchCatalogAdaptationPreview } from '@/lib/supabase';
+import { fetchCatalogAdaptationPreview, fetchCatalogStoryPremise } from '@/lib/supabase';
 import { StoryPremise } from './story-premise';
 import { ThemedText } from './themed-text';
 
@@ -12,6 +12,72 @@ const orderLabels: Record<RecommendedOrder, string> = {
   MOVIE_FIRST: 'Movie first',
   EITHER: 'Either order',
 };
+
+export function PremiseDialog({
+  title,
+  isbn13,
+  text,
+  visible,
+  onClose,
+}: {
+  title: string;
+  isbn13?: string;
+  text?: string;
+  visible: boolean;
+  onClose: () => void;
+}) {
+  const query = useQuery({
+    queryKey: ['catalog-story-premise', isbn13],
+    queryFn: ({ signal }) => {
+      if (!isbn13) throw new Error('An ISBN is required to load the premise.');
+      return fetchCatalogStoryPremise(isbn13, signal);
+    },
+    enabled: visible && !text?.trim() && Boolean(isbn13),
+    staleTime: 5 * 60 * 1000,
+  });
+  const premise = text?.trim() || query.data;
+  return (
+    <Modal animationType="fade" transparent visible={visible} onRequestClose={onClose}>
+      <View style={styles.backdrop}>
+        <View accessibilityViewIsModal style={styles.dialog}>
+          <ScrollView contentContainerStyle={styles.content}>
+            <ThemedText type="smallBold" style={styles.title}>
+              {title}
+            </ThemedText>
+            {premise ? (
+              <StoryPremise text={premise} />
+            ) : query.isError ? (
+              <View style={styles.notice}>
+                <ThemedText accessibilityRole="alert" type="small">
+                  {query.error instanceof Error ? query.error.message : 'Unable to load the premise.'}
+                </ThemedText>
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={() => void query.refetch()}
+                  style={styles.retry}>
+                  <ThemedText type="smallBold">Try again</ThemedText>
+                </Pressable>
+              </View>
+            ) : (
+              <ThemedText type="small" themeColor="textSecondary">
+                {query.isFetching ? 'Loading premise…' : 'The premise is not available yet.'}
+              </ThemedText>
+            )}
+          </ScrollView>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Close premise"
+            onPress={onClose}
+            style={styles.close}>
+            <ThemedText type="smallBold" style={styles.title}>
+              Close
+            </ThemedText>
+          </Pressable>
+        </View>
+      </View>
+    </Modal>
+  );
+}
 
 export function AdaptationComparisonDialog({
   title,
@@ -134,8 +200,6 @@ export function AdaptationComparisonDialog({
     </Modal>
   );
 }
-
-export const PremiseDialog = AdaptationComparisonDialog;
 
 const styles = StyleSheet.create({
   backdrop: {
