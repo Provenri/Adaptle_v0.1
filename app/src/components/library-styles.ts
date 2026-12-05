@@ -67,7 +67,11 @@ export const styles = StyleSheet.create({
   libraryGridItem: { width: '33.333333%', paddingHorizontal: Spacing.one },
   libraryGridCard: { alignItems: 'stretch' },
   libraryGridPoster: { width: '100%' },
-  libraryGridActions: { gap: 0, justifyContent: 'space-between' },
+  libraryGridActions: {
+    gap: 0,
+    justifyContent: 'space-between',
+    marginTop: -Spacing.two,
+  },
   libraryGridAction: {
     flex: 1,
     minHeight: 44,
