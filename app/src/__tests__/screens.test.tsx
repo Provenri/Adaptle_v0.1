@@ -1847,10 +1847,10 @@ describe('compact recommendation heart', () => {
   });
 
   it.each([
-    [null, 'unrated', 'none', '#858783'],
+    [null, 'unrated', 'none', '#173E32'],
     ['BOOK', 'book', '#173E32', '#173E32'],
-    ['MOVIE', 'movie', '#A84732', '#A84732'],
-    ['BOTH', 'both', '#976719', '#976719'],
+    ['MOVIE', 'movie', '#A84732', '#173E32'],
+    ['BOTH', 'both', '#976719', '#173E32'],
   ] as const)(
     'shows %s with the correct heart and accessible state',
     async (value, label, fill, stroke) => {
