@@ -441,7 +441,6 @@ export function CompactBookCard({
           title={book.title}
           movieTitle={book.movieTitle}
           isbn13={book.isbn13}
-          text={book.storyPremise}
           comparison={book.adaptationComparison}
           visible
           onClose={() => setComparisonOpen(false)}

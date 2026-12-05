@@ -83,7 +83,6 @@ export function AdaptationComparisonDialog({
   title,
   movieTitle,
   isbn13,
-  text,
   comparison,
   visible,
   onClose,
@@ -91,7 +90,6 @@ export function AdaptationComparisonDialog({
   title: string;
   movieTitle?: string;
   isbn13?: string;
-  text?: string;
   comparison?: AdaptationComparison;
   visible: boolean;
   onClose: () => void;
@@ -102,10 +100,9 @@ export function AdaptationComparisonDialog({
       if (!isbn13) throw new Error('An ISBN is required to load this adaptation comparison.');
       return fetchCatalogAdaptationPreview(isbn13, signal);
     },
-    enabled: visible && Boolean(isbn13) && (!text?.trim() || !comparison),
+    enabled: visible && Boolean(isbn13) && !comparison,
     staleTime: 5 * 60 * 1000,
   });
-  const premise = text?.trim() || query.data?.storyPremise;
   const resolvedComparison = comparison ?? query.data?.adaptationComparison;
   return (
     <Modal animationType="fade" transparent visible={visible} onRequestClose={onClose}>
@@ -177,14 +174,6 @@ export function AdaptationComparisonDialog({
                   : 'This comparison is not available yet.'}
               </ThemedText>
             )}
-            {premise ? (
-              <View style={styles.premiseSection}>
-                <ThemedText type="smallBold" style={styles.sectionLabel}>
-                  Story premise
-                </ThemedText>
-                <StoryPremise text={premise} />
-              </View>
-            ) : null}
           </ScrollView>
           <Pressable
             accessibilityRole="button"
@@ -259,8 +248,6 @@ const styles = StyleSheet.create({
     padding: Spacing.three,
   },
   verdictLabel: { color: '#60646C' },
-  premiseSection: { gap: Spacing.two },
-  sectionLabel: { color: '#173E32' },
   notice: { gap: Spacing.two },
   retry: { alignItems: 'center', justifyContent: 'center', minHeight: 44 },
   close: { alignItems: 'center', justifyContent: 'center', minHeight: 44, marginTop: Spacing.two },

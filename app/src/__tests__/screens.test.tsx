@@ -1773,6 +1773,7 @@ describe('compact recommendation heart', () => {
     await fireEvent.press(screen.getByRole('button', { name: 'More actions for One' }));
     await fireEvent.press(screen.getByRole('button', { name: 'Read or Watch One' }));
     expect(screen.getByText('Different Stories')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Story premise:/ })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Read or Watch One' })).toBeNull();
     await fireEvent.press(screen.getByRole('button', { name: 'Close adaptation comparison' }));
   });
