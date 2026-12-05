@@ -183,6 +183,9 @@ export function CompactBookCard({
   const canViewPremise = premiseAvailable ?? Boolean(book.storyPremise?.trim());
   const canViewComparison =
     Boolean(book.adaptationComparison) || Boolean(premiseAvailable);
+  const actionIconColor = book.recommendation
+    ? recommendationColors[book.recommendation]
+    : '#858783';
   const openPremise = () => {
     if (!canViewPremise) return;
     void Haptics.selectionAsync().catch((error) =>
@@ -289,7 +292,7 @@ export function CompactBookCard({
                 !onPractice && styles.disabledControl,
                 pressed && styles.pressed,
               ]}>
-              <LibraryIcon name="play" color="#173E32" size={22} />
+              <LibraryIcon name="play" color={actionIconColor} size={22} />
             </Pressable>
             )
           ) : null}
@@ -312,7 +315,7 @@ export function CompactBookCard({
                 !canViewComparison && styles.disabledControl,
                 pressed && styles.pressed,
               ]}>
-              <LibraryIcon name="bookmark" color="#173E32" size={22} />
+              <LibraryIcon name="bookmark" color={actionIconColor} size={22} />
             </Pressable>
           ) : null}
           <Pressable
@@ -399,7 +402,7 @@ export function CompactBookCard({
                 !onPractice && styles.disabledControl,
                 pressed && styles.pressed,
               ]}>
-              <LibraryIcon name="play" color="#173E32" size={20} />
+              <LibraryIcon name="play" color={actionIconColor} size={20} />
               <ThemedText type="smallBold" style={styles.libraryActionMenuText}>
                 Play
               </ThemedText>
@@ -419,7 +422,7 @@ export function CompactBookCard({
                 !canViewComparison && styles.disabledControl,
                 pressed && styles.pressed,
               ]}>
-              <LibraryIcon name="bookmark" color="#173E32" size={20} />
+              <LibraryIcon name="bookmark" color={actionIconColor} size={20} />
               <ThemedText type="smallBold" style={styles.libraryActionMenuText}>
                 Read or Watch
               </ThemedText>
@@ -495,7 +498,13 @@ function LibraryIcon({
           <Circle cx={12} cy={19} r={1.7} fill={color} />
         </>
       ) : (
-        <Polygon points="6,3 21,12 6,21" fill={color} />
+        <Polygon
+          points="6,3 21,12 6,21"
+          fill="none"
+          stroke={color}
+          strokeWidth={1.8}
+          strokeLinejoin="round"
+        />
       )}
     </Svg>
   );
