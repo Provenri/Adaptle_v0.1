@@ -217,7 +217,7 @@ Runtime preparation cases PREP-01–10 are retired; puzzle content is prepared o
 | LIB-14A | Practice action         | Open More and press Play on a playable book.   | The popover closes and Practice launches.                                         |
 | LIB-15 | Incomplete adaptation    | Open More for a book without full puzzle data. | Play is disabled until content is fully playable.                                 |
 | LIB-16 | Long title               | Test the longest available title.              | Layout remains readable without obscuring controls.                               |
-| LIB-17 | List and grid            | Toggle list/grid with filters and search applied. | Both show the same filtered books; list supports reordering. Grid shows separate circular Heart and More controls below each poster. |
+| LIB-17 | List and grid            | Toggle list/grid with filters and search applied. | Both show the same filtered books; list supports reordering. Grid shows translucent circular More at each poster's top-right and Heart at bottom-right. |
 | LIB-18 | Comparison action        | Open More and press Read or Watch.             | The popover closes and the Book/Movie comparison opens without changing the recommendation. |
 | LIB-19 | Single open menu         | Open More for one card, then another card.     | Only one action popover remains open; opening or tapping another card closes the first. |
 | LIB-20 | Premise fallback         | Tap a card with a story premise but no comparison. | The existing premise preview opens from the card or Read or Watch action.        |
