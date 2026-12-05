@@ -1772,7 +1772,9 @@ describe('compact recommendation heart', () => {
     expect(screen.queryByRole('button', { name: 'Play One' })).toBeNull();
     await fireEvent.press(screen.getByRole('button', { name: 'More actions for One' }));
     await fireEvent.press(screen.getByRole('button', { name: 'Read or Watch One' }));
-    expect(screen.getByText('Different Stories')).toBeTruthy();
+    expect(screen.getByText('Read first if…')).toBeTruthy();
+    expect(screen.queryByText('Different Stories')).toBeNull();
+    expect(screen.queryByText('Either order')).toBeNull();
     expect(screen.queryByRole('button', { name: /Story premise:/ })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Read or Watch One' })).toBeNull();
     await fireEvent.press(screen.getByRole('button', { name: 'Close adaptation comparison' }));
@@ -1809,8 +1811,9 @@ describe('compact recommendation heart', () => {
     expect(control.props.accessibilityState.disabled).toBe(false);
     expect(StyleSheet.flatten(control.props.style)).toMatchObject({ height: 44 });
     await fireEvent.press(control);
-    expect(grid.getByText('Different Stories')).toBeTruthy();
-    expect(grid.getByText('Either order')).toBeTruthy();
+    expect(grid.getByText('Read first if…')).toBeTruthy();
+    expect(grid.queryByText('Different Stories')).toBeNull();
+    expect(grid.queryByText('Either order')).toBeNull();
     expect(grid.queryByText('REMIX')).toBeNull();
     expect(Haptics.selectionAsync).toHaveBeenCalledTimes(1);
     await fireEvent.press(grid.getByRole('button', { name: 'Close adaptation comparison' }));

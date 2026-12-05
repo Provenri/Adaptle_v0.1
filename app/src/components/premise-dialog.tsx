@@ -2,16 +2,10 @@ import { useQuery } from '@tanstack/react-query';
 import { Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
 import { Colors, Depth, Spacing } from '@/constants/theme';
-import type { AdaptationComparison, RecommendedOrder } from '@/data/library-data';
+import type { AdaptationComparison } from '@/data/library-data';
 import { fetchCatalogAdaptationPreview, fetchCatalogStoryPremise } from '@/lib/supabase';
 import { StoryPremise } from './story-premise';
 import { ThemedText } from './themed-text';
-
-const orderLabels: Record<RecommendedOrder, string> = {
-  BOOK_FIRST: 'Book first',
-  MOVIE_FIRST: 'Movie first',
-  EITHER: 'Either order',
-};
 
 export function PremiseDialog({
   title,
@@ -80,15 +74,11 @@ export function PremiseDialog({
 }
 
 export function AdaptationComparisonDialog({
-  title,
-  movieTitle,
   isbn13,
   comparison,
   visible,
   onClose,
 }: {
-  title: string;
-  movieTitle?: string;
   isbn13?: string;
   comparison?: AdaptationComparison;
   visible: boolean;
@@ -109,29 +99,8 @@ export function AdaptationComparisonDialog({
       <View style={styles.backdrop}>
         <View accessibilityViewIsModal style={styles.dialog}>
           <ScrollView contentContainerStyle={styles.content}>
-            <View style={styles.heading}>
-              <ThemedText type="smallBold" style={styles.title}>
-                Book ↔ Movie
-              </ThemedText>
-              <ThemedText style={styles.workTitle}>{title}</ThemedText>
-              {movieTitle?.trim() ? (
-                <ThemedText type="small" themeColor="textSecondary">
-                  Film: {movieTitle}
-                </ThemedText>
-              ) : null}
-            </View>
             {resolvedComparison ? (
               <>
-                <View style={styles.summaryRow}>
-                  <View style={styles.badge}>
-                    <ThemedText type="smallBold" style={styles.badgeText}>
-                      {resolvedComparison.badgeLabel}
-                    </ThemedText>
-                  </View>
-                  <ThemedText type="smallBold" style={styles.order}>
-                    {orderLabels[resolvedComparison.recommendedOrder]}
-                  </ThemedText>
-                </View>
                 <View style={styles.reasons}>
                   <View accessibilityLabel="When to read first" style={styles.reasonBook}>
                     <ThemedText type="smallBold" style={styles.reasonLabel}>
@@ -208,24 +177,7 @@ const styles = StyleSheet.create({
     width: '100%',
   },
   content: { gap: Spacing.three },
-  heading: { gap: Spacing.one },
   title: { color: '#173E32' },
-  workTitle: { color: '#17221D', fontSize: 20, fontWeight: '700', lineHeight: 28 },
-  summaryRow: {
-    alignItems: 'center',
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: Spacing.two,
-    justifyContent: 'space-between',
-  },
-  badge: {
-    backgroundColor: '#E6F1ED',
-    borderRadius: 999,
-    paddingHorizontal: Spacing.three,
-    paddingVertical: Spacing.two,
-  },
-  badgeText: { color: '#163C32' },
-  order: { color: '#A84732' },
   reasons: { gap: Spacing.two },
   reasonBook: {
     backgroundColor: '#EDF3EC',

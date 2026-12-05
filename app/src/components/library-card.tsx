@@ -440,8 +440,6 @@ export function CompactBookCard({
       ) : null}
       {comparisonOpen ? (
         <AdaptationComparisonDialog
-          title={book.title}
-          movieTitle={book.movieTitle}
           isbn13={book.isbn13}
           comparison={book.adaptationComparison}
           visible
