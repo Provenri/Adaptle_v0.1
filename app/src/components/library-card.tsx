@@ -341,7 +341,7 @@ export function CompactBookCard({
             <LibraryIcon
               name={book.recommendation ? 'heart' : 'heart-outline'}
               color={book.recommendation ? recommendationColors[book.recommendation] : '#858783'}
-              size={layout === 'grid' ? 22 : 28}
+              size={22}
             />
           </Pressable>
           {layout === 'list' && listOverflow ? (
