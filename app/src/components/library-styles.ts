@@ -68,6 +68,7 @@ export const styles = StyleSheet.create({
   libraryGridCard: { alignItems: 'stretch' },
   libraryGridPoster: { width: '100%' },
   libraryGridActions: {
+    ...Depth.raised,
     backgroundColor: Colors.light.surface,
     borderRadius: 8,
     gap: 0,
