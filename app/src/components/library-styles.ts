@@ -74,7 +74,7 @@ export const styles = StyleSheet.create({
   },
   libraryGridRoundAction: {
     ...Depth.surface,
-    backgroundColor: '#E6F1ED',
+    backgroundColor: Colors.light.surface,
     borderRadius: 999,
     height: 40,
     width: 40,
