@@ -22,7 +22,13 @@ Record these details before starting:
 - Screen size/DPI:
 - Accessibility settings used, if any:
 
-Use the latest internal Android preview or development build supplied by the release coordinator.
+Use the named Android build supplied by the release coordinator:
+
+- **Adaptle Dev** — internal development-client build using staging.
+- **Adaptle Preview** — internal preview APK using staging.
+- **Adaptle** — Google Play closed-test build using production.
+
+All three are expected to coexist on one Android device. Confirm the launcher name before testing.
 For shared-practice web checks, use a private browsing window where possible.
 
 ## 3. Test objectives
@@ -94,6 +100,9 @@ Do not use real confidential information in the contact form or notes.
 | INST-04 | Four tabs       | Inspect the bottom navigation.                 | Exactly Play, Library, Find, and Profile are visible.                                                     |
 | INST-05 | Orientation     | Rotate the device if rotation is available.    | Content remains usable; app returns cleanly to portrait. Report severe clipping or inaccessible controls. |
 | INST-06 | Return launch   | Kill and reopen the app.                       | Landing/progress state is stable and existing local data survives.                                        |
+| INST-07 | Coexisting installs | Install Dev, Preview, and closed-test Adaptle on the same Android device. | All three launcher entries remain installed and keep separate local data and anonymous sessions. |
+| INST-08 | Install isolation | Reinstall or update Preview while Dev and closed-test Adaptle remain installed. | Dev and the Play build are not replaced; Preview alone updates. |
+| INST-09 | Variant link routing | Open a shared link and Continue in Adaptle from each internal variant. | The link opens the intended build scheme, not a different installed variant. |
 
 ## 7A. Book and movie adaptation comparisons
 

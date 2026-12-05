@@ -1,9 +1,13 @@
 import { Platform, Share } from 'react-native';
+import Constants from 'expo-constants';
 
 const WEB_APP_URL = 'https://adaptle.app';
-const APP_SCHEME = 'adaptle';
-const ANDROID_PACKAGE = 'com.provenri.adaptle';
-const ANDROID_STORE_URL = `https://play.google.com/store/apps/details?id=${ANDROID_PACKAGE}`;
+const configuredScheme = Constants.expoConfig?.scheme;
+const APP_SCHEME = (
+  Array.isArray(configuredScheme) ? configuredScheme[0] : configuredScheme
+) ?? 'adaptle';
+const PLAY_ANDROID_PACKAGE = 'com.provenri.adaptle';
+const ANDROID_STORE_URL = `https://play.google.com/store/apps/details?id=${PLAY_ANDROID_PACKAGE}`;
 
 export function normalizeIsbn13(value: string): string | null {
   const digits = value.replace(/[^0-9]/g, '');

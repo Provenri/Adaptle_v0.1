@@ -47,7 +47,7 @@ describe('practice sharing', () => {
   });
 
   it('provides a full-app deep link and Android store fallback', () => {
-    expect(fullAppDeepLink()).toBe('adaptle:///');
+    expect(fullAppDeepLink()).toMatch(/^(adaptle|adaptle-dev|adaptle-preview):\/\/\/$/);
     const fallback = appStoreFallbackUrl();
     if (fallback) expect(fallback).toContain('com.provenri.adaptle');
   });
