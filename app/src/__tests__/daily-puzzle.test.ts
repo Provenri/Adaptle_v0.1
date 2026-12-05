@@ -1,10 +1,18 @@
 import {
   PuzzleUnavailableError,
   buildDailyPuzzle,
+  fetchAdaptationPractice,
   shouldResolvePracticeAdaptation,
   type CatalogRow,
   type ThreadRow,
 } from '@/lib/daily-puzzle';
+
+const mockGetSupabaseClient = jest.fn();
+
+jest.mock('@/lib/supabase', () => ({
+  getSupabaseClient: () => mockGetSupabaseClient(),
+  initializeAnonymousSession: jest.fn(async () => undefined),
+}));
 
 jest.mock('react-native-mmkv', () => {
   const values = new Map<string, string>();
@@ -50,6 +58,74 @@ const thread: ThreadRow = {
   decoy_2_category: 'The Plot',
   decoy_2_detail: 'Time-loop mystery',
 };
+
+describe('practice premise choices', () => {
+  function mockCatalog(target: CatalogRow, fallback: { data: CatalogRow[] | null; error: unknown }) {
+    const targetQuery = {
+      eq: jest.fn().mockReturnThis(),
+      abortSignal: jest.fn().mockReturnThis(),
+      maybeSingle: jest.fn().mockResolvedValue({ data: target, error: null }),
+    };
+    const fallbackQuery = {
+      neq: jest.fn().mockReturnThis(),
+      not: jest.fn().mockReturnThis(),
+      limit: jest.fn().mockReturnThis(),
+      abortSignal: jest.fn().mockResolvedValue(fallback),
+    };
+    const from = jest
+      .fn()
+      .mockReturnValueOnce({ select: () => targetQuery })
+      .mockReturnValueOnce({ select: () => fallbackQuery });
+    mockGetSupabaseClient.mockReturnValue({ from });
+    return { from, targetQuery, fallbackQuery };
+  }
+
+  it('uses the tailored alternatives with only the target catalogue request', async () => {
+    const decoys = ['A different premise.', 'Another different premise.'];
+    const target = { ...books[0], premise_decoys: decoys };
+    const { from, targetQuery } = mockCatalog(target, { data: [], error: null });
+    const signal = new AbortController().signal;
+    const practice = await fetchAdaptationPractice(
+      target.isbn13,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      signal
+    );
+
+    expect(from).toHaveBeenCalledTimes(1);
+    expect(targetQuery.abortSignal).toHaveBeenCalledWith(signal);
+    expect(practice.correctChoiceId).toBe(`${target.isbn13}-premise`);
+    expect(practice.choices.map((choice) => choice.label)).toEqual(
+      expect.arrayContaining([target.premise_short, ...decoys])
+    );
+    expect(practice.choices).toHaveLength(3);
+  });
+
+  it.each([
+    null,
+    ['Same alternative', ' same  alternative '],
+    [books[0].premise_short, 'Another alternative'],
+    [' ', 'Another alternative'],
+  ])('fetches catalogue alternatives when stored alternatives are invalid: %s', async (decoys) => {
+    const target = { ...books[0], premise_decoys: decoys };
+    const { from } = mockCatalog(target, { data: books.slice(1, 3), error: null });
+    const practice = await fetchAdaptationPractice(target.isbn13);
+
+    expect(from).toHaveBeenCalledTimes(2);
+    expect(practice.choices.map((choice) => choice.label)).toEqual(
+      expect.arrayContaining([target.premise_short, books[1].premise_short, books[2].premise_short])
+    );
+    expect(practice.choices).toHaveLength(3);
+  });
+
+  it('propagates fallback catalogue errors when tailored alternatives are unavailable', async () => {
+    const error = new Error('Catalogue unavailable');
+    mockCatalog(books[0], { data: null, error });
+    await expect(fetchAdaptationPractice(books[0].isbn13)).rejects.toBe(error);
+  });
+});
 
 describe('production daily puzzle mapping', () => {
   it('only resolves practice fallbacks for adaptation lookup failures', () => {

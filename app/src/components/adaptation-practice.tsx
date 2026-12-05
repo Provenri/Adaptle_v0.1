@@ -23,6 +23,7 @@ export function AdaptationPractice({
   tmdbId,
   savedInLibrary = false,
   recommendation,
+  embedded = false,
   onClose,
 }: {
   isbn13: string;
@@ -31,6 +32,7 @@ export function AdaptationPractice({
   tmdbId?: number;
   savedInLibrary?: boolean;
   recommendation?: Recommendation | null;
+  embedded?: boolean;
   onClose: () => void;
 }) {
   const query = useQuery({
@@ -84,13 +86,16 @@ export function AdaptationPractice({
   }, [hintsUsed, query.data, savePracticeScore, selected]);
 
   if (query.isPending) {
-    return <PracticeStatus text="Preparing adaptation practice…" onClose={onClose} />;
+    return (
+      <PracticeStatus text="Preparing adaptation practice…" onClose={onClose} embedded={embedded} />
+    );
   }
   if (query.isError || !query.data) {
     return (
       <PracticeStatus
         text={query.error instanceof Error ? query.error.message : 'Practice is unavailable.'}
         onClose={onClose}
+        embedded={embedded}
       />
     );
   }
@@ -155,7 +160,9 @@ export function AdaptationPractice({
   ) : undefined;
 
   return (
-    <ScrollView ref={scrollView} contentContainerStyle={styles.content}>
+    <ScrollView
+      ref={scrollView}
+      contentContainerStyle={[styles.content, embedded && styles.embeddedContent]}>
       <ResultAnnouncement
         message={
           selected
@@ -193,9 +200,17 @@ export function AdaptationPractice({
   );
 }
 
-function PracticeStatus({ text, onClose }: { text: string; onClose: () => void }) {
+function PracticeStatus({
+  text,
+  onClose,
+  embedded,
+}: {
+  text: string;
+  onClose: () => void;
+  embedded: boolean;
+}) {
   return (
-    <View style={styles.status}>
+    <View style={[styles.status, embedded && styles.embeddedContent]}>
       <ThemedText type="subtitle" style={styles.centered}>
         {text}
       </ThemedText>
@@ -230,13 +245,15 @@ function PracticeButton({
 }
 
 const styles = StyleSheet.create({
-  content: { gap: Spacing.three, padding: Spacing.four },
+  content: { gap: Spacing.three, padding: Spacing.four, paddingHorizontal: Spacing.three },
+  embeddedContent: { paddingHorizontal: 0 },
   status: {
     alignItems: 'center',
     flex: 1,
     gap: Spacing.four,
     justifyContent: 'center',
     padding: Spacing.four,
+    paddingHorizontal: Spacing.three,
   },
   label: { color: '#117579', letterSpacing: 0.8, textTransform: 'uppercase' },
   centered: { textAlign: 'center' },

@@ -1,56 +1,26 @@
-# Welcome to your Expo app 👋
+# Adaptle app
 
-This is an [Expo](https://expo.dev) project created with [`create-expo-app`](https://www.npmjs.com/package/create-expo-app).
+Expo Router and React Native app for Adaptle's daily book-to-screen puzzle, Library, Find, and Profile. See [Adaptle.md](../Adaptle.md) for product and data behavior and [DESIGN.md](../DESIGN.md) for the UI specification.
 
-## Get started
+## Local setup
 
-1. Install dependencies
+Run commands from this directory:
 
-   ```bash
-   npm install
-   ```
+1. Install dependencies with `npm install`.
+2. Copy `.env.example` to `.env` and configure the public Supabase URL and anonymous key for the intended project. Anonymous sign-in must be enabled there. Configure the public Impressum values before publishing that page.
+3. Use a compatible Expo development build for native testing; this app uses native dependencies that are not necessarily available in Expo Go.
+4. Start the development server with `npx expo start`. For a remote device connection, use `npx expo start --tunnel`.
 
-2. Start the app
+Variables prefixed `EXPO_PUBLIC_` are embedded in the client. Never put service-role keys, provider API keys, or other secrets in them or commit local `.env` files.
 
-   ```bash
-   npx expo start
-   ```
+Routes live in [`src/app`](./src/app/); shared components, data, and providers live under [`src`](./src/).
 
-In the output, you'll find options to open the app in a
-
-- [development build](https://docs.expo.dev/develop/development-builds/introduction/)
-- [Android emulator](https://docs.expo.dev/workflow/android-studio-emulator/)
-- [iOS simulator](https://docs.expo.dev/workflow/ios-simulator/)
-- [Expo Go](https://expo.dev/go), a limited sandbox for trying out app development with Expo
-
-You can start developing by editing the files inside the **src/app** directory. This project uses [file-based routing](https://docs.expo.dev/router/introduction).
-
-## Get a fresh project
-
-When you're ready, run:
+## Validation
 
 ```bash
-npm run reset-project
+npm run typecheck
+npm run lint
+npm test -- --runInBand
 ```
 
-This command will move the starter code to the **example** directory and create a blank **src/app** directory where you can start developing.
-
-### Other setup steps
-
-- To set up ESLint for linting, run `npx expo lint`, or follow our guide on ["Using ESLint and Prettier"](https://docs.expo.dev/guides/using-eslint/)
-- If you'd like to set up unit testing, follow our guide on ["Unit Testing with Jest"](https://docs.expo.dev/develop/unit-testing/)
-- Learn more about the TypeScript setup in this template in our guide on ["Using TypeScript"](https://docs.expo.dev/guides/typescript/)
-
-## Learn more
-
-To learn more about developing your project with Expo, look at the following resources:
-
-- [Expo documentation](https://docs.expo.dev/): Learn fundamentals, or go into advanced topics with our [guides](https://docs.expo.dev/guides).
-- [Learn Expo tutorial](https://docs.expo.dev/tutorial/introduction/): Follow a step-by-step tutorial where you'll create a project that runs on Android, iOS, and the web.
-
-## Join the community
-
-Join our community of developers creating universal apps.
-
-- [Expo on GitHub](https://github.com/expo/expo): View our open source platform and contribute.
-- [Discord community](https://chat.expo.dev): Chat with Expo users and ask questions.
+See [RELEASE_CHECKLIST.md](../RELEASE_CHECKLIST.md) for release configuration, backend checks, builds, and deployment. The starter `reset-project` script replaces or removes app source; it is not part of Adaptle setup.

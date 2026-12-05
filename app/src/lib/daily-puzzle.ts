@@ -159,22 +159,24 @@ export async function fetchAdaptationPractice(
   }
   const targetDetails = toRoundDetails(target as CatalogRow);
 
-  const { data: decoyRows, error: decoyError } = await supabase
-    .from('catalog_items')
-    .select(select)
-    .neq('isbn13', target.isbn13)
-    .not('tmdb_id', 'is', null)
-    .not('premise_short', 'is', null)
-    .not('premise_keywords', 'is', null)
-    .limit(30)
-    .abortSignal(requestSignal);
-  if (decoyError) throw decoyError;
-  const validDecoys = (decoyRows as CatalogRow[]).filter(hasPremiseChoice);
-  if (validDecoys.length < 2)
-    throw new PuzzleUnavailableError('Practice choices are not ready yet.');
-
+  let selected = tailoredPremiseDecoys(target as CatalogRow);
+  if (!selected) {
+    const { data: decoyRows, error: decoyError } = await supabase
+      .from('catalog_items')
+      .select(select)
+      .neq('isbn13', target.isbn13)
+      .not('tmdb_id', 'is', null)
+      .not('premise_short', 'is', null)
+      .not('premise_keywords', 'is', null)
+      .limit(30)
+      .abortSignal(requestSignal);
+    if (decoyError) throw decoyError;
+    const validDecoys = (decoyRows as CatalogRow[]).filter(hasPremiseChoice);
+    if (validDecoys.length < 2)
+      throw new PuzzleUnavailableError('Practice choices are not ready yet.');
+    selected = selectPremiseDecoys(target as CatalogRow, validDecoys, `${isbn13}:practice`);
+  }
   const correct = toPremiseChoice(target as CatalogRow);
-  const selected = selectPremiseDecoys(target as CatalogRow, validDecoys, `${isbn13}:practice`);
 
   return {
     details: targetDetails,
@@ -386,6 +388,8 @@ function selectPremiseDecoys(
   candidates: CatalogRow[],
   seed: string
 ): GameChoice[] {
+  const tailored = tailoredPremiseDecoys(target);
+  if (tailored) return tailored;
   const correctLabel = normalizeCatalogLabel(requirePremise(target.premise_short));
   const eligible = candidates
     .filter((candidate) => candidate.isbn13 !== target.isbn13)
@@ -397,22 +401,6 @@ function selectPremiseDecoys(
     );
   const selected: GameChoice[] = [];
   const seenLabels = new Set([correctLabel.toLowerCase()]);
-  const tailored = readPremiseDecoys(target.premise_decoys)
-    .filter((label) => normalizeCatalogLabel(label).toLowerCase() !== correctLabel.toLowerCase())
-    .filter(
-      (label, index, labels) =>
-        labels.findIndex(
-          (candidate) =>
-            normalizeCatalogLabel(candidate).toLowerCase() ===
-            normalizeCatalogLabel(label).toLowerCase()
-        ) === index
-    );
-  if (tailored.length === 2) {
-    return tailored.map((label, index) => ({
-      id: `${target.isbn13}-premise-decoy-${index + 1}`,
-      label,
-    }));
-  }
   const ordered = [
     ...shuffleChoices(
       eligible.filter((candidate) => candidate.genre === target.genre).map(toPremiseChoice),
@@ -434,6 +422,27 @@ function selectPremiseDecoys(
     throw new PuzzleUnavailableError('Premise choices are not ready yet.');
   }
   return selected;
+}
+
+function tailoredPremiseDecoys(target: CatalogRow): GameChoice[] | null {
+  const correctLabel = normalizeCatalogLabel(requirePremise(target.premise_short));
+  const tailored = readPremiseDecoys(target.premise_decoys)
+    .filter((label) => normalizeCatalogLabel(label).toLowerCase() !== correctLabel.toLowerCase())
+    .filter(
+      (label, index, labels) =>
+        labels.findIndex(
+          (candidate) =>
+            normalizeCatalogLabel(candidate).toLowerCase() ===
+            normalizeCatalogLabel(label).toLowerCase()
+        ) === index
+    );
+  if (tailored.length === 2) {
+    return tailored.map((label, index) => ({
+      id: `${target.isbn13}-premise-decoy-${index + 1}`,
+      label,
+    }));
+  }
+  return null;
 }
 
 function readPremiseDecoys(value: unknown): string[] {

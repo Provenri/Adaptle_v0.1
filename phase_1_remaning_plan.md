@@ -1,5 +1,7 @@
 # Phase 1 Remaining Plan
 
+> **Historical Phase 1 plan:** The checklist and checkpoint below reflect an earlier stage, not a current list of remaining work. Scanner, reading-status, external search, and actor-question references are superseded. See [Adaptle.md](./Adaptle.md) for current behavior and [RELEASE_CHECKLIST.md](./RELEASE_CHECKLIST.md) for release and deployment verification. Do not treat the old checkpoint as proof of the present deployment or release state.
+
 ## 1. Configure Supabase
 
 Required: project reference, Supabase URL, anon key, access token, and TMDB API key.
@@ -109,7 +111,7 @@ Test on a physical Android device through Expo Go:
 
 The first blocker is Supabase and credential configuration; the remaining Phase 1 work can then be completed end-to-end.
 
-## Current completion checkpoint
+## Historical completion checkpoint
 
 - Supabase project linked and migrations verified.
 - Edge Functions deployed and smoke-tested.

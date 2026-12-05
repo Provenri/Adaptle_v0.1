@@ -200,7 +200,7 @@ function DailyGame({
     return (
       <ThemedView style={styles.root}>
         <SafeAreaView style={styles.safeArea}>
-          <ScrollView contentContainerStyle={styles.content}>
+          <ScrollView contentContainerStyle={styles.content} testID="scorecard-scroll-view">
             <View style={styles.headingRow}>
               <View style={styles.brandRow}>
                 <View style={styles.headerLogoSlot}>
@@ -275,7 +275,10 @@ function DailyGame({
       <SafeAreaView style={styles.safeArea}>
         <ScrollView
           ref={scrollView}
-          contentContainerStyle={styles.content}
+          contentContainerStyle={[
+            styles.content,
+            state.phase !== 'complete' && styles.activeContent,
+          ]}
           showsVerticalScrollIndicator={false}
           testID="play-scroll-view">
           <ResultAnnouncement
@@ -843,6 +846,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     maxWidth: MaxContentWidth,
     padding: Spacing.four,
+    paddingHorizontal: Spacing.three,
     width: '100%',
   },
   statusPanel: {
@@ -867,6 +871,7 @@ const styles = StyleSheet.create({
     padding: Spacing.four,
     paddingBottom: BottomTabInset + Spacing.six,
   },
+  activeContent: { paddingHorizontal: Spacing.three },
   headingRow: {
     alignItems: 'center',
     flexDirection: 'row',

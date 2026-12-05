@@ -174,6 +174,7 @@ export default function SharedPracticeScreen() {
                 onClose={close}
                 title={title}
                 tmdbId={tmdbId}
+                embedded
               />
             </ScrollView>
           ) : (
@@ -198,7 +199,13 @@ export default function SharedPracticeScreen() {
 const styles = StyleSheet.create({
   root: { alignItems: 'center', flex: 1 },
   safeArea: { flex: 1, width: '100%' },
-  scrollContent: { alignSelf: 'center', gap: Spacing.three, maxWidth: 800, padding: Spacing.four },
+  scrollContent: {
+    alignSelf: 'center',
+    gap: Spacing.three,
+    maxWidth: 800,
+    padding: Spacing.four,
+    paddingHorizontal: Spacing.three,
+  },
   header: { gap: Spacing.one },
   eyebrow: { color: '#117579', letterSpacing: 1.2 },
   description: { lineHeight: 20 },
@@ -248,5 +255,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     maxWidth: 560,
     padding: Spacing.four,
+    paddingHorizontal: Spacing.three,
   },
 });

@@ -42,7 +42,10 @@ export default function ProfileScreen() {
   return (
     <PageTransition style={styles.root}>
       <SafeAreaView style={styles.safeArea}>
-        <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
+        <ScrollView
+          contentContainerStyle={styles.content}
+          showsVerticalScrollIndicator={false}
+          testID="profile-scroll-view">
           <View style={styles.headingRow}>
             <View style={styles.brandRow}>
               <View style={styles.headerLogoSlot}>
@@ -227,6 +230,7 @@ const styles = StyleSheet.create({
   content: {
     gap: Spacing.three,
     padding: Spacing.four,
+    paddingHorizontal: Spacing.three,
     paddingBottom: BottomTabInset + Spacing.six,
   },
   headingRow: { minHeight: 56, justifyContent: 'center' },

@@ -152,7 +152,7 @@ export default function LibraryScreen() {
           ref={listRef}
           testID="library-list"
           numColumns={viewMode === 'grid' ? 3 : 1}
-          contentContainerStyle={[styles.content, viewMode === 'grid' && styles.libraryGridContent]}
+          contentContainerStyle={styles.content}
           keyboardShouldPersistTaps="handled"
           onContentSizeChange={(_width, height) => {
             contentHeight.current = height;

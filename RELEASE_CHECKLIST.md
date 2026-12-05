@@ -37,10 +37,8 @@ Verify:
 - Apply and verify `20261128220000_add_practice_scores.sql` before deploying practice points in Profile totals; verify RLS for personal practice history.
 - Apply `20261201090000_add_library_recommendations.sql` and `20261201100000_remove_library_reading_status.sql` for the status-free client. The latter permanently removes historical reading statuses and breaks older clients that read or write them: coordinate the rollout and upgrade or retire older clients first. Verify owner-only RLS, existing books remain saved and unrated unless already recommended, and recommendation changes survive offline sync.
 - Before releasing the saved-book update client, apply `20261201113000_library_adaptation_updates.sql` and deploy `refresh-library-adaptation` with `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, and `TMDB_API_KEY` available server-side. Verify authenticated ownership, Wikidata-backed verification, cancellation fencing for both update types, transactional recommendation transfer, and retry after interruption on a non-production project. Do not grant clients direct catalog updates. Deploy backend changes only with separate approval.
-- Verify the private cover bucket remains inaccessible to clients, sampled signed cover URLs expire, and blocked ISBNs always use typographic covers.
-- Verify each ready ISBN has signed 150px and 300px WebP variants and that the original remains private.
-- Review pending cover images before approving them. The client must never receive pending-review cover URLs.
-- Schedule the service-only ISBN cover cleanup function and test the ISBN block operation against a non-user-facing sample.
+- The current client does not use external publisher covers or signed book-cover URLs. Verify publisher covers are not requested or displayed and that poster/typographic fallbacks work as appropriate.
+- The `20261129113000_remove_external_book_cover_storage.sql` migration removes the old cover metadata table and associated functions; it does not itself establish that old Storage objects, buckets, or deployed Edge Functions have been removed. Before release, inspect the target environment and verify any legacy cover assets remain inaccessible to clients. Plan and approve any necessary cleanup separately; do not delete stored objects or deployed functions without authorization.
 - Every future scheduled day has exactly five playable books, a 3 recent / 2 older mix, and exactly one eligible Common Thread; use `hybrid-schedule` and `generate-schedule-threads` before any schedule apply.
 - Anonymous authentication is enabled.
 - `booksearch-proxy` and `tmdb-proxy` are active. Runtime Find no longer uses external book APIs or LLM services.
@@ -79,6 +77,7 @@ The EAS production environment must contain only:
 - The `/privacy` route is standalone and must not render inside the Play/My Library tab navigator.
 - Before Play Console submission, verify the URL returns HTTP 200, stays on `/privacy` after hydration, and displays `contact@adaptle.app`.
 - Review Google Play Data safety and, if releasing on iOS, App Store privacy disclosures against the current data flows and public policy, including recommendations, anonymous identifiers, and third-party lookups.
+- Review the privacy policy with appropriate legal guidance, confirm its effective date matches the approved rollout date, and verify the deployed policy matches the approved source. Check the browser-storage, sharing, and Popular disclosures against the target environment.
 - Redeploy after policy-content changes:
 
 ```bash

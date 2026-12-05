@@ -124,7 +124,7 @@ components:
 
 ## Layout
 
-- Standard mobile page padding is 24px for general play/library content and 16px inside nested cards.
+- Standard mobile page horizontal padding is 16px. The Puzzle welcome and puzzle scorecard retain 24px page padding; nested card padding is unchanged.
 - The shared spacing scale is 2, 4, 8, 16, 24, 32, and 64px.
 - Major screen content gaps are 16–24px; controls and list rows commonly use 8px.
 - Keep interactive content clear of the floating tab bar: use the existing `BottomTabInset` plus 64px or an equivalent safe bottom inset.

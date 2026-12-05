@@ -280,8 +280,14 @@ describe('tab screens', () => {
   });
 
   it('renders the Play screen', async () => {
-    const { getAllByText, getByLabelText, getByText, queryByLabelText, queryByText } =
+    const { getAllByText, getByLabelText, getByTestId, getByText, queryByLabelText, queryByText } =
       await renderScreen(<PlayScreen />);
+    expect(
+      StyleSheet.flatten(getByTestId('play-scroll-view').props.contentContainerStyle)
+    ).toMatchObject({
+      paddingHorizontal: 16,
+      padding: 24,
+    });
     expect(queryByText(/ADAPTLE #/)).toBeNull();
     expect(queryByLabelText('Round progress: 1 of 5 main rounds, 3 points available')).toBeNull();
     expect(getByLabelText('Round 1 of 5, 3 points available')).toBeTruthy();
@@ -392,6 +398,13 @@ describe('tab screens', () => {
     expect(screen.getByText('17 / 18 PTS')).toBeTruthy();
     expect(screen.getByText(/I scored 17\/18 📖🎬/)).toBeTruthy();
     expect(screen.getByLabelText('Adaptle Daily complete header')).toBeTruthy();
+    expect(
+      StyleSheet.flatten(screen.getByTestId('scorecard-scroll-view').props.contentContainerStyle)
+    ).toMatchObject({ padding: 24 });
+    expect(
+      StyleSheet.flatten(screen.getByTestId('scorecard-scroll-view').props.contentContainerStyle)
+        .paddingHorizontal
+    ).toBeUndefined();
     expect(screen.queryByRole('progressbar')).toBeNull();
     expect(screen.queryByText(/books? saved to your shelf today/)).toBeNull();
     expect(screen.queryByRole('button', { name: 'Like daily score' })).toBeNull();
@@ -416,6 +429,9 @@ describe('tab screens', () => {
     expect(screen.queryByText('1 playable')).toBeNull();
     expect(screen.getByText('Do Androids Dream of Electric Sheep?')).toBeTruthy();
     expect(screen.getByText('Film: Blade Runner (1982)')).toBeTruthy();
+    expect(
+      StyleSheet.flatten(screen.getByTestId('library-list').props.contentContainerStyle)
+    ).toMatchObject({ padding: 24, paddingHorizontal: 16 });
     expect(screen.queryByText('Director unavailable')).toBeNull();
     expect(screen.queryByText('SOURCE BOOK')).toBeNull();
     expect(screen.queryByText('SCREEN')).toBeNull();
@@ -487,6 +503,9 @@ describe('tab screens', () => {
         search.parent?.children.indexOf(search) ?? -1
       );
       await fireEvent.press(toggle);
+      expect(
+        StyleSheet.flatten(screen.getByTestId('library-list').props.contentContainerStyle)
+      ).toMatchObject({ padding: 24, paddingHorizontal: 16 });
       const tiles = screen.getAllByTestId(/^library-book-/);
       expect(tiles).toHaveLength(4);
       expect(tiles[0].parent).toBe(tiles[1].parent);
@@ -660,6 +679,9 @@ describe('tab screens', () => {
 
   it('shows the guest identity and legal links on Profile', async () => {
     const screen = await renderScreen(<ProfileScreen />);
+    expect(
+      StyleSheet.flatten(screen.getByTestId('profile-scroll-view').props.contentContainerStyle)
+    ).toMatchObject({ padding: 24, paddingHorizontal: 16 });
     expect(await screen.findByText('Atticus 550')).toBeTruthy();
     expect(await screen.findByText('00000000-0000-4000-8000-000000000001')).toBeTruthy();
     expect(screen.getByText('GUEST')).toBeTruthy();
@@ -1525,7 +1547,7 @@ describe('tab screens', () => {
     const screen = await render(<PrivacyPolicyScreen />, { wrapper: AppDataProvider });
 
     expect(screen.getByText('Privacy Policy')).toBeTruthy();
-    expect(screen.getByText(/Effective 1 December 2026/)).toBeTruthy();
+    expect(screen.getByText(/Effective 5 December 2026/)).toBeTruthy();
     expect(screen.getByText(/Like or Dislike selections/)).toBeTruthy();
     expect(screen.getByText(/movie recommendations/)).toBeTruthy();
     expect(screen.getByText(/receives book titles to search/)).toBeTruthy();
@@ -1534,6 +1556,12 @@ describe('tab screens', () => {
     expect(screen.getByText(/Anthropic privacy/)).toBeTruthy();
     expect(screen.getByText(/does not use a barcode scanner or camera/)).toBeTruthy();
     expect(screen.getByText(/not forwarded to external book-search or AI providers/)).toBeTruthy();
+    expect(screen.getByText(/MMKV uses browser local storage/)).toBeTruthy();
+    expect(screen.getByText(/link includes the book.s ISBN/)).toBeTruthy();
+    expect(screen.getByText(/date, score, round results, streak/)).toBeTruthy();
+    expect(screen.getByText(/at least five users saved that book/)).toBeTruthy();
+    expect(screen.getByText(/clear Adaptle.s site data in your browser/)).toBeTruthy();
+    expect(screen.getByText(/may prevent you from accessing that account again/)).toBeTruthy();
     expect(screen.getAllByText(/contact@adaptle\.app/).length).toBeGreaterThan(0);
     fireEvent.press(screen.getByRole('button', { name: 'Request data deletion' }));
     expect(openUrl).toHaveBeenCalledWith(

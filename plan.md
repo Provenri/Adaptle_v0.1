@@ -1,8 +1,10 @@
 # Adaptle — Implementation Plan
 
+> **Historical implementation plan:** The Phase 0/1 tasks and assumptions below record the original approach, not the current app or deployment status. They include superseded two-tab navigation, reading statuses, scanning, external search, runtime preparation, and region/scheduler details. For current behavior see [Adaptle.md](./Adaptle.md) and [DESIGN.md](./DESIGN.md); use [RELEASE_CHECKLIST.md](./RELEASE_CHECKLIST.md) for current release checks. Phase 2/3 and branching sections below remain proposals, not implemented commitments.
+
 ## Problem & Approach
 
-The repository contains only the product blueprint ([Adaptle.md](/workspaces/Adaptle_v0.1/Adaptle.md)). We will build the full product from scratch:
+At the start of this plan, the repository contained only the product blueprint ([Adaptle.md](./Adaptle.md)). The original approach was to build the product from scratch:
 
 - **Frontend:** Expo (Managed Workflow + Expo Router) + TypeScript, Android-first dev loop via Expo Go (tunnel mode from Codespaces), with iOS/Web builds kept green.
 - **Backend:** Supabase (Frankfurt `eu-central-1`) — Postgres schema, RLS, anonymous auth, `pg_cron` daily publisher, Deno Edge Functions proxying TMDB/Open Library.
@@ -90,7 +92,7 @@ Repository layout:
 
 ---
 
-## Phase 2 — Retention & Polish (scaffolding + implementation where no external blockers)
+## Phase 2 — Retention & Polish (proposed)
 
 - **Push notifications:** `expo-notifications` daily reminder (local scheduled notification at launch; Expo Push via Supabase later).
 - **Reader DNA:** attribute bars computed client-side from saved-book genres; new section in My Library.
@@ -98,13 +100,13 @@ Repository layout:
 - **Why read it?:** three pre-seeded factual editorial reasons plus up to three editable private user reasons per saved book. Editorial reasons are generated offline; user edits sync through MMKV and the mutation queue.
 - **Archive replay:** a “Play another Adaptle” archive mode for past puzzles. Archived plays never reset today's result, never inflate today's daily score, and use separate replay history. Keep today's completed puzzle single-play in production; the development-only "Replay today" action remains QA-only.
 
-## Phase 3 — Monetization (scaffolding only)
+## Phase 3 — Monetization (proposed)
 
 - Feature-flag framework (`app_config` table + local overrides).
 - **Adaptle Plus** gating: archive puzzle screen (locked state), streaming release alerts stub, paywall placeholder screen.
 - TMDB commercial-license checklist documented in README; no payment SDK integration yet (needs store accounts).
 
-## Branching Strategy After Phase 1
+## Proposed Branching Strategy After Phase 1
 
 ### Git
 
@@ -146,7 +148,9 @@ Match each build profile and Expo Update channel to its intended environment.
 
 ---
 
-## Todos (tracked in SQL)
+## Historical Todos
+
+These are the original planning dependencies, not a live task list or evidence of current completion.
 
 | # | ID | Depends on |
 |---|----|------------|

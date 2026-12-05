@@ -13,7 +13,7 @@ import { LEGAL_CONFIG } from '@/lib/legal';
 import { useStandaloneBack } from '@/hooks/use-standalone-back';
 
 const CONTACT_EMAIL = LEGAL_CONFIG.contactEmail;
-const EFFECTIVE_DATE = '1 December 2026';
+const EFFECTIVE_DATE = '5 December 2026';
 
 export default function PrivacyPolicyScreen() {
   return <PrivacyPolicyContent onBack={useStandaloneBack()} />;
@@ -108,12 +108,20 @@ export function PrivacyPolicyContent({ onBack }: { onBack: () => void }) {
               passwords, payment information, or other unrelated sensitive data.
             </PolicyText>
             <PolicyText>
-              <PolicyStrong>Local device storage.</PolicyStrong> Cached puzzles, your library,
+              <PolicyStrong>Local storage.</PolicyStrong> Cached puzzles, your library,
               recommendations, scores, recent search responses, pending offline changes, the
-              anonymous session, and your optional guest alias are stored locally with MMKV so the
-              app works across restarts and offline. The updated app removes old local Like or
+              anonymous session, and your optional guest alias are stored locally. The native app
+              uses MMKV; on the web, MMKV uses browser local storage where available. Cached content
+              can be used across restarts and offline. The updated app removes old local Like or
               Dislike selections; devices that have not yet run it may still retain them. These
               selections are not synchronized to Supabase.
+            </PolicyText>
+            <PolicyText>
+              <PolicyStrong>Sharing.</PolicyStrong> If you choose to share a practice challenge, its
+              link includes the book&apos;s ISBN and may include its title, author, and TMDB ID.
+              Sharing a daily score can include the date, score, round results, streak, and number
+              of books saved. Recipients and the services you use to share can see the shared
+              content.
             </PolicyText>
           </PolicySection>
 
@@ -124,6 +132,11 @@ export function PrivacyPolicyContent({ onBack }: { onBack: () => void }) {
               scores, calculate streaks, search catalogue adaptations, retrieve factual movie
               information and artwork, maintain service reliability, and respond to support or
               privacy requests.
+            </PolicyText>
+            <PolicyText>
+              Popular on Adaptle uses counts of distinct users who saved a book to their libraries.
+              A reader count is shown only when at least five users saved that book in the selected
+              period. The ranking does not display individual users or their libraries.
             </PolicyText>
             <PolicyText>
               Adaptle does not sell personal information and does not use your data for behavioral
@@ -195,8 +208,8 @@ export function PrivacyPolicyContent({ onBack }: { onBack: () => void }) {
               the service must retain a limited record for legal, security, or operational reasons.
               The retired live premise/puzzle preparation job records are removed as part of the
               catalogue-only backend migration. Local cached data remains until you clear the
-              app&apos;s storage or uninstall the app, except for old reactions removed by the
-              updated app.
+              app&apos;s or browser&apos;s storage or uninstall the app, except for old reactions
+              removed by the updated app.
             </PolicyText>
           </PolicySection>
 
@@ -227,10 +240,13 @@ export function PrivacyPolicyContent({ onBack }: { onBack: () => void }) {
               </ThemedText>
             </Pressable>
             <PolicyText>
-              You may also clear the app&apos;s local storage through Android settings or by
-              uninstalling the app. Clearing local storage alone does not delete
-              already-synchronized Supabase records, so email {CONTACT_EMAIL} for server-side
-              deletion.
+              You may also clear the app&apos;s local storage through your device settings or by
+              uninstalling the app. On the web, clear Adaptle&apos;s site data in your browser
+              settings. Clearing local data can remove unsynced changes and the anonymous session,
+              which may prevent you from accessing that account again. Note the anonymous user ID
+              above before clearing storage if you may want to request deletion. Clearing local
+              storage alone does not delete already-synchronized Supabase records, so email{' '}
+              {CONTACT_EMAIL} for server-side deletion.
             </PolicyText>
             <PolicyText>
               Contact requests are normally retained for six months after resolution unless a
@@ -297,6 +313,7 @@ const styles = StyleSheet.create({
   content: {
     gap: Spacing.four,
     padding: Spacing.four,
+    paddingHorizontal: Spacing.three,
     paddingBottom: BottomTabInset + Spacing.six,
   },
   backButton: { alignSelf: 'flex-start', paddingVertical: Spacing.two },

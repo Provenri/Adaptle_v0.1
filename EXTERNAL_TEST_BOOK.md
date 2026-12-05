@@ -34,7 +34,7 @@ The test cycle should prove that:
 - Puzzle points, completed-puzzle count, and practice points are cumulative.
 - The day streak follows Europe/Berlin calendar days and resets only after a missed day.
 - Library data and scores survive restart, network loss, and later synchronization.
-- Book discovery, barcode scanning, filters, puzzle preparation, and practice all behave clearly.
+- Catalogue discovery, Library filters, and practice all behave clearly.
 - Shared daily and practice content does not expose correct answers before play.
 - Profile, contact, privacy, and Impressum surfaces are reachable and accurate.
 - Buttons, cards, labels, navigation, and accessibility states remain usable at phone widths.
@@ -76,11 +76,9 @@ Severity:
 
 Use these where available:
 
-- A book known to be in the Adaptle catalog.
-- A book known to have a screen adaptation but not yet a catalog puzzle.
-- A book with no known screen adaptation.
-- A valid ISBN-13 barcode.
-- An invalid or damaged barcode.
+- A published, playable book in the Adaptle catalogue, including its author and film title.
+- A search term that is not in the published, playable catalogue.
+- If supplied by the coordinator, a legacy saved unadapted book and a saved future-scheduled book.
 - At least one long book title.
 - At least one non-Latin title or author, if available.
 
@@ -105,7 +103,7 @@ Do not use real confidential information in the contact form or notes.
 | PLAY-02 | Instructions           | Expand/collapse “How to play.”                              | State expands and collapses; no layout jump traps or duplicate text.                                                          |
 | PLAY-03 | Start daily puzzle     | Press the primary puzzle action.                            | Round 1 of 5 opens.                                                                                                           |
 | PLAY-04 | Round header           | Inspect the active round header.                            | Header identifies the current round and exposes available potential accessibly.                                               |
-| PLAY-05 | Work card              | Inspect the active Puzzle and Practice question cards.       | Each shows a poster thumbnail, book and film titles, author, director and available years, without Play or recommendation controls. |
+| PLAY-05 | Work card              | Inspect the active Puzzle and Practice question cards.       | Each shows a poster or fallback, book and film titles, and available author, director, cast, and years, without Play or recommendation controls. |
 | PLAY-06 | Premise concealed      | Inspect the active question before answering.               | The correct full premise is not exposed as an answer outside the selectable choices.                                          |
 | PLAY-07 | Three choices          | Inspect A/B/C choices.                                      | Exactly three plausible choices are present and selectable.                                                                   |
 | PLAY-08 | Clue collapsed         | Open a new round.                                           | “Need a clue?” starts collapsed for every round.                                                                              |
@@ -114,7 +112,7 @@ Do not use real confidential information in the contact form or notes.
 | PLAY-11 | Correct answer         | Select the correct answer without hints.                    | Result shows correct state and awards 3 points.                                                                               |
 | PLAY-12 | Correct after one hint | Answer correctly after one hint.                            | Awards 2 points.                                                                                                              |
 | PLAY-13 | Wrong answer           | Select a wrong answer.                                      | Awards 0 points and shows the correct reveal data.                                                                            |
-| PLAY-14 | Reveal content         | Inspect a reveal.                                           | Director, cast, characters, correct premise, story premise, attribution, and shelf controls appear without invented metadata. |
+| PLAY-14 | Reveal content         | Inspect a reveal.                                           | The work card remains visible; available characters, correct premise, story premise, attribution, and shelf controls appear inline without invented metadata. |
 | PLAY-15 | Save book              | Save a revealed book to the library.                        | The book is saved once, without a reading status, and can be recommended in Library.                                         |
 | PLAY-16 | Continue rounds        | Complete all five main rounds.                              | Progress reaches Common Thread after Round 5.                                                                                 |
 | PLAY-17 | Common Thread          | Inspect and answer the bonus.                               | Two works appear with exactly three connection choices.                                                                       |
@@ -130,7 +128,7 @@ Do not use real confidential information in the contact form or notes.
 
 | ID       | Test                 | Steps                                                     | Expected result                                                                                      |
 | -------- | -------------------- | --------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
-| SCORE-01 | Score artwork        | Inspect the completion card.                              | Score, streak, emoji breakdown, date, and attribution render clearly and match actual results.       |
+| SCORE-01 | Score artwork        | Inspect the completion card.                              | Score, streak, emoji breakdown, date, and saved count when applicable render clearly and match actual results. |
 | SCORE-02 | Completion actions   | Inspect the scorecard actions.                            | Share and Close are available; Like and Dislike are absent.                                         |
 | SCORE-04 | Haptics              | Tap Share and Close on a supported phone.                 | Each press gives a short haptic selection response without delaying navigation.                      |
 | SCORE-06 | Share score          | Tap Share.                                                | Generated score image opens the device share sheet or a clear supported fallback.                    |
@@ -139,56 +137,42 @@ Do not use real confidential information in the contact form or notes.
 | SCORE-09 | Helper copy          | Inspect the area below actions.                           | No redundant “Shares the generated…” helper sentence appears; errors appear only when sharing fails. |
 | SCORE-10 | Share failure        | Cancel/fail a share flow.                                 | App remains usable and any error is explicit.                                                        |
 
-## 10. Find a Book
+## 10. Find an Adaptation
 
 | ID      | Test                       | Steps                                            | Expected result                                                                               |
 | ------- | -------------------------- | ------------------------------------------------ | --------------------------------------------------------------------------------------------- |
-| FIND-01 | Header                     | Open Find.                                       | “Find a Book” and the circular Scan icon are aligned.                                         |
+| FIND-01 | Header                     | Open Find.                                       | “Find an Adaptation” and the circular Surprise control are visible.                           |
 | FIND-02 | Search input               | Tap the search field.                            | Keyboard opens only after tap; field does not autofocus on entry.                             |
-| FIND-03 | Keyboard search            | Type a title and press keyboard Search/Enter.    | Search runs; a separate text Search button is not required.                                   |
-| FIND-04 | Short query                | Search for fewer than two characters.            | No invalid backend request or confusing result.                                               |
+| FIND-03 | Search submission          | Enter a title; submit using Search and the keyboard. | Both submit the trimmed query; the Search control is beside the field.                      |
+| FIND-04 | Short query                | Enter fewer than two characters.                 | Search is disabled and no search request is made.                                             |
 | FIND-05 | Exact title                | Search for a common adapted title.               | Relevant result appears in a compact Library-style card with poster, title, and film.           |
-| FIND-06 | Exact ISBN                 | Search with a valid ISBN-13.                     | The intended edition or catalog match appears.                                                |
-| FIND-07 | No result                  | Search for gibberish.                            | Clear no-results state appears without crashing.                                              |
-| FIND-08 | Adaptations switch         | Toggle the vertical switch off/on.               | Off searches broadly; on returns only confirmed adaptations.                                  |
-| FIND-09 | Info control               | Press the tiny `i` above the switch.             | An explanation of adaptations-only search appears.                                            |
-| FIND-10 | Switch position            | Inspect control order.                           | Search bar, adaptation switch, then circular Surprise button.                                 |
+| FIND-07 | No result                  | Search for a term not in the playable catalogue. | “This item isn't in Adaptle yet” appears; no external lookup or preparation is offered.        |
 | FIND-11 | Surprise                   | Press the gift icon.                             | A transient result appears above Popular on Adaptle.                                          |
 | FIND-12 | Surprise instruction       | Inspect the surprise card.                       | Single-line instruction reads `Surprise pick, press [gift icon] to refresh` without clipping. |
 | FIND-13 | Refresh surprise           | Press Surprise again.                            | The current surprise result is refreshed; dismissed state does not block a new result.        |
 | FIND-14 | Swipe dismiss              | Swipe a transient result left.                   | Result dismisses but the saved Library does not change.                                       |
-| FIND-15 | Scan permission            | Press Scan on a fresh install.                   | Permission request is understandable; denial leaves manual search available.                  |
-| FIND-16 | Scan valid ISBN            | Scan a real EAN-13 book barcode.                 | ISBN resolves to a result or a clear not-found message.                                       |
-| FIND-17 | Camera privacy             | Test scanning with a valid code.                 | Camera output is used locally for decoding; no image/video is uploaded.                       |
-| FIND-18 | Scan cancel                | Cancel the camera view.                          | Returns to Find and preserves page state where reasonable.                                    |
 | FIND-19 | Popular                    | Inspect Popular on Adaptle.                      | Recommended/popular label and All time/This week selector work.                               |
 | FIND-20 | Cold-start recommendations | Open on a user with no history.                  | Curated cards do not display fabricated reader counts.                                        |
-| FIND-21 | No adaptation              | Search for a book without a known adaptation.    | Poster placeholder shows `No screen adaptation available`.                                    |
 | FIND-22 | Missing poster             | Inspect an adapted book with unavailable poster. | Poster placeholder shows `Screen poster unavailable`.                                          |
-| FIND-23 | Add book                   | Add a new Search, Scan, Surprise, or Popular result. | Each uses the same Add to library button and changes to Added to library; user remains on Find. |
+| FIND-23 | Add book                   | Add an unsaved Search, Surprise, or Popular result. | The circular add control saves it locally; confirmation appears and the user remains on Find. |
 | FIND-24 | Duplicate book             | Find a saved work that is not eligible for update. | The Added control is disabled; no duplicate shelf row is created.                           |
-| FIND-25 | Alternative edition        | Find an adapted edition of a saved unadapted work via Search, Scan, Surprise, or Popular. Cancel, then confirm Update. | Cancellation changes nothing. After sync the new edition replaces the old and keeps its recommendation. |
-| FIND-26 | Recommend saved result     | Save a result, then tap its recommendation heart. | The saved book can be recommended; before saving, the heart is disabled.                       |
+| FIND-25 | Alternative edition        | Find an adapted edition of a saved unadapted work via Search, Surprise, or Popular. Cancel, then confirm Update. | Cancellation changes nothing. After sync the new edition replaces the old and keeps its recommendation. |
+| FIND-26 | Recommend saved result     | Tap an unsaved result's heart, then save it and tap again. | Before saving, a prompt says to add it first; afterward the recommendation dialog opens. |
 | FIND-27 | Same ISBN verification     | Find an adapted result matching a saved unadapted ISBN and confirm Update. | Server-verified facts appear after sync; an unverified result remains pending with an error and retry/cancel controls. |
+| FIND-28 | Author and film search     | Search using a known author and film title.     | Published playable matches can be found by either term.                                       |
+| FIND-29 | Best match                 | Search an exact book or film title.              | At most one search result appears; normalized exact book titles are preferred over exact film titles. |
+| FIND-30 | Catalogue boundary         | Inspect Find and search for an unavailable title. | No scanner, adaptation filter, or runtime puzzle preparation is offered.                     |
 
-## 11. Prepare Puzzle
+Cases FIND-06, FIND-08–10, FIND-15–18, and FIND-21 are retired: ISBN scanning, broad external search, and the adaptation switch are no longer part of Find. Keep historical results under their original IDs.
 
-Use an adapted book that is not yet in the catalog when this case is assigned by the coordinator.
+## 11. Puzzle content quality
 
-| ID      | Test                  | Steps                                                              | Expected result                                                                                         |
-| ------- | --------------------- | ------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------- |
-| PREP-01 | Eligibility           | Search with Adaptations only enabled.                              | A confirmed uncatalogued adaptation shows Prepare Puzzle.                                               |
-| PREP-02 | Catalog book          | Inspect a title already in the catalog.                            | It shows Add to library, no Prepare Puzzle, and a disabled Practice icon.                                |
-| PREP-03 | Initial action        | Press Prepare Puzzle.                                              | UI immediately changes to Preparing puzzle and remains responsive.                                      |
-| PREP-04 | Background navigation | Leave Find during preparation.                                     | Preparation continues; returning later reflects final status.                                           |
-| PREP-05 | Completion            | Wait about 30–120 seconds, depending on provider load.             | Job becomes ready without exposing partial content.                                                     |
-| PREP-06 | Failure/retry         | Force or observe a failed job.                                     | Clear failure message and retry action appear.                                                          |
-| PREP-07 | Idempotence           | Press/reopen repeatedly during an active job.                      | Duplicate jobs do not create conflicting puzzles.                                                       |
-| PREP-08 | Rate limit            | Try more unique preparation requests than the current daily quota. | Clear limit message appears; existing ready puzzles remain usable.                                      |
-| PREP-09 | Saved-before-ready    | Add the book to Library, then prepare it from Find.                | Library card refreshes automatically; Practice appears without remove/re-add.                           |
-| PREP-10 | Ready result          | Open the prepared result.                                          | Three relevant same-world choices, hints, keywords, and reveal metadata appear.                         |
-| PREP-11 | Decoy quality         | Read all three premises.                                           | Choices are distinct, similarly specific, comparable in length, and not obvious unrelated alternatives. |
-| PREP-12 | Spoiler safety        | Read hints, choices, and reveal.                                   | No major twist, ending, creator name, or character identity is exposed incorrectly.                     |
+Runtime preparation cases PREP-01–10 are retired; puzzle content is prepared offline. Retain their IDs for historical reports.
+
+| ID      | Test           | Steps                                     | Expected result |
+| ------- | -------------- | ----------------------------------------- | --------------- |
+| PREP-11 | Decoy quality  | Read daily and practice premise choices.  | Choices are distinct, similarly specific, comparable in length, and not obvious unrelated alternatives. |
+| PREP-12 | Spoiler safety | Read hints, choices, and reveal.          | No major twist or ending is exposed; creators and characters appear only where intended in work details or the reveal. |
 
 ## 12. Library
 
@@ -210,6 +194,8 @@ Use an adapted book that is not yet in the catalog when this case is assigned by
 | LIB-14 | Practice action          | Press Play on a playable saved book.           | Practice launches.                                                                |
 | LIB-15 | Incomplete adaptation    | Inspect a saved book without full puzzle data. | Practice control is disabled until content is fully playable.                     |
 | LIB-16 | Long title               | Test the longest available title.              | Layout remains readable without obscuring controls.                               |
+| LIB-17 | List and grid            | Toggle list/grid with filters and search applied. | Both show the same filtered books; list supports reordering and grid shows poster tiles. |
+| LIB-18 | Premise preview          | Tap a card with a story premise.               | The preview opens without changing the saved recommendation.                      |
 
 ## 13. Library practice
 
@@ -226,6 +212,8 @@ Use an adapted book that is not yet in the catalog when this case is assigned by
 | PRAC-10 | Practice points   | Return to Profile.                                  | Practice total points increases and puzzle total remains unchanged.                         |
 | PRAC-11 | Repeat practice   | Replay the same adaptation.                         | A new attempt can be scored; results do not overwrite older practice attempts.              |
 | PRAC-12 | Close/cancel      | Cancel before answering and close after completion. | State returns safely to the originating Library screen.                                     |
+| PRAC-13 | Saved future item | If the coordinator supplies a saved future-scheduled playable item, open Practice. | Practice opens; the item is not discoverable through Find before publication. |
+| PRAC-14 | Recovery          | If the coordinator provides a local saved item missing from the current server session, open Practice online. | The saved item and its recommendation are restored as needed, or a sync error is shown. |
 
 ## 14. Shared practice links
 
@@ -256,6 +244,8 @@ Use an adapted book that is not yet in the catalog when this case is assigned by
 
 ## 16. Offline, recovery, and synchronization
 
+For offline puzzle or Practice checks, load the required content online first; uncached content may not be available offline.
+
 | ID     | Test              | Steps                                                                    | Expected result                                                                 |
 | ------ | ----------------- | ------------------------------------------------------------------------ | ------------------------------------------------------------------------------- |
 | OFF-01 | Offline launch    | Disable network, then open the app.                                      | Locally cached Library/Profile data remains readable where available.           |
@@ -267,9 +257,10 @@ Use an adapted book that is not yet in the catalog when this case is assigned by
 | OFF-07 | Reconnection      | Change a recommendation while offline, then reconnect.                    | The queued recommendation syncs without changing unrelated saved books.        |
 | OFF-08 | Restart queue     | Queue offline writes, kill the app, reopen offline/online.               | Queue survives restart and resumes.                                             |
 | OFF-09 | No false success  | Observe a failed remote operation.                                       | Error state/logging is explicit; UI does not claim durable sync when it failed. |
-| OFF-10 | Puzzle refresh    | Prepare a puzzle while the book is already saved, then reconnect/return. | Library metadata refreshes and Practice appears automatically.                  |
 | OFF-11 | Update recovery   | Confirm a saved-book update offline, restart, then reconnect.             | Original and recommendation remain visible until sync completes; pending update can be retried. |
 | OFF-12 | Cancel update     | Cancel a pending update, with and without a connection.                   | Cancellation requires a connection and safely reconciles an already-completed update. |
+
+OFF-10 is retired because users no longer prepare puzzles at runtime.
 
 ## 17. Privacy, contact, and legal
 
@@ -277,9 +268,9 @@ Use an adapted book that is not yet in the catalog when this case is assigned by
 | ------- | ----------------------- | -------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
 | PRIV-01 | Privacy route           | Open Profile → Privacy Policy.                                             | Standalone route opens, with no bottom tab shell.                                             |
 | PRIV-02 | Public URL              | Open `https://adaptle.app/privacy`.                                        | HTTP 200, URL stays on `/privacy`, current copy loads.                                        |
-| PRIV-03 | Effective date          | Inspect policy header.                                                     | Effective date is 30 November 2026 or a newer approved revision.                              |
+| PRIV-03 | Effective date          | Inspect policy header.                                                     | Effective date matches the approved published revision.                                       |
 | PRIV-04 | Legacy reactions        | Read local storage section and launch the updated app.                     | Old Like/Dislike values are removed on launch without clearing other local data.               |
-| PRIV-05 | Preparation jobs        | Read puzzle preparation section.                                           | ISBN, requester ID, status, attempts, and timestamps are disclosed.                           |
+| PRIV-05 | Catalogue search        | Read the catalogue search and retention sections.                          | Search stays within the backend catalogue; retired preparation-job records are described as removed by migration. |
 | PRIV-06 | LLM providers           | Read third-party section.                                                  | Anthropic and OpenAI fallback are disclosed.                                                  |
 | PRIV-07 | TMDB boundary           | Read LLM disclosure.                                                       | Policy states TMDB prose/poster data is not sent to LLM providers.                            |
 | PRIV-08 | Deletion request        | Press Request data deletion.                                               | Mail app opens with the anonymous user ID when available.                                     |
@@ -287,7 +278,10 @@ Use an adapted book that is not yet in the catalog when this case is assigned by
 | PRIV-10 | Contact validation      | Try missing subject, bad email, short message, no privacy acknowledgement. | Each invalid state is clearly blocked.                                                        |
 | PRIV-11 | Privacy link in Contact | Open the acknowledgement link.                                             | Correct Privacy Policy route opens.                                                           |
 | PRIV-12 | Impressum               | Open Profile → Impressum.                                                  | Real operator/postal/contact details appear with no “Not configured” placeholder.             |
-| PRIV-13 | Privacy retention       | Review retention text.                                                     | Job records, scores, library data, contact retention, and local cache handling are described. |
+| PRIV-13 | Privacy retention       | Review retention text.                                                     | Scores, library data, contact retention, local cache handling, and retired preparation jobs are described. |
+| PRIV-14 | Browser storage         | Read local storage and deletion sections.                                  | Browser storage, clearing site data, and the risk of losing the anonymous session are described. |
+| PRIV-15 | Sharing                 | Read the sharing disclosure.                                               | Practice-link details and shared score information are described.                             |
+| PRIV-16 | Popular                 | Read how information is used.                                              | Aggregate Library saves, the five-user threshold, and the absence of individual identities in the ranking are described. |
 
 ## 18. Accessibility and responsive behavior
 
@@ -296,8 +290,8 @@ Use an adapted book that is not yet in the catalog when this case is assigned by
 | A11Y-01 | Tap targets     | Inspect compact icons and toolbar actions.               | Touch targets are usable; tiny visible icons still have larger hit areas.      |
 | A11Y-02 | Labels          | Use TalkBack on Play, Find, Library, and Profile.        | Icon-only controls announce descriptive names.                                 |
 | A11Y-03 | Selected states | Toggle filters and recommendations.                     | Screen reader receives selected/checked state changes.                         |
-| A11Y-04 | Expanded states | Open Library cards and clues.                            | Expanded state is announced correctly.                                         |
-| A11Y-05 | Modal close     | Open/close practice, streak, alias, and camera surfaces. | Focus and navigation do not become trapped.                                    |
+| A11Y-04 | Expanded states | Open Library search and clues.                           | Expanded state is announced correctly.                                         |
+| A11Y-05 | Modal close     | Open/close practice, streak, alias, and preview surfaces. | Focus and navigation do not become trapped.                                   |
 | A11Y-06 | Large text      | Increase Android font size.                              | Critical copy, buttons, and result actions remain readable; note any clipping. |
 | A11Y-07 | Contrast        | Inspect icons/text in light and dark system mode.        | Controls remain distinguishable and readable.                                  |
 | A11Y-08 | Keyboard        | Connect physical keyboard where possible.                | Search submit and navigation remain operable.                                  |
@@ -312,7 +306,7 @@ Use an adapted book that is not yet in the catalog when this case is assigned by
 | PERF-03 | Long Library      | Add at least 20 books.                                                      | Scrolling remains smooth and drag ordering works.               |
 | PERF-04 | Search repeated   | Run several searches rapidly.                                               | Correct latest query wins; stale results do not replace it.     |
 | PERF-05 | Surprise repeated | Tap Surprise multiple times.                                                | No overlapping cards or duplicate button state.                 |
-| PERF-06 | Low memory        | Background the app, open camera/browser, return.                            | App state recovers without duplicate writes or frozen controls. |
+| PERF-06 | Low memory        | Background the app, open a browser, return.                                 | App state recovers without duplicate writes or frozen controls. |
 | PERF-07 | Hydration/web     | Reload `/`, `/find`, and `/library` in a web browser with saved local data. | No React hydration overlay or hidden console error.             |
 
 ## 20. Exploratory prompts
@@ -322,9 +316,9 @@ Spend additional time testing:
 - Very short and extremely long titles/authors.
 - Same book across different ISBN editions.
 - Rapid recommendation changes.
-- Double-tapping Add, Prepare, and Share.
-- Switching network while a puzzle is preparing.
-- Leaving and reopening during scanning or sharing.
+- Double-tapping Add and Share.
+- Switching network while a cached puzzle or Practice is loading.
+- Leaving and reopening during sharing.
 - Dark mode versus light mode.
 - Portrait screenshots and smaller-height phones.
 - Deleting/reinstalling without server-side deletion, then comparing restored identity behavior.
@@ -375,7 +369,7 @@ The external test should be considered complete when:
 - All testers have completed a final cold launch and app restart.
 - Daily and practice cumulative counters have been verified.
 - At least one full offline/reconnect synchronization cycle has passed.
-- At least one valid and one failed barcode scan have passed.
+- Catalogue search, an unavailable-title search, Surprise, and Popular have been checked.
 - At least one shared-practice web link has passed in a clean browser.
 - Privacy, Impressum, contact, and production store-listing links have been reviewed.
 - The release coordinator has archived tester names, dates, devices, results, and known limitations

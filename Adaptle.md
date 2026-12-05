@@ -1,6 +1,6 @@
-# Adaptle — Product & Technical Architecture Blueprint (Final)
+# Adaptle — Product & Technical Architecture
 
-> Historical blueprint: reading-status references and related wireframes below have been superseded. Saved books now have optional Book, Movie, or Both recommendations, not reading statuses. See `DESIGN.md` for the current Library.
+This document describes the current implementation and separately identifies future plans. See [DESIGN.md](./DESIGN.md) for the UI specification and [RELEASE_CHECKLIST.md](./RELEASE_CHECKLIST.md) for deployment checks.
 
 ## 1. Core Concept & Product Strategy
 
@@ -16,30 +16,30 @@ through the `adaptle://` deep link.
 
 - **Game-First Organic Library:** Solves the cold-start problem by letting users discover books through daily gameplay and save them directly from reveal cards.
 - **3-Tier Progressive Hint Ladder:** Turns blind guesses into deduction with a risk-reward **15-point daily scoring system** (plus a **+3-point Common Thread Bonus** for an **18-point daily max**).
-- **100% Copyright-Safe Factual Architecture:** Uses **Wikidata + Open Library (CC0 Public Domain)** for book facts and **auto-generated typographic book covers** (zero publisher artwork).
+- **Catalogue-first discovery:** Uses seeded book and screen-adaptation facts, original premise choices, and no live generation during play.
 
 ---
 
-## 2. Recommended Tech Stack & Offline AI Architecture
+## 2. Tech Stack & Offline AI Architecture
 
 ### Frontend: React Native + Expo (TypeScript)
 
-- **Framework:** **Expo (Managed Workflow + Expo Router)** with **TypeScript** for cross-platform iOS, Android, and Web builds plus Over-The-Air (OTA) updates.
+- **Framework:** **Expo + Expo Router** with **TypeScript** for iOS, Android, and web.
 - **Auto-Generated Covers & Visual Share Cards:** `react-native-svg` + `expo-linear-gradient` to render crisp 2:3 typographic book covers in code; `react-native-view-shot` + `expo-sharing` to generate shareable daily score cards.
-- **Offline Caching & Local State:** **TanStack Query (React Query)** + **MMKV** (`AsyncStorage`) so today's puzzle loads instantaneously and works offline on commutes.
+- **Offline Caching & Local State:** **TanStack Query** and **MMKV** persist selected successful queries and local library, scores, and pending mutations. Offline access depends on data already being cached.
 - **Catalogue discovery:** Find an Adaptation searches existing published, playable catalogue entries by book title, author, or film title. Surprise and Popular use the same catalogue; no scanner or live content preparation is used.
 
-### Backend: Supabase (EU Region — Frankfurt `eu-central-1`)
+### Backend: Supabase
 
-- **Database:** **Supabase PostgreSQL** hosted in **Frankfurt (`eu-central-1`)** for low European latency and clean GDPR alignment.
-- **Authentication:** **Supabase Auth** with **Anonymous Sign-In** enabled at launch so users can play immediately without registering, then link Apple/Google Sign-In later to sync streaks and shelves.
-- **Daily Puzzle Scheduler:** **Supabase `pg_cron`** to publish the next 6-round daily puzzle automatically at midnight CET/UTC.
+- **Database:** **Supabase PostgreSQL**; the production project is in `eu-west-1`.
+- **Authentication:** **Supabase Auth** anonymous sessions. Linking Apple/Google accounts is a future plan.
+- **Daily Puzzle Scheduler:** Seeded catalogue rows become available according to `scheduled_date` and row-level security using the `Europe/Berlin` puzzle date. No cron mutation is required for daily publication.
 - **Edge Functions (Deno / TypeScript):** Serve catalogue discovery, securely proxy **TMDB**, verify legacy saved-book updates, and handle contact submissions so provider secrets stay hidden from the client bundle.
 
-### AI Strategy: Option B — One-Time Offline LLM Seeding (Zero Live AI Costs)
+### AI Strategy: Offline LLM Seeding
 
-- **No Live LLM in Production:** Users never trigger live AI calls while playing, keeping runtime inference costs at **\$0/month** with zero latency.
-- **One-Time Offline Seeding:** Run a lightweight model (**Gemini 2.5 Flash-Lite** or **GPT-6 Luna**) locally on your computer once when building your initial 250–500 puzzles to generate `setting_hint`, `character_hint`, and `common_thread_pairs` (**< \$0.35 total one-time cost**), then store them permanently in Supabase.
+- **No Live LLM During Play:** Premises, hints, and common threads are generated and reviewed offline, then stored in Supabase.
+- **Offline Seeding:** The `seeding/` pipeline generates and reviews puzzle content before uploading it. Provider, model, and costs depend on the configured seeding run.
 - **Hybrid future scheduling:** The full playable catalogue is planned with exactly **3 recent adaptations (1996+) + 2 older/classic adaptations per day**. Future dates receive only reviewed Common Threads; historical/today dates are protected.
 
 ---
@@ -54,6 +54,7 @@ through the `adaptle://` deep link.
    - Pulls strictly factual bibliographic metadata from Open Library's dumps/API for offline catalogue seeding, not user searches.
    - Find searches only the internal published, playable adaptation catalogue. There is no external fallback.
    - **Strict Exclusion:** Ignore Open Library's `description` field and external cover URLs.
+
 ### Catalogue discovery and popularity
 
 The security-invoker `discoverable_adaptations` view exposes only published catalogue entries with a playable quiz and adaptation metadata. Search, Surprise, and the `get_popular_books` RPC share this eligibility. Popular ranks actual Adaptle Library saves with a five-reader minimum and uses curated catalogue seeds as a cold-start fallback; it does not use external readership metrics.
@@ -62,11 +63,13 @@ Users can access and practise future-scheduled catalogue items saved in their ow
 
 When a saved Library item is missing from the current server session, Library practice attempts to restore its shelf entry and any local recommendation without overwriting existing server values, then retries the practice lookup. Sync failures are shown instead of being reported as a missing adaptation.
 
-The app caches successful catalogue searches under a separate `catalogue-search` query key. The former external-search cache and runtime premise/puzzle preparation jobs and functions are retired. Catalogue expansion and generated content remain part of the offline seeding pipeline.
+Practice uses a book's stored, distinct tailored false premises when available. Older or invalid entries fall back to other catalogue premises.
+
+The app caches successful catalogue searches under a separate `catalogue-search` query key. The current client no longer uses external search or runtime premise/puzzle preparation. The migration removes the corresponding caches and jobs; retiring previously deployed functions is a separate rollout step in the release checklist. Catalogue expansion and generated content remain part of the offline seeding pipeline.
 
 ### Auto-Generated Typographic Book Covers
 
-Every book cover is rendered dynamically in React Native SVG using uncopyrightable facts (**Title**, **Author**, and **Genre Theme**):
+Typographic covers are rendered in React Native SVG using book title, author, and genre theme:
 
 | Theme ID (`cover_theme`)  | Target Genres                     | Visual Palette & Motif                                |
 | :------------------------ | :-------------------------------- | :---------------------------------------------------- |
@@ -77,7 +80,7 @@ Every book cover is rendered dynamically in React Native SVG using uncopyrightab
 | **`romance_rose`**        | Romance, Contemporary             | Dusty Rose & Warm Sand with soft overlapping circles  |
 | **`nonfiction_forest`**   | Biography, History, Psychology    | Forest Green & Sage with structured editorial stripes |
 
-_(Note: Official **TMDB Movie Posters** are displayed on the Reveal Card and in Movie Common Thread rounds, as permitted under TMDB's API Terms with attribution.)_
+The Library, Find, and daily/practice question cards display the TMDB screen poster when available, with an accessible fallback when it is not. Typographic book covers are used in book Common Thread tiles and other existing cover contexts. TMDB attribution appears in the daily reveal; usage remains subject to TMDB's terms.
 
 ---
 
@@ -85,302 +88,60 @@ _(Note: Official **TMDB Movie Posters** are displayed on the Reveal Card and in 
 
 ### Part 1: 5-Round Book-to-Movie Premise Match (15 Points Max)
 
-1. **The Prompt:** Displays the **Auto-Generated Typographic Cover** and the TMDB adaptation poster side by side, identifies each work once, and asks the player to select its correct one-line story premise from **3 shuffled choices**. The same mode powers library adaptation practice.
+1. **The Prompt:** Displays a work card with the adaptation poster, book and film titles, and available author, year, director, and cast. The player selects the correct one-line premise from **3 shuffled choices**. The same mode powers library adaptation practice.
 2. **The 3-Tier Progressive Hint Ladder:**
    - **Start (0 Hints Used):** **3 Points** potential.
    - **Hint 1 — Setting:** Drops round potential to **2 Points** (e.g., _"Dystopian 2019 Los Angeles"_).
    - **Hint 2 — Character Roles:** Drops round potential to **1 Point** (e.g., _"A weary detective and an experimental android"_).
    - **Hint 3 — Premise Keywords:** Stays at **1 Point** as a final rescue clue (e.g., _"humanity · engineered fugitives"_).
    - **Wrong Guess:** **0 Points** (still displays the Reveal Card).
-3. **The Reveal Card:** Displays the correct premise, the movie poster, release year, director, cast, longer story premise, and TMDB attribution, plus a one-tap library save action.
+3. **The Reveal:** Keeps the question and work card visible and displays the result, available characters, correct premise, longer story premise, TMDB attribution, a status-free library save action, and a next-round action.
 
 ### Part 2: Round 6 — Common Thread Bonus (+3 Points Max)
 
 After Round 5, players unlock a side-by-side bonus round (**18-point daily max**) supporting three rotating formats:
 
 - **`BOOK_PAIR`:** Two auto-generated typographic book covers side by side.
-- **`MOVIE_PAIR`:** Two TMDB movie posters side by side.
-- **`CROSSOVER`:** One typographic book cover paired with one TMDB movie poster.
+- **`MOVIE_PAIR`:** Two TMDB movie posters side by side when available.
+- **`CROSSOVER`:** One typographic book cover paired with a TMDB movie poster when available.
 
-Players choose what both works share out of **3 choices** across `The Setting`, `The Plot`, `The Characters`, `The Director`, or `The Author` (**+3 pts** for correct match, **0 pts** for wrong guess), followed by 1-tap shelf save buttons for both items.
+A typographic cover is used for a bonus item without a poster path.
 
----
-
-## 5. UI Wireframes (2-Tab Architecture)
-
-### Tab 1: `Play` — State A (Active Question + Progressive Hint Ladder)
-
-Before entering the daily game, Adaptle shows a concise once-per-day landing state:
-
-```text
-Welcome to Adaptle / Welcome back
-
-5 adaptations. 1 common thread. 18 points to play for.
-
-Identify each book-to-screen story from its one-line premise,
-unlock clues when needed, then find the bonus connection.
-
-[ Play today's puzzle ]
-```
-
-If the user already completed the day, the landing instead shows the completed
-score and streak with a "View today's results" action. The current puzzle date
-is stored locally so the landing is not repeated after every tab switch or app
-refresh on the same day.
-
-```text
-┌─────────────────────────────────────────────────────┐
-│  ADAPTLE #14          ● ● ○ ○ ○  (Round 2/5)   🔥 7 │
-│  Current Round Potential: [ 2 PTS ] (1 Hint Used)   │
-├─────────────────────────────────────────────────────┤
-│                                                     │
-│  SOURCE BOOK                 SCREEN ADAPTATION      │
-│  ┌───────────┐               ┌───────────┐          │
-│  │ GENERATED │               │ TMDB      │          │
-│  │ COVER     │               │ POSTER    │          │
-│  └───────────┘               └───────────┘          │
-│       (identity shown once for each work)           │
-│                                                     │
-│  WHAT IS THE STORY'S ONE-LINE PREMISE?             │
-│                                                     │
-├─────────────────────────────────────────────────────┤
-│  NEED A CLUE? (Tap to unlock next hint)             │
-│                                                     │
-│  ✅ HINT 1: Dystopian 2019 Los Angeles              │
-│  🔓 [ Unlock Hint 2: Character Roles (-1 pt) ]     │
-│  🔒 Hint 3: Premise Keywords (Locked)                │
-│                                                     │
-├─────────────────────────────────────────────────────┤
-│  SELECT THE STORY PREMISE:                          │
-│  ┌───────────────────────────────────────────────┐  │
-│  │  A   A weary hunter questions humanity…        │  │
-│  └───────────────────────────────────────────────┘  │
-│  ┌───────────────────────────────────────────────┐  │
-│  │  B   A young heir fights for a desert world…   │  │
-│  └───────────────────────────────────────────────┘  │
-│  ┌───────────────────────────────────────────────┐  │
-│  │  C   A stranded astronaut improvises…          │  │
-│  └───────────────────────────────────────────────┘  │
-│                                                     │
-├─────────────────────────────────────────────────────┤
-│        [ 🎮 Play ]             [ 📚 My Library ]    │
-└─────────────────────────────────────────────────────┘
-```
-
-### Tab 1: `Play` — State B (The Reveal Card + 1-Tap Shelf Save)
-
-```text
-┌─────────────────────────────────────────────────────┐
-│  ADAPTLE #14          ● ● ○ ○ ○  (Round 2/5)   🔥 7 │
-├─────────────────────────────────────────────────────┤
-│  ✅ CORRECT!  +2 PTS (1 Hint Used)                  │
-│                                                     │
-│  ┌──────────┐  THE ADAPTATION:                      │
-│  │  MOVIE   │  Blade Runner (1982)                  │
-│  │  POSTER  │  Dir. Ridley Scott                    │
-│  │  (TMDB)  │  Cast: Harrison Ford, Sean Young      │
-│  └──────────┘  📺 Stream: Netflix, Prime Video      │
-│                                                     │
-├─────────────────────────────────────────────────────┤
-│  SAVE THIS BOOK TO YOUR LIBRARY:                    │
-│                                                     │
-│  ┌──────────────┐ ┌──────────────┐ ┌──────────────┐ │
-│  │ 📖 To be read│ │ 📚 Reading   │ │ ✅ Finished   │ │
-│  └──────────────┘ └──────────────┘ └──────────────┘ │
-│                                                     │
-├─────────────────────────────────────────────────────┤
-│  ┌───────────────────────────────────────────────┐  │
-│  │              NEXT ROUND (3/5) →               │  │
-│  └───────────────────────────────────────────────┘  │
-├─────────────────────────────────────────────────────┤
-│        [ 🎮 Play ]             [ 📚 My Library ]    │
-└─────────────────────────────────────────────────────┘
-```
-
-### Tab 1: `Play` — State C (Round 6: Common Thread Bonus)
-
-```text
-┌─────────────────────────────────────────────────────┐
-│  ADAPTLE #14 • BONUS ROUND (6/6)             +3 PTS │
-├─────────────────────────────────────────────────────┤
-│                                                     │
-│   ┌───────────────┐           ┌───────────────┐     │
-│   │  TYPOGRAPHIC  │           │  TYPOGRAPHIC  │     │
-│   │     DUNE      │     ⚡    │  THE MARTIAN  │     │
-│   │ Frank Herbert │           │   Andy Weir   │     │
-│   └───────────────┘           └───────────────┘     │
-│                                                     │
-│  WHAT DO THESE TWO WORKS HAVE IN COMMON?            │
-│                                                     │
-│  ┌───────────────────────────────────────────────┐  │
-│  │  A   The Setting  (Hostile desert worlds)     │  │
-│  └───────────────────────────────────────────────┘  │
-│  ┌───────────────────────────────────────────────┐  │
-│  │  B   The Author   (Same writer)               │  │
-│  └───────────────────────────────────────────────┘  │
-│  ┌───────────────────────────────────────────────┐  │
-│  │  C   The Plot     (Time-loop mystery)         │  │
-│  └───────────────────────────────────────────────┘  │
-│                                                     │
-├─────────────────────────────────────────────────────┤
-│        [ 🎮 Play ]             [ 📚 My Library ]    │
-└─────────────────────────────────────────────────────┘
-```
-
-### Tab 1: `Play` — State D (18-Point Daily Summary & Viral Share Card)
-
-```text
-┌─────────────────────────────────────────────────────┐
-│  ADAPTLE #14 COMPLETE!                              │
-│                                                     │
-│          🏆  15 / 18 PTS   |   🔥 7-DAY STREAK      │
-│                                                     │
-│  ROUND BREAKDOWN:                                   │
-│  Round 1: 🟨 3 pts (No hints)                       │
-│  Round 2: ⬜ 2 pts (1 hint)                         │
-│  Round 3: 🟫 1 pt  (3 hints)                        │
-│  Round 4: 🟨 3 pts (No hints)                       │
-│  Round 5: 🟨 3 pts (No hints)                       │
-│  Bonus 6: ⭐ 3 pts (Common Thread)                  │
-│                                                     │
-│  📚 2 books added to your library today!            │
-│                                                     │
-│  ┌───────────────────────────────────────────────┐  │
-│  │         📤 SHARE DAILY SCORE CARD             │  │
-│  └───────────────────────────────────────────────┘  │
-│  ┌───────────────────────────────────────────────┐  │
-│  │         📚 VIEW MY SAVED LIBRARY              │  │
-│  └───────────────────────────────────────────────┘  │
-└─────────────────────────────────────────────────────┘
-```
-
-**Shareable Score Text:**
-
-```text
-Adaptle #14 — 15/18 pts 🎬📖 (🔥 7)
-🟨 ⬜ 🟫 🟨 🟨 ⭐
-Saved 2 books to my shelf!
-```
-
-### Tab 2: `My Library` — Active Shelf View
-
-```text
-┌─────────────────────────────────────────────────────┐
-│  MY LIBRARY                         [ + Add Book ]  │
-│  14 Books Saved  •  9 Screen Adaptations            │
-├─────────────────────────────────────────────────────┤
-│  ┌───────────────┐ ┌───────────────┐ ┌────────────┐ │
-│  │📖 To be read 8│ │ 📚 Reading 2 │ │ ✅ Finished 4 │ │
-│  └───────────────┘ └───────────────┘ └────────────┘ │
-├─────────────────────────────────────────────────────┤
-│  🔍 Search my shelf...   [ All books | Adaptations ]│
-├─────────────────────────────────────────────────────┤
-│                                                     │
-│  ┌───────────────────────────────────────────────┐  │
-│  │ ┌───────┐  Do Androids Dream of Electric      │  │
-│  │ │ TYPO  │  Sheep?                             │  │
-│  │ │ COVER │  Philip K. Dick                     │  │
-│  │ └───────┘  🎬 Movie: Blade Runner (1982)      │  │
-│  │            📺 Stream: Netflix, Prime Video    │  │
-│  │  ───────────────────────────────────────────  │  │
-│  │  Status: [📖 To be read ▾]   [ 🎬 Film Info ] │  │
-│  └───────────────────────────────────────────────┘  │
-│                                                     │
-│  ┌───────────────────────────────────────────────┐  │
-│  │ ┌───────┐  Atomic Habits                      │  │
-│  │ │ TYPO  │  James Clear                        │  │
-│  │ │ COVER │  (Added manually • No adaptation)   │  │
-│  │ └───────┘                                     │  │
-│  │  ───────────────────────────────────────────  │  │
-│  │  Status: [📖 To be read ▾]                    │  │
-│  └───────────────────────────────────────────────┘  │
-│                                                     │
-├─────────────────────────────────────────────────────┤
-│        [ 🎮 Play ]             [ 📚 My Library ]    │
-└─────────────────────────────────────────────────────┘
-```
-
-### Tab 2: `My Library` — Empty Shelf Onboarding State
-
-```text
-┌─────────────────────────────────────────────────────┐
-│  MY LIBRARY                         [ + Add Book ]  │
-├─────────────────────────────────────────────────────┤
-│  ┌───────────────┐ ┌───────────────┐ ┌────────────┐ │
-│  │📖 To be read 0│ │ 📚 Reading 0 │ │ ✅ Finished 0 │ │
-│  └───────────────┘ └───────────────┘ └────────────┘ │
-├─────────────────────────────────────────────────────┤
-│                     📚  +  🎬                       │
-│            Your Reading Shelf Is Empty              │
-│    Play today's Adaptle puzzle to discover great    │
-│    books and their screen adaptations—then save     │
-│    your favorites here with one tap.                │
-│  ┌───────────────────────────────────────────────┐  │
-│  │           🎮 PLAY TODAY'S PUZZLE              │  │
-│  └───────────────────────────────────────────────┘  │
-│              or Search / Scan a Book                │
-├─────────────────────────────────────────────────────┤
-│        [ 🎮 Play ]             [ 📚 My Library ]    │
-└─────────────────────────────────────────────────────┘
-```
+Players choose what both works share out of **3 choices** across `The Setting`, `The Plot`, `The Characters`, `The Director`, or `The Author` (**+3 pts** for a correct match, **0 pts** for a wrong guess). The result remains inline until the player opens the daily score.
 
 ---
 
-## 6. Supabase PostgreSQL Database Schema (4 Tables)
+## 5. App Navigation & Current Screens
 
-1. **`catalog_items`**
-   - `isbn13` (TEXT, PK)
-   - `book_title` (TEXT, NOT NULL)
-   - `author` (TEXT, NOT NULL)
-   - `genre` (TEXT)
-   - `cover_theme` (TEXT, NOT NULL)
-   - `metadata_source` (TEXT, DEFAULT `'wikidata_openlibrary'`)
-   - `tmdb_id` (INTEGER, NULLABLE — null for manually added books without adaptations)
-   - `movie_title` (TEXT, NULLABLE)
-   - `release_year` (INTEGER, NULLABLE)
-   - `director` (TEXT, NULLABLE)
-   - `movie_poster_path` (TEXT, NULLABLE)
-   - `lead_characters` (JSONB — e.g., `["Rick Deckard", "Rachael"]`)
-   - `setting_hint` (TEXT — Hint 1)
-   - `character_hint` (TEXT — Hint 2)
-   - `premise_short` (TEXT — correct one-line answer, maximum 70 characters)
-   - `premise_decoys` (TEXT[] — exactly two distinct tailored false premises)
-   - `premise_keywords` (TEXT[] — final-hint keywords)
-   - `scheduled_date` (DATE, NULLABLE)
+The app has four tabs:
 
-2. **`common_thread_pairs`**
-   - `id` (UUID, PK)
-   - `pair_mode` (TEXT — `'BOOK_PAIR'`, `'MOVIE_PAIR'`, or `'CROSSOVER'`)
-   - `item_a_isbn13` (TEXT, FK -> `catalog_items.isbn13`)
-   - `item_b_isbn13` (TEXT, FK -> `catalog_items.isbn13`)
-   - `connection_category` (TEXT — `'The Setting'`, `'The Plot'`, `'The Characters'`, `'The Director'`, `'The Author'`)
-   - `connection_detail` (TEXT — e.g., `"Hostile desert worlds"`)
-   - `decoy_1_category` (TEXT) & `decoy_1_detail` (TEXT)
-   - `decoy_2_category` (TEXT) & `decoy_2_detail` (TEXT)
-   - `scheduled_date` (DATE, UNIQUE)
+- **Play:** A daily welcome opens five premise rounds and the Common Thread bonus. Each answer reveals the result inline; regular-round reveals offer a Library save. The scorecard shows the 18-point total, breakdown, streak, and saved count, and can be shared as an image or, where image sharing is unavailable, as text.
+- **Library:** Saved books appear in list or grid view. Users can search, filter by All, Unrated, Book, or Movie, set an optional Book, Movie, or Both recommendation, preview premises, practise an adaptation, remove books, and reorder the list. Reading statuses are no longer used.
+- **Find:** Search the published playable catalogue by title, author, or film title; at most one best match is shown, with exact book-title matches preferred over exact film-title matches. Surprise and Popular offer additional discovery. Results can be saved to the Library.
+- **Profile:** Shows the guest alias, daily and practice points, completed puzzles, streak, user ID, and links to Privacy, Contact, and Impressum.
 
-3. **`user_library`**
-   - `id` (UUID, PK)
-   - `user_id` (UUID, FK -> `auth.users`)
-   - `isbn13` (TEXT, FK -> `catalog_items.isbn13`)
-   - `status` (TEXT — `'TO_BE_READ'`, `'READING'`, or `'FINISHED'`)
-   - `saved_at` (TIMESTAMPTZ, DEFAULT `now()`)
-   - _Unique Constraint:_ `(user_id, isbn13)`
-
-4. **`daily_scores`**
-   - `id` (UUID, PK)
-   - `user_id` (UUID, FK -> `auth.users`)
-   - `puzzle_date` (DATE, NOT NULL)
-   - `total_points` (INTEGER, 0–18)
-   - `round_breakdown` (JSONB — e.g., `[3, 2, 1, 3, 3, 3]`)
-   - `completed_at` (TIMESTAMPTZ, DEFAULT `now()`)
-   - _Unique Constraint:_ `(user_id, puzzle_date)`
+Shared Practice and the Privacy, Contact, and Impressum pages are standalone routes. See [DESIGN.md](./DESIGN.md) for layouts and interaction details.
 
 ---
 
-## 7. Offline Seeding Prompts (Run Locally Once)
+## 6. Supabase Data Overview
 
-### Prompt A: Generate premise choices and hints (`seed_puzzle_hints.txt`)
+The following is an overview, not an exhaustive schema; the migrations in [supabase/migrations](./supabase/migrations/) are authoritative.
+
+- **`catalog_items`:** Book and adaptation metadata, artwork paths, hints, correct and tailored false premises, and optional publication schedule.
+- **`common_thread_pairs`:** Scheduled work pairs, the correct connection, and decoys.
+- **`user_library`:** A user's saved ISBNs and save timestamps. The former reading-status column was removed.
+- **`library_recommendations`:** Optional per-user Book, Movie, or Both recommendations, associated with saved entries.
+- **`daily_scores` and `practice_scores`:** User-owned daily results and completed practice scores.
+- **Discovery and puzzle access:** The `discoverable_adaptations` view and `get_popular_books` RPC enforce published, playable discovery. `get_daily_puzzle` returns a day's books and a Common Thread, with a latest-available thread fallback. RLS controls access, including the saved-future-item exception described above.
+
+---
+
+## 7. Offline Seeding Prompt Examples
+
+These are illustrative summaries; the seeding pipeline source contains the current prompts, validation, and review steps. Seeding can be run again when expanding or updating the catalogue.
+
+### Prompt A: Generate premise choices and hints
 
 _Input strictly factual Book Title + Author from Wikidata/Open Library—never pass TMDB text into an LLM._
 
@@ -406,7 +167,7 @@ equivalence with the correct premise, unrelated story drift, spoilers, and
 unlike-length wording. Only the reviewed pair is eligible for upload.
 ```
 
-### Prompt B: Generate Round 6 Common Thread Pairs (`seed_common_thread.txt`)
+### Prompt B: Generate Round 6 Common Thread Pairs
 
 ```text
 Given two works ({{pair_mode}}: BOOK_PAIR, MOVIE_PAIR, or CROSSOVER):
@@ -433,13 +194,13 @@ STRICT RULES:
 ### Legal & API Compliance
 
 - **Book Data (100% CC0):** Sourced strictly from **Wikidata (`P144` / `P212`)** and **Open Library** CC0 datasets; zero publisher blurbs or copyrighted book covers stored.
-- **TMDB Rules:** TMDB text fields are never passed into LLM prompts; movie posters and streaming providers include TMDB attribution; commercial TMDB license (`sales@themoviedb.org`) is activated prior to enabling paid subscriptions or ads.
+- **TMDB Rules:** TMDB overview text and other movie prose are not passed into LLM prompts. The daily reveal and privacy policy include TMDB attribution. Review TMDB's current terms and any commercial licensing requirements before introducing paid subscriptions or ads.
 
 ### Launch Phases
 
-1. **Phase 1 (MVP Launch):** Run the offline seeding script using **Wikidata SPARQL + Open Library (CC0) + TMDB + Gemini Flash-Lite** to populate 250 puzzles + 50 Common Thread pairs; launch the 2-tab React Native + Expo app on Supabase Frankfurt (`eu-central-1`).
-2. **Phase 2 (Retention & Polish):** Add daily push notifications, Reader DNA attribute bars (computed from saved book genres), account linking that preserves the anonymous user's library, scores, and streak, and a **“Why read it?”** feature with three factual editorial reasons plus up to three private user reasons per saved book.
-3. **Phase 3 (Monetization):** Activate TMDB commercial license and launch **Adaptle Plus** (unlimited archive puzzles, streaming release alerts for `To be read` books, and optional V2 "What Would I Do" AI playbooks).
+1. **Phase 1 (MVP):** The four-tab app, anonymous accounts, catalogue-backed daily puzzles, Library, Find, and Practice are implemented. Deployment and release verification remain subject to the [release checklist](./RELEASE_CHECKLIST.md).
+2. **Phase 2 (planned — Retention & Polish):** Add daily push notifications, Reader DNA attribute bars (computed from saved book genres), account linking that preserves the anonymous user's library, scores, and streak, and a **“Why read it?”** feature with three factual editorial reasons plus up to three private user reasons per saved book.
+3. **Phase 3 (planned — Monetization):** Obtain any required TMDB commercial license and launch **Adaptle Plus** (unlimited archive puzzles, streaming release alerts for books users want to read, and optional V2 "What Would I Do" AI playbooks). The alert feature would need a way to identify those books; reading statuses are not currently available.
 
 ### Why Read It? — Phase 2
 
@@ -457,9 +218,9 @@ STRICT RULES:
 - Archived puzzles do not increase today's score or streak.
 - Keep today's completed puzzle single-play in production; `Replay today (development)` remains a QA-only control.
 
-### Branching Strategy After Phase 1
+### Proposed Branching Strategy After Phase 1
 
-Once Phase 1 is live, production must be isolated from ongoing Phase 2 development.
+The following is a proposed workflow for isolating production from ongoing Phase 2 development, not a claim about current branch protections or environments.
 
 #### Git
 

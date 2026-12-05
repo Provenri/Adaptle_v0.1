@@ -221,6 +221,7 @@ const styles = StyleSheet.create({
   content: {
     gap: Spacing.three,
     padding: Spacing.four,
+    paddingHorizontal: Spacing.three,
     paddingBottom: BottomTabInset + Spacing.six,
   },
   backButton: { alignSelf: 'flex-start', paddingVertical: Spacing.two },

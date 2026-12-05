@@ -13,6 +13,7 @@ export const styles = StyleSheet.create({
   content: {
     gap: Spacing.two,
     padding: Spacing.four,
+    paddingHorizontal: Spacing.three,
     paddingBottom: BottomTabInset + Spacing.six,
   },
   headingRow: {
@@ -63,7 +64,6 @@ export const styles = StyleSheet.create({
     height: 44,
     width: 44,
   },
-  libraryGridContent: { paddingHorizontal: Spacing.three },
   libraryGridItem: { width: '33.333333%', paddingHorizontal: Spacing.one },
   libraryGridCard: { alignItems: 'stretch' },
   libraryGridPoster: { width: '100%' },
@@ -236,6 +236,7 @@ export const styles = StyleSheet.create({
   modalContent: {
     gap: Spacing.three,
     padding: Spacing.four,
+    paddingHorizontal: Spacing.three,
     paddingBottom: BottomTabInset + Spacing.three,
   },
   searchRow: {
