@@ -72,7 +72,6 @@ export const styles = StyleSheet.create({
     borderRadius: 999,
     gap: 0,
     justifyContent: 'space-between',
-    marginTop: Spacing.one,
     minHeight: 44,
     paddingHorizontal: Spacing.half,
   },
