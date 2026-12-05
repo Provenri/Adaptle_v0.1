@@ -71,8 +71,9 @@ export const styles = StyleSheet.create({
     backgroundColor: '#E8E9ED',
     borderRadius: 999,
     gap: 0,
+    height: 40,
     justifyContent: 'space-between',
-    minHeight: 44,
+    minHeight: 40,
     paddingHorizontal: Spacing.half,
   },
   libraryGridAction: {
