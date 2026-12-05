@@ -69,7 +69,7 @@ export const styles = StyleSheet.create({
   libraryGridPoster: { width: '100%' },
   libraryGridHeartAction: {
     ...Depth.surface,
-    backgroundColor: 'rgba(245,240,232,0.78)',
+    backgroundColor: 'rgba(240,240,243,0.78)',
     borderRadius: 999,
     bottom: Spacing.one,
     height: 36,
@@ -80,7 +80,7 @@ export const styles = StyleSheet.create({
   },
   libraryGridMoreAction: {
     ...Depth.surface,
-    backgroundColor: 'rgba(245,240,232,0.78)',
+    backgroundColor: 'rgba(240,240,243,0.78)',
     borderRadius: 999,
     height: 36,
     position: 'absolute',
