@@ -69,7 +69,7 @@ export const styles = StyleSheet.create({
   libraryGridPoster: { width: '100%' },
   libraryGridActions: {
     backgroundColor: '#E8E9ED',
-    borderRadius: 999,
+    borderRadius: 8,
     gap: 0,
     height: 40,
     justifyContent: 'space-between',
