@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import Svg, { Path } from 'react-native-svg';
 
 import { Colors, Depth, Spacing } from '@/constants/theme';
 import type { AdaptationComparison } from '@/data/library-data';
@@ -118,22 +119,31 @@ export function AdaptationComparisonDialog({
               <>
                 <View style={styles.reasons}>
                   <View accessibilityLabel="When to read first" style={styles.reasonBook}>
-                    <ThemedText type="smallBold" style={styles.reasonLabel}>
-                      Read first if…
-                    </ThemedText>
+                    <View style={styles.comparisonLabelRow}>
+                      <ComparisonLabelIcon name="book" color="#173E32" />
+                      <ThemedText type="smallBold" style={styles.reasonLabel}>
+                        Read first if…
+                      </ThemedText>
+                    </View>
                     <ThemedText type="small">{resolvedComparison.readFirstIf}</ThemedText>
                   </View>
                   <View accessibilityLabel="When to watch first" style={styles.reasonMovie}>
-                    <ThemedText type="smallBold" style={styles.reasonLabel}>
-                      Watch first if…
-                    </ThemedText>
+                    <View style={styles.comparisonLabelRow}>
+                      <ComparisonLabelIcon name="movie" color="#A84732" />
+                      <ThemedText type="smallBold" style={styles.reasonLabel}>
+                        Watch first if…
+                      </ThemedText>
+                    </View>
                     <ThemedText type="small">{resolvedComparison.watchFirstIf}</ThemedText>
                   </View>
                 </View>
                 <View style={styles.verdict}>
-                  <ThemedText type="smallBold" style={styles.verdictLabel}>
-                    Adaptation takeaway
-                  </ThemedText>
+                  <View style={styles.comparisonLabelRow}>
+                    <ComparisonLabelIcon name="sparkle" color="#60646C" />
+                    <ThemedText type="smallBold" style={styles.verdictLabel}>
+                      Adaptation takeaway
+                    </ThemedText>
+                  </View>
                   <ThemedText>{resolvedComparison.oneLineVerdict}</ThemedText>
                 </View>
               </>
@@ -174,6 +184,63 @@ export function AdaptationComparisonDialog({
   );
 }
 
+function ComparisonLabelIcon({
+  name,
+  color,
+}: {
+  name: 'book' | 'movie' | 'sparkle';
+  color: string;
+}) {
+  return (
+    <Svg aria-hidden height={20} viewBox="0 0 24 24" width={20}>
+      {name === 'book' ? (
+        <>
+          <Path
+            d="M3.5 5.5c3.2-.8 5.8-.2 8.5 1.8v12c-2.7-2-5.3-2.6-8.5-1.8Z"
+            fill="none"
+            stroke={color}
+            strokeLinejoin="round"
+            strokeWidth={1.7}
+          />
+          <Path
+            d="M20.5 5.5c-3.2-.8-5.8-.2-8.5 1.8v12c2.7-2 5.3-2.6 8.5-1.8Z"
+            fill="none"
+            stroke={color}
+            strokeLinejoin="round"
+            strokeWidth={1.7}
+          />
+        </>
+      ) : name === 'movie' ? (
+        <>
+          <Path
+            d="M3.5 8h17v11.5a1 1 0 0 1-1 1h-15a1 1 0 0 1-1-1Z"
+            fill="none"
+            stroke={color}
+            strokeLinejoin="round"
+            strokeWidth={1.7}
+          />
+          <Path
+            d="m3.8 8-1-3.1 16.4-2.6 1 3.1Z"
+            fill="none"
+            stroke={color}
+            strokeLinejoin="round"
+            strokeWidth={1.7}
+          />
+          <Path d="m8 7-2-3m7.5 2.2-2-3" fill="none" stroke={color} strokeWidth={1.7} />
+        </>
+      ) : (
+        <Path
+          d="m12 2.8 1.7 5.5 5.5 1.7-5.5 1.7-1.7 5.5-1.7-5.5L4.8 10l5.5-1.7Zm7 12.2.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8Z"
+          fill="none"
+          stroke={color}
+          strokeLinejoin="round"
+          strokeWidth={1.4}
+        />
+      )}
+    </Svg>
+  );
+}
+
 const styles = StyleSheet.create({
   backdrop: {
     flex: 1,
@@ -196,6 +263,7 @@ const styles = StyleSheet.create({
   title: { color: '#173E32' },
   workTitle: { color: '#17221D', fontSize: 20, fontWeight: '700', lineHeight: 28 },
   reasons: { gap: Spacing.two },
+  comparisonLabelRow: { alignItems: 'center', flexDirection: 'row', gap: Spacing.two },
   reasonBook: {
     backgroundColor: '#EDF3EC',
     borderRadius: 14,
