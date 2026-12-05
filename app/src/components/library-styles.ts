@@ -123,12 +123,14 @@ export const styles = StyleSheet.create({
   },
   filterButtonSelected: {
     ...Depth.raised,
-    borderColor: '#17221D',
+    backgroundColor: '#FFFFFF',
+    borderColor: '#173E32',
     borderWidth: 2,
   },
   filterAll: { backgroundColor: '#536E79' },
   filterUnrated: { backgroundColor: '#706E69' },
   filterButtonText: { color: '#FFFFFF', fontSize: 12, lineHeight: 16, textAlign: 'center' },
+  filterButtonTextSelected: { color: '#173E32' },
   searchInput: {
     backgroundColor: '#F4EEE6',
     borderRadius: 14,

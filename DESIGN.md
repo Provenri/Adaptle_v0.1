@@ -213,7 +213,7 @@ components:
 
 - Header uses the app icon and `Library`, with a magnifying-glass action that reveals the shelf search field on demand.
 - A view toggle before the magnifier switches between the default list and a three-column poster grid. Grid tiles show only the poster (or existing fallback), with Play and heart controls spread toward opposite edges below; poster taps retain premise previews. Filters and search apply to both views. Drag-to-reorder remains available in list view.
-- Filters are four compact 36px pill buttons with expanded touch areas: All, Unrated, Book, and Movie. Counts reflect the whole library, and Both recommendations count under Book and Movie.
+- Filters are four compact 36px pill buttons with expanded touch areas: All, Unrated, Book, and Movie. The selected pill has a white background, forest border, and forest text; unselected pills retain their category colors. Counts reflect the whole library, and Both recommendations count under Book and Movie.
 - Search is hidden by default and appears as a muted parchment 14px-radius field when the header magnifier is pressed.
 - Add Book belongs to the `Find` tab's catalog page, not the Library header or empty state.
 - Compact Library cards show a TMDB poster thumbnail or accessible placeholder, prominent book title, smaller `Film:` line, direct Practice icon, and recommendation heart. Align the film icon with the first line even when the title wraps. Keep the two controls close to the right edge to leave room for titles, with at least 44px touch targets.

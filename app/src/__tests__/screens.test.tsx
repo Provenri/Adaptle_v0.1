@@ -480,6 +480,33 @@ describe('tab screens', () => {
     expect(screen.getByText('Which would you recommend?')).toBeTruthy();
   });
 
+  it('clearly marks the selected Library filter as it changes', async () => {
+    const screen = await renderScreen(<LibraryScreen />);
+    const labels = ['All 1', 'Unrated 1', 'Book 0', 'Movie 0'];
+
+    for (const selectedLabel of labels) {
+      await fireEvent.press(screen.getByRole('button', { name: selectedLabel }));
+      for (const label of labels) {
+        const button = screen.getByRole('button', { name: label });
+        const selected = label === selectedLabel;
+        expect(button.props.accessibilityState.selected).toBe(selected);
+        const buttonStyle = StyleSheet.flatten(button.props.style);
+        const textStyle = StyleSheet.flatten(within(button).getByText(label).props.style);
+        if (selected) {
+          expect(buttonStyle).toMatchObject({
+            backgroundColor: '#FFFFFF',
+            borderColor: '#173E32',
+            borderWidth: 2,
+          });
+          expect(textStyle.color).toBe('#173E32');
+        } else {
+          expect(buttonStyle.backgroundColor).not.toBe('#FFFFFF');
+          expect(textStyle.color).toBe('#FFFFFF');
+        }
+      }
+    }
+  });
+
   it('switches to three-column posters and keeps filters and search when returning to the list', async () => {
     const original = localStorage.get<LibraryBook[]>('library-v1') ?? [];
     const gridBooks: LibraryBook[] = [

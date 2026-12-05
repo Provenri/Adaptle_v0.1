@@ -389,7 +389,10 @@ function ShelfFilterButton({
         selected && styles.filterButtonSelected,
         pressed && styles.pressed,
       ]}>
-      <ThemedText type="smallBold" style={styles.filterButtonText} numberOfLines={1}>
+      <ThemedText
+        type="smallBold"
+        style={[styles.filterButtonText, selected && styles.filterButtonTextSelected]}
+        numberOfLines={1}>
         {label} {count}
       </ThemedText>
     </Pressable>
