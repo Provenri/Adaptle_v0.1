@@ -342,7 +342,6 @@ export function CompactBookCard({
               <LibraryIcon
                 name={book.recommendation ? 'heart' : 'heart-outline'}
                 color={book.recommendation ? recommendationColors[book.recommendation] : '#858783'}
-                strokeColor="#173E32"
                 size={22}
               />
             </View>
@@ -465,12 +464,10 @@ function LibraryIcon({
   name,
   color,
   size = 20,
-  strokeColor,
 }: {
   name: 'bookmark' | 'heart' | 'heart-outline' | 'more' | 'play';
   color: string;
   size?: number;
-  strokeColor?: string;
 }) {
   return (
     <Svg aria-hidden width={size} height={size} viewBox="0 0 24 24">
@@ -479,7 +476,7 @@ function LibraryIcon({
           testID="recommendation-heart"
           d="M12 20.5 3.8 12.7C-1 7.9 5.3 1.4 10 5.5L12 7.3l2-1.8c4.7-4.1 11 2.4 6.2 7.2Z"
           fill={name === 'heart' ? color : 'none'}
-          stroke={strokeColor ?? color}
+          stroke={color}
           strokeWidth={2}
           strokeLinejoin="round"
         />
