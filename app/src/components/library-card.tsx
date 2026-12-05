@@ -8,7 +8,7 @@ import { ThemedText } from '@/components/themed-text';
 import type { LibraryBook, Recommendation } from '@/data/library-data';
 import { useLibraryData } from '@/providers/app-data-provider';
 import { recommendationColors, styles } from './library-styles';
-import { PremiseDialog } from './premise-dialog';
+import { AdaptationComparisonDialog } from './premise-dialog';
 
 export function LibrarySyncNotice() {
   const { books, libraryError, pendingUpdateBooks, retrySync, cancelPendingUpdate } =
@@ -158,7 +158,7 @@ export function CompactBookCard({
     LibraryBook,
     'title' | 'movieTitle' | 'movieYear' | 'moviePosterPath' | 'recommendation'
   > &
-    Pick<Partial<LibraryBook>, 'isbn13' | 'storyPremise'>;
+    Pick<Partial<LibraryBook>, 'isbn13' | 'storyPremise' | 'adaptationComparison'>;
   onRecommend?: () => void;
   recommendationHint?: string;
   onPractice?: () => void;
@@ -175,13 +175,13 @@ export function CompactBookCard({
     <>
       <View style={layout === 'grid' ? styles.libraryGridCard : styles.bookCard}>
         <Pressable
-          accessibilityLabel={`View premise for ${book.title}`}
+          accessibilityLabel={`View adaptation comparison for ${book.title}`}
           accessibilityHint={
             onSummaryLongPress
               ? 'Long press and drag to reorder this card'
               : canViewPremise
-                ? 'View the story premise'
-                : 'Premise is not available yet'
+                ? 'Compare the book and movie'
+                : 'Comparison is not available yet'
           }
           accessibilityRole="button"
           accessibilityState={{ disabled: !canViewPremise && !onSummaryLongPress }}
@@ -272,10 +272,12 @@ export function CompactBookCard({
         </View>
       </View>
       {premiseOpen ? (
-        <PremiseDialog
+        <AdaptationComparisonDialog
           title={book.title}
+          movieTitle={book.movieTitle}
           isbn13={book.isbn13}
           text={book.storyPremise}
+          comparison={book.adaptationComparison}
           visible
           onClose={() => setPremiseOpen(false)}
         />

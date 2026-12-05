@@ -33,6 +33,15 @@ const localBook: LibraryBook = {
   coverTheme: 'literary_terracotta',
   genre: 'Fiction',
   storyPremise: 'A verified future catalog story.',
+  adaptationComparison: {
+    archetype: 'REMIX',
+    badgeLabel: 'Different Stories',
+    recommendedOrder: 'EITHER',
+    readFirstIf: 'You want the book’s complete structure.',
+    watchFirstIf: 'You want the film’s focused structure.',
+    oneLineVerdict: 'Shared premise, distinct structures.',
+    contentVersion: 1,
+  },
 };
 
 describe('library refresh merging', () => {
@@ -110,6 +119,7 @@ describe('library refresh merging', () => {
     expect(result[0]).toMatchObject({
       recommendation: 'MOVIE',
       storyPremise: localBook.storyPremise,
+      adaptationComparison: localBook.adaptationComparison,
     });
   });
 

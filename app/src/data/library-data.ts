@@ -2,6 +2,48 @@ import type { CoverTheme } from '@/components/typographic-cover';
 
 export type Recommendation = 'BOOK' | 'MOVIE' | 'BOTH';
 
+export const adaptationArchetypes = [
+  'TWIST_TRAP',
+  'GLOW_UP',
+  'REMIX',
+  'LORE_ICEBERG',
+  'FAITHFUL_CONDENSED',
+  'VIBE_SHIFT',
+] as const;
+export type AdaptationArchetype = (typeof adaptationArchetypes)[number];
+
+export const recommendedOrders = ['BOOK_FIRST', 'MOVIE_FIRST', 'EITHER'] as const;
+export type RecommendedOrder = (typeof recommendedOrders)[number];
+
+export type AdaptationComparison = {
+  archetype: AdaptationArchetype;
+  badgeLabel: string;
+  recommendedOrder: RecommendedOrder;
+  readFirstIf: string;
+  watchFirstIf: string;
+  oneLineVerdict: string;
+  contentVersion: number;
+};
+
+export function isAdaptationComparison(value: unknown): value is AdaptationComparison {
+  if (!value || typeof value !== 'object') return false;
+  const comparison = value as Record<string, unknown>;
+  return (
+    adaptationArchetypes.includes(comparison.archetype as AdaptationArchetype) &&
+    recommendedOrders.includes(comparison.recommendedOrder as RecommendedOrder) &&
+    typeof comparison.badgeLabel === 'string' &&
+    comparison.badgeLabel.trim().length > 0 &&
+    typeof comparison.readFirstIf === 'string' &&
+    comparison.readFirstIf.trim().length > 0 &&
+    typeof comparison.watchFirstIf === 'string' &&
+    comparison.watchFirstIf.trim().length > 0 &&
+    typeof comparison.oneLineVerdict === 'string' &&
+    comparison.oneLineVerdict.trim().length > 0 &&
+    Number.isInteger(comparison.contentVersion) &&
+    Number(comparison.contentVersion) > 0
+  );
+}
+
 export function isRecommendation(value: unknown): value is Recommendation {
   return value === 'BOOK' || value === 'MOVIE' || value === 'BOTH';
 }
@@ -28,6 +70,7 @@ export type LibraryBook = {
   premiseShort?: string;
   premiseDecoys?: string[];
   premiseKeywords?: string[];
+  adaptationComparison?: AdaptationComparison;
 };
 
 export type BookCandidate = Omit<

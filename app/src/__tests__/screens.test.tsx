@@ -76,6 +76,15 @@ jest.mock('@/lib/local-storage', () => {
             'A detective investigates machines that imitate human witnesses.',
           ],
           premiseKeywords: ['humanity', 'engineered fugitives'],
+          adaptationComparison: {
+            archetype: 'REMIX',
+            badgeLabel: 'Different Stories',
+            recommendedOrder: 'EITHER',
+            readFirstIf: 'You want the book’s shifting tests of empathy and identity.',
+            watchFirstIf: 'You want the film’s focused detective mystery.',
+            oneLineVerdict: 'Shared questions, substantially different story mechanics.',
+            contentVersion: 1,
+          },
         },
       ],
     ],
@@ -175,6 +184,11 @@ jest.mock('@/lib/supabase', () => ({
     async () =>
       'A weary hunter questions what it means to be human while pursuing dangerous replicants.'
   ),
+  fetchCatalogAdaptationPreview: jest.fn(async () => ({
+    storyPremise:
+      'A weary hunter questions what it means to be human while pursuing dangerous replicants.',
+    adaptationComparison: null,
+  })),
   getSurpriseBook: jest.fn(async () => ({
     isbn13: '9780441172719',
     title: 'Dune',
@@ -462,17 +476,20 @@ describe('tab screens', () => {
     await fireEvent.press(screen.getByRole('button', { name: 'Clear recommendation' }));
   });
 
-  it('opens a Library premise preview without opening recommendations', async () => {
+  it('opens a Library comparison preview without opening recommendations', async () => {
     const screen = await renderScreen(<LibraryScreen />);
     await fireEvent.press(
-      screen.getByRole('button', { name: /View premise for .*Electric Sheep/ })
+      screen.getByRole('button', { name: /View adaptation comparison for .*Electric Sheep/ })
     );
     expect(Haptics.selectionAsync).toHaveBeenCalledTimes(1);
     expect(
       await screen.findByRole('button', { name: /Story premise: A weary hunter/ })
     ).toBeTruthy();
+    expect(screen.getByText('Different Stories')).toBeTruthy();
+    expect(screen.getByText('Either order')).toBeTruthy();
+    expect(screen.queryByText('REMIX')).toBeNull();
     expect(screen.queryByText('Which would you recommend?')).toBeNull();
-    await fireEvent.press(screen.getByRole('button', { name: 'Close premise' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Close adaptation comparison' }));
     expect(screen.queryByRole('button', { name: /Story premise:/ })).toBeNull();
     await fireEvent.press(
       screen.getByRole('button', { name: /Recommendation for .*Electric Sheep/ })
@@ -574,12 +591,12 @@ describe('tab screens', () => {
     try {
       await fireEvent.press(screen.getByRole('button', { name: 'Show grid view' }));
       await fireEvent.press(
-        screen.getByRole('button', { name: /View premise for .*Electric Sheep/ })
+        screen.getByRole('button', { name: /View adaptation comparison for .*Electric Sheep/ })
       );
       expect(
         await screen.findByRole('button', { name: /Story premise: A weary hunter/ })
       ).toBeTruthy();
-      await fireEvent.press(screen.getByRole('button', { name: 'Close premise' }));
+      await fireEvent.press(screen.getByRole('button', { name: 'Close adaptation comparison' }));
       await fireEvent.press(
         screen.getByRole('button', { name: /Recommendation for .*Electric Sheep/ })
       );
@@ -626,14 +643,16 @@ describe('tab screens', () => {
       await fireEvent.press(screen.getByRole('button', { name: 'Surprise me' }));
     }
     await fireEvent.press(
-      await screen.findByRole('button', { name: 'View premise for Preview Book' })
+      await screen.findByRole('button', {
+        name: 'View adaptation comparison for Preview Book',
+      })
     );
     expect(Haptics.selectionAsync).toHaveBeenCalledTimes(1);
     expect(
       screen.getByRole('button', { name: `Story premise: ${candidate.storyPremise}` })
     ).toBeTruthy();
     expect(screen.queryByText('Which would you recommend?')).toBeNull();
-    await fireEvent.press(screen.getByRole('button', { name: 'Close premise' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Close adaptation comparison' }));
   });
 
   it('migrates cached reading statuses without losing books or recommendations', async () => {
@@ -1545,7 +1564,9 @@ describe('tab screens', () => {
 
   it('restores Library scrolling after a long press without a drag', async () => {
     const screen = await renderScreen(<LibraryScreen />);
-    const card = screen.getAllByRole('button', { name: /View premise for .*Electric Sheep/ })[0];
+    const card = screen.getAllByRole('button', {
+      name: /View adaptation comparison for .*Electric Sheep/,
+    })[0];
 
     await fireEvent(card, 'longPress', { nativeEvent: { pageY: 300 } });
     expect(Haptics.impactAsync).toHaveBeenCalledTimes(1);
@@ -1559,7 +1580,9 @@ describe('tab screens', () => {
 
   it('restores Library scrolling when a drag is cancelled', async () => {
     const screen = await renderScreen(<LibraryScreen />);
-    const card = screen.getAllByRole('button', { name: /View premise for .*Electric Sheep/ })[0];
+    const card = screen.getAllByRole('button', {
+      name: /View adaptation comparison for .*Electric Sheep/,
+    })[0];
 
     await fireEvent(card, 'longPress', { nativeEvent: { pageY: 300 } });
     const gesture = screen.getAllByTestId(/^library-drag-/)[0];

@@ -86,6 +86,57 @@ export const HintedBookSchema = TmdbEnrichedSchema.extend({
 );
 export type HintedBook = z.infer<typeof HintedBookSchema>;
 
+export const ADAPTATION_ARCHETYPES = [
+  "TWIST_TRAP",
+  "GLOW_UP",
+  "REMIX",
+  "LORE_ICEBERG",
+  "FAITHFUL_CONDENSED",
+  "VIBE_SHIFT",
+] as const;
+export const AdaptationArchetypeSchema = z.enum(ADAPTATION_ARCHETYPES);
+export type AdaptationArchetype = z.infer<
+  typeof AdaptationArchetypeSchema
+>;
+
+export const RECOMMENDED_ORDERS = [
+  "BOOK_FIRST",
+  "MOVIE_FIRST",
+  "EITHER",
+] as const;
+export const RecommendedOrderSchema = z.enum(RECOMMENDED_ORDERS);
+export type RecommendedOrder = z.infer<typeof RecommendedOrderSchema>;
+
+export const AdaptationComparisonSchema = z
+  .object({
+    isbn13: z.string().regex(/^\d{13}$/),
+    bookTitle: z.string().min(1),
+    author: z.string().min(1),
+    movieTitle: z.string().min(1),
+    releaseYear: z.number().int().nullable(),
+    bookSource: z.enum(["GOOGLE_BOOKS", "OPEN_LIBRARY", "ISBNDB"]),
+    movieSource: z.literal("TMDB"),
+    sourcesRetrievedAt: z.string().datetime(),
+    archetype: AdaptationArchetypeSchema,
+    badgeLabel: z.string().trim().min(1).max(40),
+    recommendedOrder: RecommendedOrderSchema,
+    readFirstIf: z.string().trim().min(8).max(150),
+    watchFirstIf: z.string().trim().min(8).max(150),
+    oneLineVerdict: z.string().trim().min(8).max(120),
+    editorialStatus: z.enum(["DRAFT", "APPROVED", "REJECTED"]),
+    contentVersion: z.number().int().positive().default(1),
+    generatedAt: z.string().datetime(),
+    reviewedAt: z.string().datetime().nullable(),
+  })
+  .refine(
+    (comparison) =>
+      comparison.editorialStatus !== "APPROVED" || comparison.reviewedAt !== null,
+    { message: "Approved comparisons require a reviewedAt timestamp" },
+  );
+export type AdaptationComparison = z.infer<
+  typeof AdaptationComparisonSchema
+>;
+
 export const THREAD_CATEGORIES = [
   "The Setting",
   "The Plot",

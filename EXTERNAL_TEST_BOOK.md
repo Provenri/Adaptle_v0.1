@@ -95,6 +95,19 @@ Do not use real confidential information in the contact form or notes.
 | INST-05 | Orientation     | Rotate the device if rotation is available.    | Content remains usable; app returns cleanly to portrait. Report severe clipping or inaccessible controls. |
 | INST-06 | Return launch   | Kill and reopen the app.                       | Landing/progress state is stable and existing local data survives.                                        |
 
+## 7A. Book and movie adaptation comparisons
+
+| ID       | Test                  | Steps                                                                 | Expected result                                                                                                      |
+| -------- | --------------------- | --------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| COMP-01  | Approved comparison   | Open a Library or Find card known to have an approved comparison.    | A Book/Movie dialog shows one archetype badge, recommended order, read-first reason, watch-first reason, and verdict. |
+| COMP-02  | Story-specific copy   | Read every comparison field for the test adaptation.                  | Copy describes actual story differences and avoids generic “books have depth/movies have visuals” statements.         |
+| COMP-03  | Spoiler safety        | Read the comparison before finishing either version.                  | No deaths, twists, endings, secret identities, or other major outcomes are disclosed.                                |
+| COMP-04  | Premise fallback      | Open an adapted card without an approved comparison.                  | The existing story premise remains available; the dialog never displays an empty or invented comparison.              |
+| COMP-05  | Offline comparison    | Save a book with a comparison, disconnect, reopen, and tap its card.  | The previously approved comparison remains available from local Library data.                                       |
+| COMP-06  | Recommendation split  | Open a comparison and then use the separate heart control.             | Opening the comparison does not change the recommendation or remove/save the book.                                   |
+| COMP-07  | Accessibility         | Use TalkBack and enlarged text in the dialog.                         | Heading, labels, order, reasons, verdict, premise expansion, retry, and Close remain readable and actionable.         |
+| COMP-08  | Long copy             | Open comparisons with long titles, reasons, and verdicts.              | Dialog scrolls within its viewport without clipping the Close control or overlapping the tab bar.                    |
+
 ## 8. Play — Welcome and daily puzzle
 
 | ID      | Test                   | Steps                                                       | Expected result                                                                                                               |

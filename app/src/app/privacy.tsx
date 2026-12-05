@@ -82,8 +82,9 @@ export function PrivacyPolicyContent({ onBack }: { onBack: () => void }) {
             </PolicyText>
             <PolicyText>
               <PolicyStrong>Your library and game data.</PolicyStrong> We store book ISBNs and
-              factual catalog metadata such as publication year, your book or movie recommendations,
-              daily and practice puzzle results, points, round breakdown, and completion time.
+              factual catalog metadata such as publication year, book-to-movie comparison text, your
+              book or movie recommendations, daily and practice puzzle results, points, round
+              breakdown, and completion time.
               Library update records store the anonymous account ID, old and new ISBNs, operation
               ID, outcome, and time to safely retry or cancel updates; they are deleted with the
               account.
@@ -172,13 +173,15 @@ export function PrivacyPolicyContent({ onBack }: { onBack: () => void }) {
             </PolicyText>
             <PolicyText>
               <PolicyStrong>Anthropic</PolicyStrong> and, as a fallback,{' '}
-              <PolicyStrong>OpenAI</PolicyStrong> process limited book metadata and Adaptle&apos;s
-              puzzle-review prompts during separate offline catalogue preparation, not in response
-              to your searches or card taps. This is limited to book title, author, genre, generated
-              hints, premises, and review instructions. Adaptle does not send TMDB overview text,
-              poster data, or other movie prose to these providers. No user search, anonymous
-              account ID, or personal Library data is sent to these AI providers. Generated content
-              is validated before being stored. See{' '}
+              <PolicyStrong>OpenAI</PolicyStrong> process limited catalogue metadata and Adaptle&apos;s
+              prompts during separate offline catalogue preparation, not in response to your
+              searches or card taps. Puzzle preparation sends book identity and generated hints.
+              Book-versus-movie comparison preparation additionally sends book descriptions from
+              Google Books, Open Library, or ISBNdb and TMDB synopsis text so the result can be
+              checked against source material; raw
+              source prose is not displayed or stored in Adaptle. No poster data, user search,
+              anonymous account ID, or personal Library data is sent to these AI providers.
+              Generated content is validated and editorially reviewed before being stored. See{' '}
               <Link href="https://www.anthropic.com/privacy">Anthropic privacy</Link> and{' '}
               <Link href="https://openai.com/privacy">OpenAI privacy</Link>.
             </PolicyText>

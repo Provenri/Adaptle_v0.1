@@ -3,6 +3,11 @@ import { describe, expect, it } from "vitest";
 import { buildPremisePrompt } from "../steps/backfill-story-premises.js";
 import { buildHintPrompt, HINT_JSON_SCHEMA } from "../steps/generate-hints.js";
 import {
+  buildComparisonPrompt,
+  COMPARISON_JSON_SCHEMA,
+  validateComparisonCopy,
+} from "../steps/adaptation-comparisons.js";
+import {
   buildPremiseReviewPrompt,
   PREMISE_REVIEW_SCHEMA,
 } from "../steps/premise-quality.js";
@@ -12,6 +17,7 @@ import {
   type CandidatePair,
 } from "../steps/generate-threads.js";
 import type { HintedBook } from "../types.js";
+import { AdaptationComparisonSchema } from "../types.js";
 
 function makeBook(overrides: Partial<HintedBook>): HintedBook {
   return {
@@ -65,6 +71,133 @@ describe("buildHintPrompt", () => {
     expect(prompt).toContain("Do Androids Dream of Electric Sheep?");
     expect(prompt).toContain("Philip K. Dick");
     expect(prompt).not.toContain("Blade Runner");
+  });
+
+  describe("adaptation comparisons", () => {
+    const valid = {
+      archetype: "REMIX",
+      badge_label: "Different Stories",
+      recommended_order: "EITHER",
+      read_first_if: "You want its multi-voiced global account.",
+      watch_first_if: "You want its focused survival mission.",
+      one_line_verdict: "Shared premise, otherwise distinct stories.",
+    };
+
+    it("builds comparison prompts from trusted identity facts", () => {
+      const prompt = buildComparisonPrompt({
+        bookTitle: "World War Z",
+        author: "Max Brooks",
+        movieTitle: "World War Z",
+        releaseYear: 2013,
+        bookSynopsis:
+          "A collection of interviews documents how people around the world confronted a global zombie crisis.",
+        movieSynopsis:
+          "A former investigator crosses countries seeking a way to contain a rapidly spreading outbreak.",
+        bookSource: "GOOGLE_BOOKS",
+      });
+      expect(prompt).toContain('book "World War Z" by Max Brooks');
+      expect(prompt).toContain('screen adaptation "World War Z" (2013)');
+      expect(prompt).toContain("FAITHFUL_CONDENSED");
+      expect(prompt).toContain("BOOK SOURCE (GOOGLE_BOOKS)");
+      expect(prompt).toContain("MOVIE SOURCE (TMDB)");
+      expect(prompt).toContain("global zombie crisis");
+      expect(prompt).toContain(
+        "Ground every factual claim in the supplied source excerpts",
+      );
+      expect(prompt).toContain("never quote, copy, closely paraphrase");
+      expect(prompt).toContain("faster pacing");
+    });
+
+    it("requires the complete strict comparison schema", () => {
+      expect(COMPARISON_JSON_SCHEMA.required).toEqual([
+        "archetype",
+        "badge_label",
+        "recommended_order",
+        "read_first_if",
+        "watch_first_if",
+        "one_line_verdict",
+      ]);
+      expect(COMPARISON_JSON_SCHEMA.additionalProperties).toBe(false);
+    });
+
+    it("rejects generic medium clichés and possible spoilers", () => {
+      expect(() =>
+        validateComparisonCopy({
+          ...valid,
+          watch_first_if: "You prefer faster pacing and a focused survival mission.",
+        }),
+      ).toThrow(/banned generic language/);
+      expect(() =>
+        validateComparisonCopy({
+          ...valid,
+          one_line_verdict: "In the end, the central character dies.",
+        }),
+      ).toThrow(/outcome or ending/);
+      expect(() =>
+        validateComparisonCopy({
+          ...valid,
+          one_line_verdict: "The movie is the definitive version.",
+        }),
+      ).toThrow(/subjective claim as fact/);
+      expect(() =>
+        validateComparisonCopy({
+          ...valid,
+          read_first_if:
+            "You want the structurally complex narrative framework and its reframed thematic perspective in full.",
+        }),
+      ).toThrow(/complex language|18 words/);
+      expect(() =>
+        validateComparisonCopy({
+          ...valid,
+          one_line_verdict: "The supplied excerpts do not confirm later plot changes.",
+        }),
+      ).toThrow(/complex language/);
+    });
+
+    it("accepts specific spoiler-safe comparison copy", () => {
+      expect(validateComparisonCopy(valid).archetype).toBe("REMIX");
+    });
+
+    it("rejects internal archetype names as user-facing badges", () => {
+      expect(() =>
+        validateComparisonCopy({
+          ...valid,
+          badge_label: "FAITHFUL_CONDENSED",
+        }),
+      ).toThrow(/user-facing text/);
+    });
+
+    it("requires an editorial review timestamp before approval", () => {
+      const draft = {
+        isbn13: "9780000000001",
+        bookTitle: "Some Book",
+        author: "Some Author",
+        movieTitle: "Some Film",
+        releaseYear: 2001,
+        bookSource: "GOOGLE_BOOKS",
+        movieSource: "TMDB",
+        sourcesRetrievedAt: "2026-12-05T12:05:00.000Z",
+        archetype: "REMIX",
+        badgeLabel: "Different Stories",
+        recommendedOrder: "EITHER",
+        readFirstIf: "You want the source story's full structure.",
+        watchFirstIf: "You want the film's focused structure.",
+        oneLineVerdict: "Shared premise, distinct story structures.",
+        editorialStatus: "APPROVED",
+        contentVersion: 1,
+        generatedAt: "2026-12-05T12:00:00.000Z",
+        reviewedAt: null,
+      };
+      expect(() => AdaptationComparisonSchema.parse(draft)).toThrow(
+        /reviewedAt/,
+      );
+      expect(
+        AdaptationComparisonSchema.parse({
+          ...draft,
+          reviewedAt: "2026-12-05T13:00:00.000Z",
+        }).editorialStatus,
+      ).toBe("APPROVED");
+    });
   });
 
   it("only contains book title and author — never TMDB movie data", () => {

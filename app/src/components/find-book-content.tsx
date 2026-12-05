@@ -509,6 +509,8 @@ function DiscoveryCard({
       book={{
         isbn13: candidate.isbn13,
         storyPremise: candidate.storyPremise || savedBook?.storyPremise,
+        adaptationComparison:
+          candidate.adaptationComparison || savedBook?.adaptationComparison,
         title: candidate.title,
         movieTitle: candidate.movieTitle ?? savedBook?.movieTitle,
         movieYear: candidate.releaseYear ?? savedBook?.movieYear,
@@ -518,7 +520,11 @@ function DiscoveryCard({
       onRecommend={onRecommend}
       recommendationHint={savedBook ? undefined : 'Add to Library before recommending'}
       premiseAvailable={Boolean(
-        candidate.inCatalog || candidate.storyPremise || savedBook?.storyPremise
+        candidate.inCatalog ||
+          candidate.storyPremise ||
+          savedBook?.storyPremise ||
+          candidate.adaptationComparison ||
+          savedBook?.adaptationComparison
       )}
       leadingAction={leadingAction}
     />

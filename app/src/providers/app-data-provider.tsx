@@ -14,6 +14,7 @@ import { AppState, Platform } from 'react-native';
 import {
   canUpdateSavedBook,
   findExistingLibraryMatch,
+  isAdaptationComparison,
   isRecommendation,
   type BookCandidate,
   type LibraryBook,
@@ -653,6 +654,8 @@ export function mergeRemoteLibrary(remote: LibraryBook[], local: LibraryBook[]):
       premiseShort: remoteBook.premiseShort ?? localBook.premiseShort,
       premiseDecoys: remoteBook.premiseDecoys ?? localBook.premiseDecoys,
       premiseKeywords: remoteBook.premiseKeywords ?? localBook.premiseKeywords,
+      adaptationComparison:
+        remoteBook.adaptationComparison ?? localBook.adaptationComparison,
     };
   });
   for (const localBook of local) {
@@ -789,6 +792,9 @@ export function overlayPendingLibraryMutations(remote: LibraryBook[]): LibraryBo
           : undefined,
         leadCharacters: Array.isArray(payload.leadCharacters)
           ? payload.leadCharacters.filter((value): value is string => typeof value === 'string')
+          : undefined,
+        adaptationComparison: isAdaptationComparison(payload.adaptationComparison)
+          ? payload.adaptationComparison
           : undefined,
       });
     }

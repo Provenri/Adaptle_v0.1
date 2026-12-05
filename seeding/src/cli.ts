@@ -14,6 +14,10 @@ import { backfillPremisePuzzles } from "./steps/backfill-story-premises.js";
 import { expandCatalog } from "./steps/catalog-expansion.js";
 import { buildHybridSchedule } from "./steps/hybrid-schedule.js";
 import { generateScheduleThreads } from "./steps/generate-schedule-threads.js";
+import {
+  generateAdaptationComparisons,
+  uploadApprovedAdaptationComparisons,
+} from "./steps/adaptation-comparisons.js";
 
 const USAGE = `Adaptle seeding pipeline
 
@@ -36,6 +40,8 @@ Steps:
   catalog-expansion     Expand fully playable adaptations toward a target; dry-run by default
   hybrid-schedule       Rebuild future days with 3 recent + 2 older; dry-run by default
   generate-schedule-threads Fill missing Common Threads in the future schedule manifest
+  generate-adaptation-comparisons Draft spoiler-aware book/movie comparisons
+  upload-adaptation-comparisons Upload only editorially approved comparison drafts
 
 Options:
   --limit <n>           Max items to process (dev mode; default 500 for fetch-wikidata)
@@ -212,6 +218,16 @@ async function main() {
     case "generate-schedule-threads":
       await generateScheduleThreads({ limit });
       break;
+    case "generate-adaptation-comparisons":
+      await generateAdaptationComparisons({ limit, isbn13: values.isbn });
+      break;
+    case "upload-adaptation-comparisons": {
+      const result = await uploadApprovedAdaptationComparisons({
+        apply: values.apply,
+      });
+      console.log(`Uploaded ${result.uploaded}; skipped ${result.skipped} unapproved drafts.`);
+      break;
+    }
     default:
       console.log(USAGE);
       process.exit(step ? 1 : 0);

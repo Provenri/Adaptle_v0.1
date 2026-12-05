@@ -8,8 +8,10 @@ import type { DailyScore } from './scores';
 import type { PracticeScore } from './practice-scores';
 import {
   hasPlayableAdaptation,
+  isAdaptationComparison,
   isRecommendation,
   type BookCandidate,
+  type AdaptationComparison,
   type LibraryBook,
   type Recommendation,
 } from '@/data/library-data';
@@ -411,7 +413,7 @@ export async function fetchUserLibrary(): Promise<LibraryBook[]> {
     supabase
       .from('user_library')
       .select(
-        'isbn13,saved_at,library_recommendations(recommendation),catalog_items(isbn13,book_title,author,genre,cover_theme,publication_year,tmdb_id,movie_title,release_year,director,movie_poster_path,lead_actors,lead_characters,setting_hint,character_hint,story_premise,premise_short,premise_decoys,premise_keywords)'
+        'isbn13,saved_at,library_recommendations(recommendation),catalog_items(isbn13,book_title,author,genre,cover_theme,publication_year,tmdb_id,movie_title,release_year,director,movie_poster_path,lead_actors,lead_characters,setting_hint,character_hint,story_premise,premise_short,premise_decoys,premise_keywords,adaptation_comparisons(archetype,badge_label,recommended_order,read_first_if,watch_first_if,one_line_verdict,content_version))'
       )
       .order('saved_at', { ascending: false })
       .order('isbn13', { ascending: false })
@@ -461,6 +463,7 @@ export async function fetchUserLibrary(): Promise<LibraryBook[]> {
             (value): value is string => typeof value === 'string' && value.length > 0
           )
         : undefined,
+      adaptationComparison: mapAdaptationComparison(catalog.adaptation_comparisons) ?? undefined,
     });
   }
 
@@ -685,6 +688,62 @@ export async function fetchCatalogStoryPremise(
     .maybeSingle();
   if (error) throw error;
   return data?.story_premise?.trim() || null;
+}
+
+export type CatalogAdaptationPreview = {
+  storyPremise: string | null;
+  adaptationComparison: AdaptationComparison | null;
+};
+
+function firstRelation(value: unknown): unknown {
+  return Array.isArray(value) ? value[0] : value;
+}
+
+function mapAdaptationComparison(value: unknown): AdaptationComparison | null {
+  const row = firstRelation(value);
+  if (!row || typeof row !== 'object') return null;
+  const candidate = row as Record<string, unknown>;
+  const comparison = {
+    archetype: candidate.archetype,
+    badgeLabel: candidate.badge_label ?? candidate.badgeLabel,
+    recommendedOrder: candidate.recommended_order ?? candidate.recommendedOrder,
+    readFirstIf: candidate.read_first_if ?? candidate.readFirstIf,
+    watchFirstIf: candidate.watch_first_if ?? candidate.watchFirstIf,
+    oneLineVerdict: candidate.one_line_verdict ?? candidate.oneLineVerdict,
+    contentVersion: candidate.content_version ?? candidate.contentVersion,
+  };
+  return isAdaptationComparison(comparison) ? comparison : null;
+}
+
+export async function fetchCatalogAdaptationPreview(
+  isbn13: string,
+  signal: AbortSignal
+): Promise<CatalogAdaptationPreview> {
+  const supabase = getSupabaseClient();
+  if (!supabase) throw new Error('Supabase is not configured');
+  await initializeAnonymousSession();
+  const [catalogResult, comparisonResult] = await Promise.all([
+    supabase
+      .from('catalog_items')
+      .select('story_premise')
+      .eq('isbn13', isbn13)
+      .abortSignal(signal)
+      .maybeSingle(),
+    supabase
+      .from('adaptation_comparisons')
+      .select(
+        'archetype,badge_label,recommended_order,read_first_if,watch_first_if,one_line_verdict,content_version'
+      )
+      .eq('isbn13', isbn13)
+      .abortSignal(signal)
+      .maybeSingle(),
+  ]);
+  if (catalogResult.error) throw catalogResult.error;
+  if (comparisonResult.error) throw comparisonResult.error;
+  return {
+    storyPremise: catalogResult.data?.story_premise?.trim() || null,
+    adaptationComparison: mapAdaptationComparison(comparisonResult.data),
+  };
 }
 
 export async function searchBookCatalog(
