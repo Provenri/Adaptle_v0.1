@@ -70,7 +70,6 @@ export const styles = StyleSheet.create({
   libraryGridActions: {
     gap: 0,
     justifyContent: 'space-between',
-    marginTop: -Spacing.two,
   },
   libraryGridAction: {
     flex: 1,
@@ -166,6 +165,10 @@ export const styles = StyleSheet.create({
     padding: Spacing.two,
     paddingRight: 0,
     position: 'relative',
+    shadowOffset: { height: 5, width: 0 },
+    shadowOpacity: 0.18,
+    shadowRadius: 12,
+    elevation: 8,
   },
   libraryCardSummary: {
     alignItems: 'center',

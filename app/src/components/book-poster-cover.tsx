@@ -61,8 +61,17 @@ export function BookPosterCover({
 }
 
 const styles = StyleSheet.create({
-  poster: { aspectRatio: 2 / 3, borderRadius: 8, overflow: 'hidden' },
-  image: { height: '100%', width: '100%' },
+  poster: {
+    aspectRatio: 2 / 3,
+    borderRadius: 8,
+    elevation: 7,
+    overflow: 'visible',
+    shadowColor: '#173E32',
+    shadowOffset: { height: 5, width: 0 },
+    shadowOpacity: 0.2,
+    shadowRadius: 10,
+  },
+  image: { borderRadius: 8, height: '100%', width: '100%', overflow: 'hidden' },
   unavailable: {
     alignItems: 'center',
     aspectRatio: 2 / 3,
@@ -72,6 +81,11 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     justifyContent: 'center',
     padding: 12,
+    elevation: 7,
+    shadowColor: '#173E32',
+    shadowOffset: { height: 5, width: 0 },
+    shadowOpacity: 0.2,
+    shadowRadius: 10,
   },
   unavailableText: { color: '#60646C', textAlign: 'center' },
   compactUnavailable: { padding: 2 },
