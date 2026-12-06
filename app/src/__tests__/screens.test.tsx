@@ -30,6 +30,7 @@ import { createScoreShareText } from '@/lib/score-sharing';
 import { AppDataProvider, useLibraryData } from '@/providers/app-data-provider';
 import type { BookCandidate, LibraryBook } from '@/data/library-data';
 import { localStorage } from '@/lib/local-storage';
+import { currentPuzzleDate } from '@/lib/scores';
 
 const mockReplace = jest.fn();
 const mockBack = jest.fn();
@@ -218,14 +219,15 @@ jest.mock('@/lib/guest-identity', () => ({
 }));
 
 async function renderScreen(element: ReactElement) {
+  const puzzleDate = currentPuzzleDate();
   const roundDetails = Object.fromEntries(
     Object.entries(demoRoundDetails).map(([id, details]) => [id, { ...details, tmdbId: 78 }])
   );
   const firstBonus = bonusBooks[0];
   const secondBonus = bonusBooks[1];
-  queryClient.setQueryData<ProductionDailyPuzzle>(['daily-puzzle', 'today'], {
+  queryClient.setQueryData<ProductionDailyPuzzle>(['daily-puzzle', puzzleDate], {
     id: demoPuzzle.id,
-    puzzleDate: '2026-11-20',
+    puzzleDate,
     puzzle: demoPuzzle,
     roundDetails,
     bonusItems: [
@@ -312,7 +314,7 @@ describe('tab screens', () => {
     expect(getByText('Do Androids Dream of Electric Sheep?')).toBeTruthy();
     expect(getByLabelText('Blade Runner poster')).toBeTruthy();
     expect(getAllByText('Philip K. Dick · 1968')).toHaveLength(1);
-    expect(getByText('Film: Blade Runner (1982)')).toBeTruthy();
+    expect(getByText('Film: Blade Runner · 1982')).toBeTruthy();
     expect(getByText('Dir. Ridley Scott')).toBeTruthy();
     expect(queryByLabelText('Practice Do Androids Dream of Electric Sheep?')).toBeNull();
     expect(queryByLabelText(/Recommendation for/)).toBeNull();
@@ -322,7 +324,7 @@ describe('tab screens', () => {
     expect(queryByText(/A weary hunter questions what it means/)).toBeNull();
   });
 
-  it('shows the correct characters after a wrong answer', async () => {
+  it('keeps character details in the cast avatars after a wrong answer', async () => {
     const announce = jest.spyOn(AccessibilityInfo, 'announceForAccessibility');
     const screen = await renderScreen(<PlayScreen />);
 
@@ -333,10 +335,14 @@ describe('tab screens', () => {
 
     expect(screen.getByText('× Not quite · +0 pts')).toBeTruthy();
     expect(announce).toHaveBeenCalledWith('Not quite. 0 points.');
-    expect(screen.getByText('Characters: Rick Deckard & Rachael')).toBeTruthy();
+    expect(screen.queryByText('Characters: Rick Deckard & Rachael')).toBeNull();
     expect(screen.getByText("What is the story's one-line premise?")).toBeTruthy();
     expect(screen.getAllByLabelText('Blade Runner poster')).toHaveLength(1);
-    expect(screen.getAllByText('Cast: Harrison Ford, Sean Young')).toHaveLength(1);
+    expect(screen.queryByText('Cast: Harrison Ford, Sean Young')).toBeNull();
+    expect(
+      screen.getByRole('button', { name: 'View Harrison Ford as Rick Deckard' })
+    ).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'View Sean Young as Rachael' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Need a clue?' })).toBeNull();
     expect(screen.queryByLabelText(/Answer [ABC]:/)).toBeNull();
     expect(
@@ -373,7 +379,7 @@ describe('tab screens', () => {
     expect(clueToggle.props.accessibilityState).toEqual({ expanded: true });
     await fireEvent.press(screen.getByRole('button', { name: 'Unlock · -1 pt' }));
     expect(screen.getByText('Dystopian 2019 Los Angeles')).toBeTruthy();
-    expect(screen.getByText('Film: Blade Runner (1982)')).toBeTruthy();
+    expect(screen.getByText('Film: Blade Runner · 1982')).toBeTruthy();
     expect(screen.getByText('Dir. Ridley Scott')).toBeTruthy();
 
     await fireEvent.press(
@@ -563,6 +569,22 @@ describe('tab screens', () => {
       expect(screen.getByLabelText('Blade Runner poster')).toBeTruthy();
       expect(screen.getAllByLabelText('No screen adaptation available')).toHaveLength(3);
       expect(screen.queryByText('Film: Blade Runner (1982)')).toBeNull();
+      const actionBand = screen.getByTestId(
+        `library-grid-action-band-${gridBooks[0].isbn13}`
+      );
+      expect(StyleSheet.flatten(actionBand.props.style)).toMatchObject({
+        flexDirection: 'row',
+        justifyContent: 'space-between',
+        minHeight: 28,
+      });
+      expect(
+        within(actionBand)
+          .getAllByRole('button')
+          .map((button) => button.props.accessibilityLabel)
+      ).toEqual([
+        'Recommendation for Do Androids Dream of Electric Sheep?: book',
+        'More actions for Do Androids Dream of Electric Sheep?',
+      ]);
       expect(screen.queryByTestId(`library-drag-${gridBooks[0].isbn13}`)).toBeNull();
       await fireEvent.press(
         screen.getByRole('button', { name: 'More actions for Grid book 1' })
@@ -810,7 +832,7 @@ describe('tab screens', () => {
     expect(await screen.findByText("What is the story's one-line premise?")).toBeTruthy();
     const workCard = within(screen.getByTestId('question-work-card'));
     expect(workCard.getByText('Do Androids Dream of Electric Sheep?')).toBeTruthy();
-    expect(workCard.getByText('Film: Blade Runner (1982)')).toBeTruthy();
+    expect(workCard.getByText('Film: Blade Runner · 1982')).toBeTruthy();
     expect(workCard.getByText('Philip K. Dick · 1968')).toBeTruthy();
     expect(workCard.getByText('Dir. Ridley Scott')).toBeTruthy();
     expect(workCard.queryByRole('button', { name: /Recommendation for/ })).toBeNull();
@@ -838,8 +860,12 @@ describe('tab screens', () => {
         'Blade Runner poster'
       )
     ).toHaveLength(1);
-    expect(screen.getAllByText('Cast: Harrison Ford, Sean Young')).toHaveLength(1);
-    expect(screen.getByText('Characters: Rick Deckard & Rachael')).toBeTruthy();
+    expect(screen.queryByText('Cast: Harrison Ford, Sean Young')).toBeNull();
+    expect(
+      screen.getByRole('button', { name: 'View Harrison Ford as Rick Deckard' })
+    ).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'View Sean Young as Rachael' })).toBeTruthy();
+    expect(screen.queryByText('Characters: Rick Deckard & Rachael')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Need a clue?' })).toBeNull();
     expect(screen.queryByLabelText(/Answer [ABC]:/)).toBeNull();
     expect(screen.queryByRole('button', { name: 'Cancel practice' })).toBeNull();

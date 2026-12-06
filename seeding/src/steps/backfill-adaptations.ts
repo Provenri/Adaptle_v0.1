@@ -16,6 +16,8 @@ type ResolvedCandidate = {
   moviePosterPath: string | null;
   leadActors: string[];
   leadCharacters: string[];
+  leadProfilePaths: (string | null)[];
+  leadActorGenders: number[];
 };
 
 export async function backfillAdaptations(options: { apply: boolean; limit?: number }) {
@@ -49,6 +51,8 @@ export async function backfillAdaptations(options: { apply: boolean; limit?: num
           movie_poster_path: candidate.moviePosterPath,
           lead_actors: candidate.leadActors,
           lead_characters: candidate.leadCharacters,
+          lead_profile_paths: candidate.leadProfilePaths,
+          lead_actor_genders: candidate.leadActorGenders,
         }
       );
     }
@@ -98,6 +102,8 @@ async function resolveViaBooksearch(
         moviePosterPath?: string | null;
         leadActors?: string[];
         leadCharacters?: string[];
+        leadProfilePaths?: (string | null)[];
+        leadActorGenders?: number[];
       }
     | undefined;
   if (
@@ -119,6 +125,8 @@ async function resolveViaBooksearch(
     moviePosterPath: candidate.moviePosterPath ?? null,
     leadActors: candidate.leadActors,
     leadCharacters: candidate.leadCharacters,
+    leadProfilePaths: candidate.leadProfilePaths ?? [null, null],
+    leadActorGenders: candidate.leadActorGenders ?? [0, 0],
   };
 }
 

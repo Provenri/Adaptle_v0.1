@@ -1,4 +1,10 @@
-import { calculateStreak, currentPuzzleDate, mergeDailyScores } from '@/lib/scores';
+import type { DailyPuzzle, GameState } from '@/lib/game-engine';
+import {
+  calculateStreak,
+  createDailyScore,
+  currentPuzzleDate,
+  mergeDailyScores,
+} from '@/lib/scores';
 
 describe('score history', () => {
   it('recognizes a persisted score as already completed for today', () => {
@@ -42,5 +48,36 @@ describe('score history', () => {
 
   it('uses the Europe/Berlin calendar date near midnight UTC', () => {
     expect(currentPuzzleDate(new Date('2026-11-19T23:30:00.000Z'))).toBe('2026-11-20');
+  });
+
+  it("attributes an overnight completion to the puzzle's scheduled date", () => {
+    const puzzle = {
+      id: '42',
+      rounds: [],
+      bonus: { id: 'bonus', correctChoiceId: 'connection', choices: [] },
+    } satisfies DailyPuzzle;
+    const state = {
+      puzzle,
+      phase: 'complete',
+      roundIndex: 4,
+      hintsUsed: 0,
+      results: Array.from({ length: 6 }, (_, roundIndex) => ({
+        roundIndex,
+        correct: true,
+        hintsUsed: 0,
+        points: 3,
+        selectedChoiceId: 'correct',
+      })),
+    } satisfies GameState;
+
+    const score = createDailyScore(
+      puzzle,
+      state,
+      new Date('2026-11-20T00:05:00.000Z'),
+      '2026-11-19'
+    );
+
+    expect(score.puzzleDate).toBe('2026-11-19');
+    expect(score.completedAt).toBe('2026-11-20T00:05:00.000Z');
   });
 });

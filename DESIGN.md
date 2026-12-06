@@ -198,7 +198,7 @@ components:
 - Header: app icon, `Round <n> of 5` or `Common Thread`, and compact streak pill.
 - The Puzzle does not show a progress bar during active play or the completed Daily complete state.
 - Keep the round header as the visible round count and expose the actual `getRoundPotential()` value through its accessibility label.
-- Daily Puzzle and Practice questions use an informational Library-style card with a poster thumbnail, book title, film title, author, publication year, director, cast, and release year when available. It has no Play or recommendation controls.
+- Daily Puzzle and Practice questions use an informational Library-style card with a poster thumbnail and prominent book title. A small open-book icon marks the muted author/publication-year line, while a clapper icon marks one compact Film line. The Film line omits a duplicated title when the book and film names match. The director appears as muted supporting copy, followed by up to three tightly grouped 48px cast-avatar buttons in 48px touch targets. The avatars remain on one line. Existing lead actors remain first, and a premise-relevant third member follows when available. Each avatar opens a small, accessible popup with the actor and character names and a 72px portrait. It has no Play or recommendation controls.
 - Question cards keep the poster beside the details but use a larger 110px poster and more readable text than compact Library and Find cards. Allow long titles and enlarged text to wrap.
 - Hint cards and answer cards use parchment `#F4EEE6`, 14px corners, and 16px padding.
 - The `Need a clue?` section is a collapsed-by-default, accessible expandable control and resets closed for each round.
@@ -208,14 +208,14 @@ components:
 ### Puzzle reveal
 
 - Correct result banner uses `#2F7D5D`; incorrect uses `#A84732`.
-- Reuse the question card's poster, director, and cast without repeating them. Show available characters, the correct premise and story premise, TMDB attribution, a status-free library save action, and next-round label inline.
+- Reuse the question card's poster, director, and cast without repeating them. Character details remain available by tapping the cast avatars. Show the correct premise and story premise, TMDB attribution, a status-free library save action, and next-round label inline.
 - Practice results similarly retain the question card and offer Share and Close; the final daily score remains a separate completion view.
 - Never replace these with invented dates, ranks, solve times, accuracy scores, or editorial metadata.
 
 ### Library
 
 - Header uses the app icon and `Library`, with a magnifying-glass action that reveals the shelf search field on demand.
-- A view toggle before the magnifier switches between the default list and a three-column poster grid. Grid tiles show only the poster (or existing fallback), with matching 30px corner tabs: vertical More docks into the top-right corner and recommendation Heart docks into the bottom-right. Tabs use an 88% opaque light-cream fill, follow the poster's 8px outer corner with a rounded inner corner, and retain 44px hit areas. More opens the same Play and Which first? action Modal used in list view. Poster taps open the premise; the comparison remains limited to the explicit Which first? action. Filters and search apply to both views. Drag-to-reorder remains available in list view.
+- A view toggle before the magnifier switches between the default list and a three-column poster grid. Each grid tile pairs the poster (or existing fallback) with a cream action band directly below it; the poster's top corners stay rounded while its bottom corners are square so it joins the band cleanly. The recommendation Heart sits on the left and the vertical More control sits on the right, each retaining a 44px hit area. More opens the same Play and Which first? action Modal used in list view. Poster taps open the premise; the comparison remains limited to the explicit Which first? action. Filters and search apply to both views. Drag-to-reorder remains available in list view.
 - Filters are four compact 36px pill buttons with expanded touch areas: All, Unrated, Book, and Movie. The selected pill has a white background, forest border, and forest text; unselected pills retain their category colors. Counts reflect the whole library, and Both recommendations count under Book and Movie.
 - Search is hidden by default and appears as a muted parchment 14px-radius field when the header magnifier is pressed.
 - Add Book belongs to the `Find` tab's catalog page, not the Library header or empty state.

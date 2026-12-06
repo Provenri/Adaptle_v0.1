@@ -8,6 +8,8 @@ import { generateThreads } from "./steps/generate-threads.js";
 import { scheduleAndUpload } from "./steps/schedule-upload.js";
 import { backfillAdaptations } from "./steps/backfill-adaptations.js";
 import { preparePopularCatalogBatch } from "./steps/popular-catalog-batch.js";
+import { backfillPopularCastAvatars } from "./steps/backfill-popular-cast-avatars.js";
+import { backfillThirdCast } from "./steps/backfill-third-cast.js";
 import { reshuffleSchedule } from "./steps/reshuffle-schedule.js";
 import { rebalanceThreads } from "./steps/rebalance-threads.js";
 import { backfillPremisePuzzles } from "./steps/backfill-story-premises.js";
@@ -34,6 +36,10 @@ Steps:
   backfill-adaptations  Resolve missing catalog adaptations; dry-run by default
   popular-catalog-batch Prepare new popular adapted books + premise content
                         (needs ANTHROPIC_API_KEY); dry-run by default
+  backfill-popular-cast-avatars Add TMDB portraits to current Popular books
+                        (dry-run by default)
+  backfill-third-cast   Add a premise-relevant third actor from later TMDB credits
+                        (dry-run by default)
   reshuffle-schedule    Rebalance book dates while preserving bonus eligibility
   rebalance-threads     Move bonuses to prioritize prior book exposure
   backfill-premise-puzzles Generate tailored premise answers, two decoys + keyword hints; dry-run by default
@@ -45,6 +51,8 @@ Steps:
 
 Options:
   --limit <n>           Max items to process (dev mode; default 500 for fetch-wikidata)
+  --catalogue           Backfill cast avatars across playable catalogue rows
+  --libraries           Backfill cast avatars across all saved library books
   --target <n>          catalog-expansion: total adapted row target (default 1000)
   --batch-size <n>       catalog-expansion: accepted rows per review batch (default 100)
   --count <n>           generate-threads: number of pairs to produce (default 50)
@@ -52,9 +60,12 @@ Options:
   --all-languages       fetch-wikidata: include non-English-language books
   --apply               Apply verified metadata/imports
   --refresh-decoys      backfill-premise-puzzles: review and replace existing decoys
+  --retry-source-failures
+                        generate-adaptation-comparisons: retry remembered source failures
   --isbn <isbn13>       Restrict metadata backfill to one ISBN-13
+  --isbns <csv>         generate-adaptation-comparisons: restrict to an ISBN-13 list
   --dry-run             Preview schedule-and-upload without writing to Supabase
-  --film-year-from <n>  popular-catalog-batch: minimum film release year
+  --film-year-from <n>  popular-catalog-batch/catalog-expansion: minimum film release year
   --film-year-to <n>    popular-catalog-batch: maximum film release year
   --end-date <date>     reshuffle-schedule: final puzzle date YYYY-MM-DD
   --seed <text>          Deterministic reshuffle seed
@@ -72,13 +83,17 @@ async function main() {
       target: { type: "string" },
       "batch-size": { type: "string" },
       days: { type: "string" },
+      catalogue: { type: "boolean", default: false },
+      libraries: { type: "boolean", default: false },
       count: { type: "string" },
       "start-date": { type: "string" },
       "all-languages": { type: "boolean", default: false },
       apply: { type: "boolean", default: false },
       "dry-run": { type: "boolean", default: false },
       "refresh-decoys": { type: "boolean", default: false },
+      "retry-source-failures": { type: "boolean", default: false },
       isbn: { type: "string" },
+      isbns: { type: "string" },
       "film-year-from": { type: "string" },
       "film-year-to": { type: "string" },
       "end-date": { type: "string" },
@@ -157,6 +172,24 @@ async function main() {
         filmYearTo,
       });
       break;
+    case "backfill-popular-cast-avatars":
+      await backfillPopularCastAvatars({
+        apply: values.apply,
+        limit,
+        isbn13: values.isbn,
+        isbn13s: values.isbns?.split(",").map((isbn13) => isbn13.trim()),
+        catalogue: values.catalogue,
+        libraries: values.libraries,
+      });
+      break;
+    case "backfill-third-cast":
+      await backfillThirdCast({
+        apply: values.apply,
+        limit,
+        isbn13: values.isbn,
+        isbn13s: values.isbns?.split(",").map((isbn13) => isbn13.trim()),
+      });
+      break;
     case "reshuffle-schedule":
       if (!values["start-date"] || !values["end-date"]) {
         throw new Error(
@@ -200,7 +233,12 @@ async function main() {
       ) {
         throw new Error("--target and --batch-size must be positive integers");
       }
-      await expandCatalog({ target, batchSize, apply: values.apply });
+      await expandCatalog({
+        target,
+        batchSize,
+        filmYearFrom,
+        apply: values.apply,
+      });
       break;
     case "hybrid-schedule":
       if (
@@ -219,7 +257,14 @@ async function main() {
       await generateScheduleThreads({ limit });
       break;
     case "generate-adaptation-comparisons":
-      await generateAdaptationComparisons({ limit, isbn13: values.isbn });
+      await generateAdaptationComparisons({
+        limit,
+        isbn13: values.isbn,
+        isbn13s: values.isbns
+          ? values.isbns.split(",").map((isbn13) => isbn13.trim()).filter(Boolean)
+          : undefined,
+        retrySourceFailures: values["retry-source-failures"],
+      });
       break;
     case "upload-adaptation-comparisons": {
       const result = await uploadApprovedAdaptationComparisons({

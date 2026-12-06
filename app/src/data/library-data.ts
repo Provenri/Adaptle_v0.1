@@ -64,6 +64,8 @@ export type LibraryBook = {
   director?: string;
   leadActors?: string[];
   leadCharacters?: string[];
+  leadProfilePaths?: (string | null)[];
+  leadActorGenders?: number[];
   settingHint?: string;
   characterHint?: string;
   storyPremise?: string;
@@ -85,6 +87,8 @@ export type BookCandidate = Omit<
   moviePosterPath?: string | null;
   leadActors?: string[];
   leadCharacters?: string[];
+  leadProfilePaths?: (string | null)[];
+  leadActorGenders?: number[];
   storyPremise?: string;
   premiseShort?: string;
   premiseDecoys?: string[];

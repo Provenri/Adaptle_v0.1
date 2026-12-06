@@ -16,7 +16,13 @@ interface TmdbMovie {
   release_date?: string;
   poster_path?: string | null;
   credits?: {
-    cast?: { name?: string; character?: string; order?: number }[];
+    cast?: {
+      name?: string;
+      character?: string;
+      order?: number;
+      profile_path?: string | null;
+      gender?: number;
+    }[];
     crew?: { name?: string; job?: string }[];
   };
 }
@@ -36,6 +42,15 @@ export function extractMovieFacts(movie: TmdbMovie): {
   posterPath: string | null;
   leadCharacters: string[];
   leadActors: string[];
+  leadProfilePaths: (string | null)[];
+  leadActorGenders: number[];
+  thirdCastCandidates: {
+    actor: string;
+    character: string;
+    displayOrder: number;
+    gender: number;
+    profilePath: string | null;
+  }[];
 } {
   const yearRaw = movie.release_date?.slice(0, 4);
   const year = yearRaw ? Number.parseInt(yearRaw, 10) : NaN;
@@ -48,12 +63,33 @@ export function extractMovieFacts(movie: TmdbMovie): {
   );
   const leadCharacters: string[] = [];
   const leadActors: string[] = [];
+  const leadProfilePaths: (string | null)[] = [];
+  const leadActorGenders: number[] = [];
+  const validCast: {
+    actor: string;
+    character: string;
+    displayOrder: number;
+    gender: number;
+    profilePath: string | null;
+  }[] = [];
   for (const member of cast) {
     const character = member.character ? cleanCharacterName(member.character) : '';
-    if (!character) continue;
-    leadCharacters.push(character);
-    if (member.name) leadActors.push(member.name);
-    if (leadCharacters.length === 2) break;
+    if (!character || !member.name) continue;
+    const castMember = {
+      actor: member.name,
+      character,
+      displayOrder: member.order ?? 999,
+      gender: normalizeGender(member.gender),
+      profilePath: member.profile_path ?? null,
+    };
+    validCast.push(castMember);
+    if (leadCharacters.length < 2) {
+      leadCharacters.push(character);
+      leadActors.push(member.name);
+      leadProfilePaths.push(member.profile_path ?? null);
+      leadActorGenders.push(castMember.gender);
+    }
+    if (validCast.length === 7) break;
   }
 
   return {
@@ -63,7 +99,16 @@ export function extractMovieFacts(movie: TmdbMovie): {
     posterPath: movie.poster_path ?? null,
     leadCharacters,
     leadActors,
+    leadProfilePaths,
+    leadActorGenders: leadActorGenders.slice(0, 2),
+    thirdCastCandidates: validCast.slice(2, 7),
   };
+}
+
+function normalizeGender(value: unknown): number {
+  return typeof value === "number" && Number.isInteger(value) && value >= 0 && value <= 3
+    ? value
+    : 0;
 }
 
 function tmdbAuth(apiKey: string): { url: (path: string) => string; headers: Record<string, string> } {
@@ -111,6 +156,9 @@ export async function enrichTmdb(options: { limit?: number }): Promise<string> {
         moviePosterPath: facts.posterPath,
         leadCharacters: facts.leadCharacters,
         leadActors: facts.leadActors,
+        leadProfilePaths: facts.leadProfilePaths,
+        leadActorGenders: facts.leadActorGenders,
+        tmdbThirdCastCandidates: facts.thirdCastCandidates,
       })
     );
 

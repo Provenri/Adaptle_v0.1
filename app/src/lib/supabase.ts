@@ -158,6 +158,12 @@ export async function syncOfflineMutation(
           lead_characters: Array.isArray(mutation.payload.leadCharacters)
             ? mutation.payload.leadCharacters
             : null,
+          lead_profile_paths: Array.isArray(mutation.payload.leadProfilePaths)
+            ? mutation.payload.leadProfilePaths
+            : null,
+          lead_actor_genders: Array.isArray(mutation.payload.leadActorGenders)
+            ? mutation.payload.leadActorGenders
+            : null,
           premise_short:
             typeof mutation.payload.premiseShort === 'string'
               ? mutation.payload.premiseShort
@@ -413,7 +419,7 @@ export async function fetchUserLibrary(): Promise<LibraryBook[]> {
     supabase
       .from('user_library')
       .select(
-        'isbn13,saved_at,library_recommendations(recommendation),catalog_items(isbn13,book_title,author,genre,cover_theme,publication_year,tmdb_id,movie_title,release_year,director,movie_poster_path,lead_actors,lead_characters,setting_hint,character_hint,story_premise,premise_short,premise_decoys,premise_keywords,adaptation_comparisons(archetype,badge_label,recommended_order,read_first_if,watch_first_if,one_line_verdict,content_version))'
+        'isbn13,saved_at,library_recommendations(recommendation),catalog_items(isbn13,book_title,author,genre,cover_theme,publication_year,tmdb_id,movie_title,release_year,director,movie_poster_path,lead_actors,lead_characters,lead_profile_paths,lead_actor_genders,setting_hint,character_hint,story_premise,premise_short,premise_decoys,premise_keywords,adaptation_comparisons(archetype,badge_label,recommended_order,read_first_if,watch_first_if,one_line_verdict,content_version))'
       )
       .order('saved_at', { ascending: false })
       .order('isbn13', { ascending: false })
@@ -451,6 +457,8 @@ export async function fetchUserLibrary(): Promise<LibraryBook[]> {
       moviePosterPath: catalog.movie_poster_path ?? null,
       leadActors: Array.isArray(catalog.lead_actors) ? catalog.lead_actors : undefined,
       leadCharacters: Array.isArray(catalog.lead_characters) ? catalog.lead_characters : undefined,
+      leadProfilePaths: readProfilePaths(catalog.lead_profile_paths),
+      leadActorGenders: readGenders(catalog.lead_actor_genders),
       settingHint: catalog.setting_hint ?? undefined,
       characterHint: catalog.character_hint ?? undefined,
       storyPremise: catalog.story_premise ?? undefined,
@@ -542,6 +550,8 @@ type PopularBookRow = {
   movie_poster_path: string | null;
   lead_actors: unknown;
   lead_characters: unknown;
+  lead_profile_paths: unknown;
+  lead_actor_genders: unknown;
   setting_hint: string | null;
   character_hint: string | null;
   story_premise: string | null;
@@ -587,6 +597,8 @@ export async function fetchPopularBooks(
       director: row.director ?? undefined,
       leadActors: Array.isArray(row.lead_actors) ? row.lead_actors : undefined,
       leadCharacters: Array.isArray(row.lead_characters) ? row.lead_characters : undefined,
+      leadProfilePaths: readProfilePaths(row.lead_profile_paths),
+      leadActorGenders: readGenders(row.lead_actor_genders),
       settingHint: row.setting_hint ?? undefined,
       characterHint: row.character_hint ?? undefined,
       storyPremise: row.story_premise ?? undefined,
@@ -871,6 +883,18 @@ function isPermanentDatabaseError(error: { code?: string }): boolean {
 
 function optionalString(value: unknown): string | null {
   return typeof value === 'string' && value.length > 0 ? value : null;
+}
+
+function readProfilePaths(value: unknown): (string | null)[] | undefined {
+  if (!Array.isArray(value)) return undefined;
+  return value.map((item) => (typeof item === 'string' && item.trim().length > 0 ? item : null));
+}
+
+function readGenders(value: unknown): number[] | undefined {
+  if (!Array.isArray(value)) return undefined;
+  return value.map((item) =>
+    typeof item === 'number' && Number.isInteger(item) && item >= 0 && item <= 3 ? item : 0
+  );
 }
 
 function requiredNumber(value: unknown, field: string): number {

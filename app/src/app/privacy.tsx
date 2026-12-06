@@ -154,7 +154,7 @@ export function PrivacyPolicyContent({ onBack }: { onBack: () => void }) {
             <PolicyText>
               <PolicyStrong>The Movie Database (TMDB)</PolicyStrong> receives book titles to search
               for possible adaptations and movie IDs to retrieve factual movie information. Loading
-              TMDB poster images also contacts TMDB image-delivery services, which receive
+              TMDB poster and cast portrait images also contact TMDB image-delivery services, which receive
               connection information such as your IP address. This product uses the TMDB API but is
               not endorsed or certified by TMDB. See{' '}
               <Link href="https://www.themoviedb.org/privacy-policy">

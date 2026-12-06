@@ -20,6 +20,8 @@ export type CatalogRow = {
   movie_poster_path: string | null;
   lead_characters: unknown;
   lead_actors: unknown;
+  lead_profile_paths?: unknown;
+  lead_actor_genders?: unknown;
   setting_hint: string | null;
   character_hint: string | null;
   story_premise: string | null;
@@ -57,8 +59,17 @@ export type DailyRoundDetails = {
   director: string;
   cast: string;
   characters: string;
+  castProfilePaths?: (string | null)[];
+  castMembers?: CastMember[];
   tmdbId: number | null;
   moviePosterPath: string | null;
+};
+
+export type CastMember = {
+  actor: string;
+  character?: string;
+  profilePath: string | null;
+  gender: number;
 };
 
 export type BonusItem = {
@@ -110,24 +121,26 @@ export async function fetchAdaptationPractice(
   resolvedTarget?: BookCandidate,
   signal?: AbortSignal
 ): Promise<AdaptationPractice> {
-  const supabase = getSupabaseClient();
-  if (!supabase) throw new PuzzleUnavailableError('Adaptle is not connected to Supabase yet.');
-  await initializeAnonymousSession();
   const requestSignal = signal ?? new AbortController().signal;
-
   const select =
-    'isbn13,book_title,author,genre,cover_theme,publication_year,tmdb_id,movie_title,release_year,director,movie_poster_path,lead_characters,lead_actors,setting_hint,character_hint,story_premise,premise_short,premise_decoys,premise_keywords';
-  let { data: target, error: targetError } = await supabase
-    .from('catalog_items')
-    .select(select)
-    .eq('isbn13', isbn13)
-    .abortSignal(requestSignal)
-    .maybeSingle();
-  if (targetError) throw targetError;
-  if (!target && resolvedTarget) {
-    target = catalogRowFromCandidate(resolvedTarget);
+    'isbn13,book_title,author,genre,cover_theme,publication_year,tmdb_id,movie_title,release_year,director,movie_poster_path,lead_characters,lead_actors,lead_profile_paths,lead_actor_genders,setting_hint,character_hint,story_premise,premise_short,premise_decoys,premise_keywords';
+  let target = resolvedTarget ? catalogRowFromCandidate(resolvedTarget) : null;
+  let supabase = getSupabaseClient();
+  if (!target) {
+    if (!supabase) throw new PuzzleUnavailableError('Adaptle is not connected to Supabase yet.');
+    await initializeAnonymousSession();
+    const result = await supabase
+      .from('catalog_items')
+      .select(select)
+      .eq('isbn13', isbn13)
+      .abortSignal(requestSignal)
+      .maybeSingle();
+    if (result.error) throw result.error;
+    target = result.data;
   }
   if ((!target || !target.tmdb_id) && tmdbId) {
+    if (!supabase) throw new PuzzleUnavailableError('Adaptle is not connected to Supabase yet.');
+    await initializeAnonymousSession();
     const byTmdb = await supabase
       .from('catalog_items')
       .select(select)
@@ -139,6 +152,8 @@ export async function fetchAdaptationPractice(
     target = byTmdb.data;
   }
   if ((!target || !target.tmdb_id) && title && author) {
+    if (!supabase) throw new PuzzleUnavailableError('Adaptle is not connected to Supabase yet.');
+    await initializeAnonymousSession();
     const fallback = await supabase
       .from('catalog_items')
       .select(select)
@@ -161,6 +176,9 @@ export async function fetchAdaptationPractice(
 
   let selected = tailoredPremiseDecoys(target as CatalogRow);
   if (!selected) {
+    if (!supabase) supabase = getSupabaseClient();
+    if (!supabase) throw new PuzzleUnavailableError('Adaptle is not connected to Supabase yet.');
+    await initializeAnonymousSession();
     const { data: decoyRows, error: decoyError } = await supabase
       .from('catalog_items')
       .select(select)
@@ -185,14 +203,16 @@ export async function fetchAdaptationPractice(
   };
 }
 
-export async function fetchDailyPuzzle(signal?: AbortSignal): Promise<ProductionDailyPuzzle> {
+export async function fetchDailyPuzzle(
+  signal?: AbortSignal,
+  puzzleDate = currentPuzzleDate()
+): Promise<ProductionDailyPuzzle> {
   const supabase = getSupabaseClient();
   if (!supabase) {
     throw new PuzzleUnavailableError('Adaptle is not connected to Supabase yet.');
   }
 
   await initializeAnonymousSession();
-  const puzzleDate = currentPuzzleDate();
   const request = supabase.rpc('get_daily_puzzle', { puzzle_date: puzzleDate });
   if (signal) request.abortSignal(signal);
   const { data: payload, error } = await request;
@@ -326,6 +346,13 @@ function toRoundDetails(book: CatalogRow): DailyRoundDetails {
     director: requireText(book.director, 'director'),
     cast: readOptionalStringArray(book.lead_actors).join(', '),
     characters: readOptionalStringArray(book.lead_characters).join(' & '),
+    castProfilePaths: readOptionalProfilePaths(book.lead_profile_paths),
+    castMembers: toCastMembers(
+      readOptionalStringArray(book.lead_actors),
+      readOptionalStringArray(book.lead_characters),
+      readOptionalProfilePaths(book.lead_profile_paths),
+      readOptionalGenders(book.lead_actor_genders)
+    ),
     tmdbId: book.tmdb_id,
     moviePosterPath: book.movie_poster_path,
   };
@@ -359,6 +386,8 @@ function catalogRowFromCandidate(candidate: BookCandidate): CatalogRow {
     movie_poster_path: candidate.moviePosterPath ?? null,
     lead_actors: candidate.leadActors ?? null,
     lead_characters: candidate.leadCharacters ?? null,
+    lead_profile_paths: candidate.leadProfilePaths ?? null,
+    lead_actor_genders: candidate.leadActorGenders ?? null,
     setting_hint: candidate.settingHint ?? null,
     character_hint: candidate.characterHint ?? null,
     story_premise: candidate.storyPremise ?? null,
@@ -457,6 +486,32 @@ function readPremiseDecoys(value: unknown): string[] {
 function readOptionalStringArray(value: unknown): string[] {
   if (!Array.isArray(value)) return [];
   return value.filter((item): item is string => typeof item === 'string' && item.trim().length > 0);
+}
+
+function readOptionalProfilePaths(value: unknown): (string | null)[] | undefined {
+  if (!Array.isArray(value)) return undefined;
+  return value.map((item) => (typeof item === 'string' && item.trim().length > 0 ? item : null));
+}
+
+function readOptionalGenders(value: unknown): number[] {
+  if (!Array.isArray(value)) return [];
+  return value.map((item) =>
+    typeof item === 'number' && Number.isInteger(item) && item >= 0 && item <= 3 ? item : 0
+  );
+}
+
+function toCastMembers(
+  actors: string[],
+  characters: string[],
+  profilePaths: (string | null)[] | undefined,
+  genders: number[]
+): CastMember[] {
+  return actors.slice(0, 3).map((actor, index) => ({
+    actor,
+    character: characters[index],
+    profilePath: profilePaths?.[index] ?? null,
+    gender: genders[index] ?? 0,
+  }));
 }
 
 function hasPremiseChoice(book: CatalogRow): boolean {

@@ -47,6 +47,15 @@ export const EnrichedBookSchema = WikidataPairSchema.extend({
 });
 export type EnrichedBook = z.infer<typeof EnrichedBookSchema>;
 
+export const TmdbCastCandidateSchema = z.object({
+  actor: z.string().min(1),
+  character: z.string().min(1),
+  displayOrder: z.number().int().nonnegative(),
+  gender: z.number().int().min(0).max(3),
+  profilePath: z.string().nullable(),
+});
+export type TmdbCastCandidate = z.infer<typeof TmdbCastCandidateSchema>;
+
 /**
  * Movie facts from TMDB — for app display only (reveal card, hangman hint).
  * TMDB-origin fields are prefixed `tmdb` and must never reach an LLM prompt;
@@ -60,10 +69,20 @@ export const TmdbEnrichedSchema = EnrichedBookSchema.extend({
   /** TMDB credits director (display only). */
   director: z.string().nullable(),
   moviePosterPath: z.string().nullable(),
-  /** Two lead character names from TMDB credits, e.g. ["Rick Deckard", "Rachael"]. */
-  leadCharacters: z.array(z.string().min(1)).length(2),
+  /** Lead character names from TMDB credits, e.g. ["Rick Deckard", "Rachael"]. */
+  leadCharacters: z.array(z.string().min(1)).min(2).max(3),
   /** Lead actor names for the reveal card. */
-  leadActors: z.array(z.string().min(1)),
+  leadActors: z.array(z.string().min(1)).min(2).max(3),
+  /** TMDB gender values aligned with leadActors: 0 unknown, 1 female, 2 male, 3 non-binary. */
+  leadActorGenders: z
+    .array(z.number().int().min(0).max(3))
+    .min(2)
+    .max(3)
+    .default([0, 0]),
+  /** TMDB profile paths aligned with leadActors; null means no portrait is available. */
+  leadProfilePaths: z.array(z.string().nullable()).min(2).max(3),
+  /** Factual candidates available for offline third-actor relevance ranking. */
+  tmdbThirdCastCandidates: z.array(TmdbCastCandidateSchema).max(5).default([]),
 });
 export type TmdbEnriched = z.infer<typeof TmdbEnrichedSchema>;
 

@@ -14,7 +14,7 @@ import { getRoundPotential } from '@/lib/game-engine';
 import { sharePracticeChallenge } from '@/lib/practice-sharing';
 import { useScores } from '@/providers/app-data-provider';
 import { CompletionAction } from './completion-action';
-import type { Recommendation } from '@/data/library-data';
+import type { BookCandidate, Recommendation } from '@/data/library-data';
 
 export function AdaptationPractice({
   isbn13,
@@ -23,6 +23,7 @@ export function AdaptationPractice({
   tmdbId,
   savedInLibrary = false,
   recommendation,
+  preparedTarget,
   embedded = false,
   onClose,
 }: {
@@ -32,6 +33,7 @@ export function AdaptationPractice({
   tmdbId?: number;
   savedInLibrary?: boolean;
   recommendation?: Recommendation | null;
+  preparedTarget?: BookCandidate;
   embedded?: boolean;
   onClose: () => void;
 }) {
@@ -39,14 +41,28 @@ export function AdaptationPractice({
     queryKey: ['adaptation-practice', isbn13, title, author, tmdbId, savedInLibrary],
     queryFn: async ({ signal }) => {
       try {
-        return await fetchAdaptationPractice(isbn13, title, author, tmdbId, undefined, signal);
+        return await fetchAdaptationPractice(
+          isbn13,
+          title,
+          author,
+          tmdbId,
+          preparedTarget,
+          signal
+        );
       } catch (error) {
         if (!shouldResolvePracticeAdaptation(error)) throw error;
         let lookupError = error;
         if (savedInLibrary) {
           await restoreLibraryBookForPractice(isbn13, signal, recommendation);
           try {
-            return await fetchAdaptationPractice(isbn13, title, author, tmdbId, undefined, signal);
+            return await fetchAdaptationPractice(
+              isbn13,
+              title,
+              author,
+              tmdbId,
+              preparedTarget,
+              signal
+            );
           } catch (retryError) {
             if (!shouldResolvePracticeAdaptation(retryError)) throw retryError;
             lookupError = retryError;
@@ -111,9 +127,6 @@ export function AdaptationPractice({
       <ThemedText type="smallBold" style={correct ? styles.correct : styles.wrong}>
         +{points} / 3 practice points
       </ThemedText>
-      {details.characters ? (
-        <ThemedText type="small">Characters: {details.characters}</ThemedText>
-      ) : null}
       <View style={styles.correctAnswer}>
         <ThemedText type="smallBold" style={styles.correctAnswerLabel}>
           Correct premise

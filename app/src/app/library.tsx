@@ -15,7 +15,11 @@ import { ThemedView } from '@/components/themed-view';
 import { OpenBookArchAppIcon } from '@/components/OpenBookArchAppIcon';
 import { TabFindIcon } from '@/components/tab-icons';
 import { BottomTabInset } from '@/constants/theme';
-import { hasPlayableAdaptation, type LibraryBook } from '@/data/library-data';
+import {
+  hasPlayableAdaptation,
+  type BookCandidate,
+  type LibraryBook,
+} from '@/data/library-data';
 import { useLibraryData } from '@/providers/app-data-provider';
 import { AdaptationPractice } from '@/components/adaptation-practice';
 
@@ -119,6 +123,7 @@ export default function LibraryScreen() {
     author: string;
     tmdbId?: number;
     recommendation?: LibraryBook['recommendation'];
+    preparedTarget: BookCandidate;
   } | null>(null);
   const counts = useMemo(
     () => ({
@@ -183,6 +188,14 @@ export default function LibraryScreen() {
                     author: book.author,
                     tmdbId: book.tmdbId,
                     recommendation: book.recommendation,
+                    preparedTarget: {
+                      ...book,
+                      publicationYear: book.publicationYear ?? null,
+                      releaseYear: book.movieYear ?? null,
+                      numberOfPages: null,
+                      subjects: [],
+                      source: 'openlibrary_manual',
+                    },
                   })
               : undefined;
             return viewMode === 'grid' ? (
@@ -365,6 +378,7 @@ export default function LibraryScreen() {
                 tmdbId={practiceBook.tmdbId}
                 savedInLibrary
                 recommendation={practiceBook.recommendation}
+                preparedTarget={practiceBook.preparedTarget}
                 onClose={() => setPracticeBook(null)}
               />
             </SafeAreaView>

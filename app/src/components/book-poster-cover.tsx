@@ -11,12 +11,14 @@ export function BookPosterCover({
   title,
   width,
   fallbackVariant = 'default',
+  actionBandAttached = false,
 }: {
   moviePosterPath?: string | null;
   movieTitle?: string | null;
   title: string;
   width: DimensionValue;
   fallbackVariant?: 'default' | 'compact' | 'question';
+  actionBandAttached?: boolean;
 }) {
   const [failed, setFailed] = useState(false);
   const unavailableText = movieTitle
@@ -24,13 +26,18 @@ export function BookPosterCover({
     : 'No screen adaptation available';
   if (moviePosterPath && !failed) {
     return (
-      <View style={[styles.poster, { width }]}>
+      <View
+        style={[
+          styles.poster,
+          actionBandAttached && styles.actionBandAttached,
+          { width },
+        ]}>
         <Image
           accessibilityLabel={`${movieTitle ?? title} poster`}
           contentFit="cover"
           onError={() => setFailed(true)}
           source={{ uri: `https://image.tmdb.org/t/p/w342${moviePosterPath}` }}
-          style={styles.image}
+          style={[styles.image, actionBandAttached && styles.imageActionBandAttached]}
         />
       </View>
     );
@@ -41,6 +48,7 @@ export function BookPosterCover({
       accessibilityRole="image"
       style={[
         styles.unavailable,
+        actionBandAttached && styles.actionBandAttached,
         fallbackVariant === 'compact' && styles.compactUnavailable,
         fallbackVariant === 'question' && styles.questionUnavailable,
         fallbackVariant === 'question' &&
@@ -72,6 +80,14 @@ const styles = StyleSheet.create({
     shadowRadius: 10,
   },
   image: { borderRadius: 8, height: '100%', width: '100%', overflow: 'hidden' },
+  imageActionBandAttached: {
+    borderBottomLeftRadius: 0,
+    borderBottomRightRadius: 0,
+  },
+  actionBandAttached: {
+    borderBottomLeftRadius: 0,
+    borderBottomRightRadius: 0,
+  },
   unavailable: {
     alignItems: 'center',
     aspectRatio: 2 / 3,

@@ -239,7 +239,7 @@ export function CompactBookCard({
       }
       accessibilityState={{ disabled: !onRecommend }}
       disabled={!onRecommend}
-      hitSlop={layout === 'grid' ? 7 : undefined}
+      hitSlop={layout === 'grid' ? 8 : undefined}
       onPress={() => {
         setActionMenuOpen(false);
         void Haptics.selectionAsync().catch((error) =>
@@ -249,7 +249,7 @@ export function CompactBookCard({
       }}
       style={({ pressed }) => [
         styles.recommendationHeart,
-        layout === 'grid' && styles.libraryGridHeartAction,
+        layout === 'grid' && styles.libraryGridActionButton,
         !onRecommend && styles.disabledControl,
         pressed && styles.pressed,
       ]}>
@@ -270,7 +270,7 @@ export function CompactBookCard({
         accessibilityLabel={`More actions for ${book.title}`}
         accessibilityHint="Open Play and Which first? actions"
         accessibilityState={{ expanded: actionMenuOpen }}
-        hitSlop={layout === 'grid' ? 7 : 4}
+        hitSlop={layout === 'grid' ? 8 : 4}
         onPress={() => {
           void Haptics.selectionAsync().catch((error) =>
             console.warn('Unable to provide Library menu haptic feedback', error)
@@ -279,7 +279,7 @@ export function CompactBookCard({
         }}
         style={({ pressed }) => [
           styles.libraryMore,
-          layout === 'grid' && styles.libraryGridMoreAction,
+          layout === 'grid' && styles.libraryGridActionButton,
           pressed && styles.pressed,
         ]}>
         <LibraryIcon name="more" color="#173E32" size={22} />
@@ -321,6 +321,7 @@ export function CompactBookCard({
               movieTitle={book.movieTitle}
               width="100%"
               fallbackVariant="compact"
+              actionBandAttached
             />
           ) : (
             <CompactWorkSummary
@@ -332,10 +333,12 @@ export function CompactBookCard({
           )}
         </Pressable>
         {layout === 'grid' ? (
-          <>
+          <View
+            testID={`library-grid-action-band-${book.isbn13 ?? book.title}`}
+            style={styles.libraryGridActionBand}>
             {recommendationButton}
             {moreButton}
-          </>
+          </View>
         ) : (
           <View style={styles.libraryCardActions}>
           {!listOverflow ? (

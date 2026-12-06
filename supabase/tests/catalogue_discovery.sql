@@ -2,14 +2,16 @@ begin;
 
 insert into public.catalog_items (
   isbn13, book_title, author, cover_theme, tmdb_id, movie_title, release_year,
-  director, setting_hint, character_hint, premise_short, premise_decoys, premise_keywords,
-  scheduled_date
+  director, lead_profile_paths, setting_hint, character_hint, premise_short, premise_decoys,
+  premise_keywords, scheduled_date
 )
 select
   '979900000000' || n, 'Discovery test ' || n, 'Test author', 'scifi_teal',
   case when n = 2 then null else 42 end,
   case when n = 5 then '' else 'Test film' end,
-  2020, 'Director', 'Setting', 'Characters', 'Original premise',
+  2020, 'Director',
+  case when n = 1 then '["/actor-one.jpg", null]'::jsonb else null end,
+  'Setting', 'Characters', 'Original premise',
   case when n = 4 then null else array['Different premise', 'Another premise'] end,
   array['Keyword', 'Another keyword'],
   case when n = 3 then public.current_puzzle_date() + 1 else null end
@@ -72,6 +74,7 @@ begin
   if not exists (
     select 1 from public.get_popular_books(null, 20)
     where isbn13 = '9799000000001' and source = 'organic' and reader_count = 5
+      and lead_profile_paths = '["/actor-one.jpg", null]'::jsonb
   ) or not exists (
     select 1 from public.get_popular_books(7, 20)
     where isbn13 = '9799000000006' and source = 'curated' and reader_count is null

@@ -29,7 +29,8 @@ export function calculateStreak(
 export function createDailyScore(
   puzzle: DailyPuzzle,
   state: GameState,
-  now = new Date()
+  now = new Date(),
+  puzzleDate = currentPuzzleDate(now)
 ): DailyScore {
   if (state.phase !== 'complete') {
     throw new Error('A daily score can only be created after the puzzle is complete');
@@ -41,7 +42,7 @@ export function createDailyScore(
   }
 
   return {
-    puzzleDate: currentPuzzleDate(now),
+    puzzleDate,
     puzzleNumber: puzzle.id,
     totalPoints: getTotalPoints(state),
     roundBreakdown,

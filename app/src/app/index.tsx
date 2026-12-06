@@ -36,16 +36,21 @@ import {
   createScoreShareText,
   shareScoreImage,
 } from '@/lib/score-sharing';
-import { createDailyScore, currentPuzzleDate } from '@/lib/scores';
+import { createDailyScore } from '@/lib/scores';
 import { localStorage } from '@/lib/local-storage';
-import { useDailyPuzzle, useLibraryData, useScores } from '@/providers/app-data-provider';
+import {
+  useCurrentPuzzleDate,
+  useDailyPuzzle,
+  useLibraryData,
+  useScores,
+} from '@/providers/app-data-provider';
 import { CompletionAction } from '@/components/completion-action';
 import { router } from 'expo-router';
 
 export default function PlayScreen() {
-  const puzzleQuery = useDailyPuzzle();
+  const today = useCurrentPuzzleDate();
+  const puzzleQuery = useDailyPuzzle(today);
   const { currentStreak, scores } = useScores();
-  const today = currentPuzzleDate();
   const [previousLandingDate, setPreviousLandingDate] = useState<string | null>(
     () => (Platform.OS === 'web' ? null : localStorage.get<string>('play-landing-seen'))
   );
@@ -81,6 +86,7 @@ export default function PlayScreen() {
   if (puzzleQuery.data) {
     return (
       <DailyGame
+        key={puzzleQuery.data.puzzleDate}
         dailyPuzzle={puzzleQuery.data}
         onDevelopmentReplay={() => {
           localStorage.set('play-landing-seen', '2000-01-01');
@@ -191,11 +197,11 @@ function DailyGame({
   useEffect(() => {
     if (state.phase === 'complete' && !completedScoreSaved.current) {
       completedScoreSaved.current = true;
-      saveScore(createDailyScore(enginePuzzle, state));
+      saveScore(createDailyScore(enginePuzzle, state, new Date(), dailyPuzzle.puzzleDate));
     }
-  }, [enginePuzzle, saveScore, state]);
+  }, [dailyPuzzle.puzzleDate, enginePuzzle, saveScore, state]);
 
-  const completedScore = scores.find((score) => score.puzzleDate === currentPuzzleDate());
+  const completedScore = scores.find((score) => score.puzzleDate === dailyPuzzle.puzzleDate);
   if (completedScore) {
     return (
       <ThemedView style={styles.root}>
@@ -493,11 +499,6 @@ function RevealView({
   return (
     <View style={styles.stack}>
       <ResultBanner correct={correct} points={points} hintsUsed={hintsUsed} />
-      {details.characters ? (
-        <ThemedText type="small" themeColor="textSecondary">
-          Characters: {details.characters}
-        </ThemedText>
-      ) : null}
       <View style={styles.correctAnswer}>
         <ThemedText type="smallBold" style={styles.correctAnswerLabel}>
           Correct premise

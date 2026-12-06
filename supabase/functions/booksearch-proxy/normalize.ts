@@ -19,6 +19,8 @@ export interface BookCandidate {
   moviePosterPath?: string | null;
   leadActors?: string[];
   leadCharacters?: string[];
+  leadProfilePaths?: (string | null)[];
+  leadActorGenders?: number[];
   settingHint?: string;
   characterHint?: string;
   storyPremise?: string;
@@ -58,6 +60,10 @@ export function catalogRowToCandidate(row: Record<string, unknown>): BookCandida
     moviePosterPath: typeof row.movie_poster_path === 'string' ? row.movie_poster_path : null,
     leadActors: strings(row.lead_actors),
     leadCharacters: strings(row.lead_characters),
+    leadProfilePaths: profilePaths(row.lead_profile_paths),
+    leadActorGenders: Array.isArray(row.lead_actor_genders)
+      ? row.lead_actor_genders.filter((item): item is number => typeof item === 'number')
+      : undefined,
     settingHint: typeof row.setting_hint === 'string' ? row.setting_hint : undefined,
     characterHint: typeof row.character_hint === 'string' ? row.character_hint : undefined,
     storyPremise: typeof row.story_premise === 'string' ? row.story_premise : undefined,
@@ -65,4 +71,10 @@ export function catalogRowToCandidate(row: Record<string, unknown>): BookCandida
     premiseDecoys: strings(row.premise_decoys),
     premiseKeywords: strings(row.premise_keywords),
   };
+}
+
+function profilePaths(value: unknown): (string | null)[] | undefined {
+  return Array.isArray(value)
+    ? value.map((item) => (typeof item === 'string' ? item : null))
+    : undefined;
 }

@@ -49,6 +49,9 @@ function makeBook(overrides: Partial<HintedBook>): HintedBook {
     moviePosterPath: null,
     leadCharacters: ["Lead One", "Lead Two"],
     leadActors: ["Actor One"],
+    leadProfilePaths: [null, null],
+    leadActorGenders: [0, 0],
+    tmdbThirdCastCandidates: [],
     settingHint: "A quiet town in 1990s America",
     characterHint: "A dreamer and a skeptic",
     storyPremise:
@@ -184,6 +187,26 @@ describe("buildHintPrompt", () => {
         20,
       );
       expect(selected.map((book) => book.book_title)).toEqual(["three"]);
+    });
+
+    it("can retry remembered source failures without selecting existing comparisons", () => {
+      const books = ["one", "two", "three", "four"].map((suffix) => ({
+        isbn13: `978000000000${suffix}`,
+        book_title: suffix,
+        author: "Author",
+        movie_title: "Movie",
+        release_year: 2020,
+        tmdb_id: 1,
+      }));
+      const selected = selectComparisonCandidates(
+        books,
+        new Set(["978000000000one"]),
+        new Set(["978000000000two"]),
+        2,
+        true,
+      );
+
+      expect(selected.map((book) => book.book_title)).toEqual(["two", "three"]);
     });
 
     it("requires an editorial review timestamp before approval", () => {

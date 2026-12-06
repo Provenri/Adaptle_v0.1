@@ -44,7 +44,12 @@ import {
   initializeAnonymousSession,
   syncOfflineMutation,
 } from '@/lib/supabase';
-import { calculateStreak, mergeDailyScores, type DailyScore } from '@/lib/scores';
+import {
+  calculateStreak,
+  currentPuzzleDate,
+  mergeDailyScores,
+  type DailyScore,
+} from '@/lib/scores';
 import { mergePracticeScores, type PracticeScore } from '@/lib/practice-scores';
 
 const LIBRARY_KEY = 'library-v1';
@@ -175,9 +180,10 @@ function LibraryProvider({ children }: { children: ReactNode }) {
     const unsubscribe = queryClient.getQueryCache().subscribe(() => {
       persistQueryCache();
     });
+    const puzzleDate = currentPuzzleDate();
     void queryClient.prefetchQuery({
-      queryKey: ['daily-puzzle', 'today'],
-      queryFn: ({ signal }) => fetchDailyPuzzle(signal),
+      queryKey: ['daily-puzzle', puzzleDate],
+      queryFn: ({ signal }) => fetchDailyPuzzle(signal, puzzleDate),
     });
 
     return unsubscribe;
@@ -648,6 +654,8 @@ export function mergeRemoteLibrary(remote: LibraryBook[], local: LibraryBook[]):
       director: remoteBook.director ?? localBook.director,
       leadActors: remoteBook.leadActors ?? localBook.leadActors,
       leadCharacters: remoteBook.leadCharacters ?? localBook.leadCharacters,
+      leadProfilePaths: remoteBook.leadProfilePaths ?? localBook.leadProfilePaths,
+      leadActorGenders: remoteBook.leadActorGenders ?? localBook.leadActorGenders,
       settingHint: remoteBook.settingHint ?? localBook.settingHint,
       characterHint: remoteBook.characterHint ?? localBook.characterHint,
       storyPremise: remoteBook.storyPremise ?? localBook.storyPremise,
@@ -793,6 +801,17 @@ export function overlayPendingLibraryMutations(remote: LibraryBook[]): LibraryBo
         leadCharacters: Array.isArray(payload.leadCharacters)
           ? payload.leadCharacters.filter((value): value is string => typeof value === 'string')
           : undefined,
+        leadProfilePaths: Array.isArray(payload.leadProfilePaths)
+          ? payload.leadProfilePaths.map((value) =>
+              typeof value === 'string' && value.length > 0 ? value : null
+            )
+          : undefined,
+        leadActorGenders: Array.isArray(payload.leadActorGenders)
+          ? payload.leadActorGenders.filter(
+              (value): value is number =>
+                typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= 3
+            )
+          : undefined,
         adaptationComparison: isAdaptationComparison(payload.adaptationComparison)
           ? payload.adaptationComparison
           : undefined,
@@ -818,10 +837,28 @@ export function useScores(): ScoresContextValue {
   return context;
 }
 
-export function useDailyPuzzle() {
+export function useCurrentPuzzleDate(): string {
+  const [puzzleDate, setPuzzleDate] = useState(currentPuzzleDate);
+
+  useEffect(() => {
+    const refresh = () => setPuzzleDate(currentPuzzleDate());
+    const interval = setInterval(refresh, 30 * 1000);
+    const subscription = AppState.addEventListener('change', (nextState) => {
+      if (nextState === 'active') refresh();
+    });
+    return () => {
+      clearInterval(interval);
+      subscription.remove();
+    };
+  }, []);
+
+  return puzzleDate;
+}
+
+export function useDailyPuzzle(puzzleDate = currentPuzzleDate()) {
   return useQuery<ProductionDailyPuzzle>({
-    queryKey: ['daily-puzzle', 'today'],
-    queryFn: ({ signal }) => fetchDailyPuzzle(signal),
+    queryKey: ['daily-puzzle', puzzleDate],
+    queryFn: ({ signal }) => fetchDailyPuzzle(signal, puzzleDate),
     staleTime: 10 * 60 * 1000,
   });
 }

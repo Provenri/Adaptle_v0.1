@@ -247,10 +247,12 @@ export function selectComparisonCandidates(
   existingIsbns: ReadonlySet<string>,
   sourceFailureIsbns: ReadonlySet<string>,
   limit: number | undefined,
+  retrySourceFailures = false,
 ): CatalogComparisonSource[] {
   const available = books.filter(
     (book) =>
-      !existingIsbns.has(book.isbn13) && !sourceFailureIsbns.has(book.isbn13),
+      !existingIsbns.has(book.isbn13) &&
+      (retrySourceFailures || !sourceFailureIsbns.has(book.isbn13)),
   );
   return limit ? available.slice(0, limit) : available;
 }
@@ -406,6 +408,8 @@ export async function fetchComparisonSourceEvidence(input: {
 export async function generateAdaptationComparisons(options: {
   limit?: number;
   isbn13?: string;
+  isbn13s?: readonly string[];
+  retrySourceFailures?: boolean;
   client?: LlmJsonClient;
 }): Promise<string> {
   const client = options.client ?? createLlmClient();
@@ -414,7 +418,11 @@ export async function generateAdaptationComparisons(options: {
   const tmdbApiKey = requireEnv("TMDB_API_KEY");
   const googleBooksApiKey = process.env.GOOGLE_BOOKS_API_KEY;
   const isbnDbApiKey = process.env.ISBNDB_API_KEY;
-  const filter = options.isbn13 ? `&isbn13=eq.${options.isbn13}` : "";
+  const filter = options.isbn13
+    ? `&isbn13=eq.${options.isbn13}`
+    : options.isbn13s?.length
+      ? `&isbn13=in.(${options.isbn13s.join(",")})`
+      : "";
   const catalogueBooks = await fetchJson<CatalogComparisonSource[]>(
     `${baseUrl}/rest/v1/catalog_items?select=isbn13,book_title,author,movie_title,release_year,tmdb_id&tmdb_id=not.is.null&movie_title=not.is.null${filter}&limit=1000`,
     { headers: { apikey: serviceKey, Authorization: `Bearer ${serviceKey}` } },
@@ -426,7 +434,7 @@ export async function generateAdaptationComparisons(options: {
   );
   const existingIsbns = new Set((existingRows ?? []).map((row) => row.isbn13));
   const rememberedSourceFailures = readSourceFailures();
-  const sourceFailureIsbns = options.isbn13
+  const sourceFailureIsbns = options.isbn13 || options.isbn13s
     ? new Set<string>()
     : new Set(rememberedSourceFailures.keys());
   const books = selectComparisonCandidates(
@@ -434,6 +442,7 @@ export async function generateAdaptationComparisons(options: {
     existingIsbns,
     sourceFailureIsbns,
     options.limit,
+    options.retrySourceFailures,
   );
   if (!books.length) throw new Error("Every matched adapted catalogue book already has a comparison.");
 

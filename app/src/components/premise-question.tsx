@@ -38,6 +38,9 @@ export function PremiseQuestion({
             publicationYear: details.publicationYear,
             director: details.director,
             cast: details.cast,
+            characters: details.characters,
+            castProfilePaths: details.castProfilePaths,
+            castMembers: details.castMembers,
           }}
         />
       </View>
