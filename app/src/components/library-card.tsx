@@ -268,7 +268,7 @@ export function CompactBookCard({
         ref={menuButtonRef}
         accessibilityRole="button"
         accessibilityLabel={`More actions for ${book.title}`}
-        accessibilityHint="Open Play and Where to start? actions"
+        accessibilityHint="Open Play and Which first? actions"
         accessibilityState={{ expanded: actionMenuOpen }}
         hitSlop={layout === 'grid' ? 7 : 4}
         onPress={() => {
@@ -406,7 +406,7 @@ export function CompactBookCard({
             </Pressable>
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel={`Where to start? ${book.title}`}
+              accessibilityLabel={`Which first? ${book.title}`}
               accessibilityState={{ disabled: !canViewComparison }}
               disabled={!canViewComparison}
               onPress={() => {
@@ -421,7 +421,7 @@ export function CompactBookCard({
               ]}>
               <LibraryIcon name="bookmark" color={actionIconColor} size={20} />
               <ThemedText type="smallBold" style={styles.libraryActionMenuText}>
-                Where to start?
+                Which first?
               </ThemedText>
             </Pressable>
               </View>

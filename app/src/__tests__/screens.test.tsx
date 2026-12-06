@@ -1716,7 +1716,7 @@ describe('score sharing', () => {
 });
 
 describe('compact recommendation heart', () => {
-  it('opens one list overflow menu with Play and Where to start? actions', async () => {
+  it('opens one list overflow menu with Play and Which first? actions', async () => {
     const onPlay = jest.fn();
     function Harness() {
       const [openIsbn, setOpenIsbn] = useState<string | null>(null);
@@ -1756,15 +1756,15 @@ describe('compact recommendation heart', () => {
     }
     const screen = await render(<Harness />, { wrapper: AppDataProvider });
     expect(screen.queryByRole('button', { name: 'Play One' })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Where to start? One' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Which first? One' })).toBeNull();
 
     await fireEvent.press(screen.getByRole('button', { name: 'More actions for One' }));
     expect(screen.getByRole('button', { name: 'Play One' })).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Where to start? One' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Which first? One' })).toBeTruthy();
 
     await fireEvent.press(screen.getByLabelText('Close actions for One'));
     expect(screen.queryByRole('button', { name: 'Play One' })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Where to start? One' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Which first? One' })).toBeNull();
     await fireEvent.press(screen.getByRole('button', { name: 'More actions for Two' }));
     expect(screen.getByRole('button', { name: 'Play Two' }).props.accessibilityState.disabled).toBe(
       true
@@ -1777,18 +1777,18 @@ describe('compact recommendation heart', () => {
     expect(onPlay).toHaveBeenCalledTimes(1);
     expect(screen.queryByRole('button', { name: 'Play One' })).toBeNull();
     await fireEvent.press(screen.getByRole('button', { name: 'More actions for One' }));
-    await fireEvent.press(screen.getByRole('button', { name: 'Where to start? One' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Which first? One' }));
     expect(screen.getByText('Book ↔ Movie')).toBeTruthy();
     expect(screen.getAllByText('One')).toHaveLength(2);
     expect(screen.getByText('Read first if…')).toBeTruthy();
     expect(screen.queryByText('Different Stories')).toBeNull();
     expect(screen.queryByText('Either order')).toBeNull();
     expect(screen.queryByRole('button', { name: /Story premise:/ })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Where to start? One' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Which first? One' })).toBeNull();
     await fireEvent.press(screen.getByRole('button', { name: 'Close adaptation comparison' }));
   });
 
-  it('adds a Where to start? comparison control only to grid cards', async () => {
+  it('adds a Which first? comparison control only to grid cards', async () => {
     const comparison = {
       archetype: 'REMIX' as const,
       badgeLabel: 'Different Stories',
@@ -1804,7 +1804,7 @@ describe('compact recommendation heart', () => {
         premiseAvailable
       />
     );
-    expect(list.queryByRole('button', { name: 'Where to start? Book' })).toBeNull();
+    expect(list.queryByRole('button', { name: 'Which first? Book' })).toBeNull();
     await list.unmount();
 
     const grid = await render(
@@ -1816,7 +1816,7 @@ describe('compact recommendation heart', () => {
       { wrapper: AppDataProvider }
     );
     await fireEvent.press(grid.getByRole('button', { name: 'More actions for Book' }));
-    const control = grid.getByRole('button', { name: 'Where to start? Book' });
+    const control = grid.getByRole('button', { name: 'Which first? Book' });
     expect(control.props.accessibilityState.disabled).toBe(false);
     expect(StyleSheet.flatten(control.props.style)).toMatchObject({ minHeight: 44 });
     await fireEvent.press(control);
