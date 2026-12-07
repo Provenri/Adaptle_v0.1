@@ -649,6 +649,7 @@ export function mergeRemoteLibrary(remote: LibraryBook[], local: LibraryBook[]):
       publicationYear: remoteBook.publicationYear ?? localBook.publicationYear,
       tmdbId: remoteBook.tmdbId ?? localBook.tmdbId,
       moviePosterPath: remoteBook.moviePosterPath ?? localBook.moviePosterPath,
+      googleBooksCoverUrl: remoteBook.googleBooksCoverUrl,
       movieTitle: remoteBook.movieTitle ?? localBook.movieTitle,
       movieYear: remoteBook.movieYear ?? localBook.movieYear,
       director: remoteBook.director ?? localBook.director,
@@ -775,6 +776,8 @@ export function overlayPendingLibraryMutations(remote: LibraryBook[]): LibraryBo
           typeof payload.publicationYear === 'number' ? payload.publicationYear : undefined,
         genre: typeof payload.genre === 'string' ? payload.genre : null,
         coverTheme: payload.coverTheme as LibraryBook['coverTheme'],
+        googleBooksCoverUrl:
+          typeof payload.googleBooksCoverUrl === 'string' ? payload.googleBooksCoverUrl : null,
         savedAt: mutation.createdAt,
         tmdbId: typeof payload.tmdbId === 'number' ? payload.tmdbId : undefined,
         moviePosterPath:

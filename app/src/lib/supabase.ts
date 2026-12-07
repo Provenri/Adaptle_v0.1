@@ -136,6 +136,10 @@ export async function syncOfflineMutation(
           author: requiredString(mutation.payload.author, 'author'),
           genre: optionalString(mutation.payload.genre),
           cover_theme: requiredString(mutation.payload.coverTheme, 'coverTheme'),
+          google_books_cover_url:
+            typeof mutation.payload.googleBooksCoverUrl === 'string'
+              ? mutation.payload.googleBooksCoverUrl
+              : null,
           metadata_source: optionalString(mutation.payload.source) ?? 'openlibrary_manual',
           publication_year:
             typeof mutation.payload.publicationYear === 'number'
@@ -419,7 +423,7 @@ export async function fetchUserLibrary(): Promise<LibraryBook[]> {
     supabase
       .from('user_library')
       .select(
-        'isbn13,saved_at,library_recommendations(recommendation),catalog_items(isbn13,book_title,author,genre,cover_theme,publication_year,tmdb_id,movie_title,release_year,director,movie_poster_path,lead_actors,lead_characters,lead_profile_paths,lead_actor_genders,setting_hint,character_hint,story_premise,premise_short,premise_decoys,premise_keywords,adaptation_comparisons(archetype,badge_label,recommended_order,read_first_if,watch_first_if,one_line_verdict,content_version))'
+        'isbn13,saved_at,library_recommendations(recommendation),catalog_items(isbn13,book_title,author,genre,cover_theme,google_books_cover_url,publication_year,tmdb_id,movie_title,release_year,director,movie_poster_path,lead_actors,lead_characters,lead_profile_paths,lead_actor_genders,setting_hint,character_hint,story_premise,premise_short,premise_decoys,premise_keywords,adaptation_comparisons(archetype,badge_label,recommended_order,read_first_if,watch_first_if,one_line_verdict,content_version))'
       )
       .order('saved_at', { ascending: false })
       .order('isbn13', { ascending: false })
@@ -446,6 +450,7 @@ export async function fetchUserLibrary(): Promise<LibraryBook[]> {
       publicationYear: catalog.publication_year ?? undefined,
       genre: catalog.genre,
       coverTheme: catalog.cover_theme,
+      googleBooksCoverUrl: catalog.google_books_cover_url ?? null,
       recommendation: isRecommendation(recommendationRow?.recommendation)
         ? recommendationRow.recommendation
         : null,
@@ -543,6 +548,7 @@ type PopularBookRow = {
   publication_year: number | null;
   genre: string | null;
   cover_theme: BookCandidate['coverTheme'];
+  google_books_cover_url: string | null;
   tmdb_id: number | null;
   movie_title: string | null;
   release_year: number | null;
@@ -585,6 +591,7 @@ export async function fetchPopularBooks(
       publicationYear: row.publication_year,
       genre: row.genre,
       coverTheme: row.cover_theme,
+      googleBooksCoverUrl: row.google_books_cover_url,
       numberOfPages: null,
       subjects: [],
       source: 'openlibrary_manual',

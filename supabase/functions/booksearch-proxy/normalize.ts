@@ -9,6 +9,7 @@ export interface BookCandidate {
   subjects: string[];
   genre: string | null;
   coverTheme: CoverTheme;
+  googleBooksCoverUrl?: string | null;
   source: 'openlibrary_manual' | 'googlebooks_manual';
   inCatalog?: boolean;
   hasAdaptation?: boolean;
@@ -50,6 +51,8 @@ export function catalogRowToCandidate(row: Record<string, unknown>): BookCandida
     numberOfPages: typeof row.number_of_pages === 'number' ? row.number_of_pages : null,
     genre,
     coverTheme,
+    googleBooksCoverUrl:
+      typeof row.google_books_cover_url === 'string' ? row.google_books_cover_url : null,
     subjects: genre ? [genre] : [],
     source: 'openlibrary_manual',
     hasAdaptation: typeof row.tmdb_id === 'number' && Boolean(row.movie_title),

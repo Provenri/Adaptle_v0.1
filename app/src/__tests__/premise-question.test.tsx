@@ -71,8 +71,8 @@ describe('PremiseQuestion work card', () => {
     expect(
       StyleSheet.flatten(screen.getByLabelText('Screen poster unavailable').props.style)
     ).toMatchObject({
-      width: 110,
-      minHeight: 165,
+      width: 120,
+      minHeight: 180,
     });
     expect(
       StyleSheet.flatten(screen.getByText('Screen poster unavailable').props.style).fontSize
@@ -244,8 +244,10 @@ describe('PremiseQuestion work card', () => {
       />
     );
     expect(
-      StyleSheet.flatten(screen.getByLabelText('Blade Runner poster').parent?.props.style).width
-    ).toBe(110);
+      StyleSheet.flatten(
+        screen.getByTestId('poster-frame-Do Androids Dream of Electric Sheep?').props.style
+      ).width
+    ).toBe(120);
     await fireEvent(screen.getByLabelText('Blade Runner poster'), 'error', { nativeEvent: {} });
     expect(screen.getByLabelText('Screen poster unavailable')).toBeTruthy();
   });
@@ -254,8 +256,8 @@ describe('PremiseQuestion work card', () => {
     const screen = await render(<CompactWorkSummary title="Book" variant="question" />);
     const placeholder = screen.getByLabelText('No screen adaptation available');
     expect(StyleSheet.flatten(placeholder.props.style)).toMatchObject({
-      width: 110,
-      minHeight: 165,
+      width: 120,
+      minHeight: 180,
     });
     expect(
       StyleSheet.flatten(screen.getByText('No screen adaptation available').props.style).fontSize

@@ -1,4 +1,3 @@
-import { Image } from 'expo-image';
 import { useEffect, useReducer, useRef, useState, type ComponentRef, type ReactNode } from 'react';
 import {
   Modal,
@@ -13,6 +12,7 @@ import ViewShot, { captureRef, type ViewShotRef } from 'react-native-view-shot';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { TypographicCover } from '@/components/typographic-cover';
+import { BookPosterCover } from '@/components/book-poster-cover';
 import { StoryPremise } from '@/components/story-premise';
 import { PremiseQuestion } from '@/components/premise-question';
 import { ResultAnnouncement } from '@/components/result-announcement';
@@ -583,11 +583,12 @@ function BonusView({
         {items.map((book, index) => (
           <View key={book.title} style={styles.bonusBook}>
             {book.kind === 'movie' && book.moviePosterPath ? (
-              <Image
-                accessibilityLabel={`${book.movieTitle ?? book.title} poster`}
-                contentFit="cover"
-                source={{ uri: `https://image.tmdb.org/t/p/w342${book.moviePosterPath}` }}
-                style={styles.bonusPoster}
+              <BookPosterCover
+                bookCoverUrl={book.googleBooksCoverUrl}
+                moviePosterPath={book.moviePosterPath}
+                movieTitle={book.movieTitle}
+                title={book.title}
+                width="100%"
               />
             ) : (
               <TypographicCover
@@ -1067,12 +1068,6 @@ const styles = StyleSheet.create({
     maxWidth: 180,
     position: 'relative',
     width: '42%',
-  },
-  bonusPoster: {
-    ...Depth.raised,
-    aspectRatio: 2 / 3,
-    borderRadius: 4,
-    width: '100%',
   },
   connector: {
     ...Depth.surface,

@@ -33,6 +33,7 @@ export function PremiseQuestion({
           movieTitle={details.movieTitle}
           movieYear={details.releaseYear}
           moviePosterPath={details.moviePosterPath}
+          bookCoverUrl={details.googleBooksCoverUrl}
           facts={{
             author: details.author,
             publicationYear: details.publicationYear,
@@ -173,7 +174,7 @@ const styles = StyleSheet.create({
     borderRadius: 18,
     flexDirection: 'row',
     gap: Spacing.three,
-    padding: Spacing.three,
+    padding: Spacing.two,
   },
   prompt: { gap: Spacing.one },
   kicker: { color: '#A84732', fontSize: 13, lineHeight: 18, textTransform: 'uppercase' },

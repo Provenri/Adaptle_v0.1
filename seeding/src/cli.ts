@@ -20,6 +20,7 @@ import {
   generateAdaptationComparisons,
   uploadApprovedAdaptationComparisons,
 } from "./steps/adaptation-comparisons.js";
+import { backfillGoogleBookCovers } from "./steps/backfill-google-book-covers.js";
 
 const USAGE = `Adaptle seeding pipeline
 
@@ -39,6 +40,8 @@ Steps:
   backfill-popular-cast-avatars Add TMDB portraits to current Popular books
                         (dry-run by default)
   backfill-third-cast   Add a premise-relevant third actor from later TMDB credits
+                        (dry-run by default)
+  backfill-book-covers  Add Google Books zoom-3 covers to saved library catalogue rows
                         (dry-run by default)
   reshuffle-schedule    Rebalance book dates while preserving bonus eligibility
   rebalance-threads     Move bonuses to prioritize prior book exposure
@@ -60,6 +63,7 @@ Options:
   --all-languages       fetch-wikidata: include non-English-language books
   --apply               Apply verified metadata/imports
   --refresh-decoys      backfill-premise-puzzles: review and replace existing decoys
+  --refresh-covers      backfill-book-covers: revalidate existing cover URLs
   --retry-source-failures
                         generate-adaptation-comparisons: retry remembered source failures
   --isbn <isbn13>       Restrict metadata backfill to one ISBN-13
@@ -91,6 +95,8 @@ async function main() {
       apply: { type: "boolean", default: false },
       "dry-run": { type: "boolean", default: false },
       "refresh-decoys": { type: "boolean", default: false },
+      "refresh-covers": { type: "boolean", default: false },
+      "isbndb-only": { type: "boolean", default: false },
       "retry-source-failures": { type: "boolean", default: false },
       isbn: { type: "string" },
       isbns: { type: "string" },
@@ -188,6 +194,17 @@ async function main() {
         limit,
         isbn13: values.isbn,
         isbn13s: values.isbns?.split(",").map((isbn13) => isbn13.trim()),
+      });
+      break;
+    case "backfill-book-covers":
+      await backfillGoogleBookCovers({
+        apply: values.apply,
+        limit,
+        isbn13: values.isbn,
+        libraries: values.libraries,
+        catalogue: values.catalogue,
+        refresh: values["refresh-covers"],
+        isbnDbOnly: values["isbndb-only"],
       });
       break;
     case "reshuffle-schedule":

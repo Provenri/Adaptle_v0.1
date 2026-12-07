@@ -1,4 +1,4 @@
-import { render } from '@testing-library/react-native';
+import { fireEvent, render } from '@testing-library/react-native';
 
 import { BookPosterCover } from '@/components/book-poster-cover';
 
@@ -32,5 +32,22 @@ describe('BookPosterCover', () => {
 
     expect(screen.getByLabelText('Screen poster unavailable')).toBeTruthy();
     expect(screen.getByText('Screen poster unavailable')).toBeTruthy();
+  });
+
+  it('rotates between the movie poster and Google Books cover', async () => {
+    const screen = await render(
+      <BookPosterCover
+        bookCoverUrl="https://books.google.com/cover.jpg"
+        moviePosterPath="/poster.jpg"
+        movieTitle="Film"
+        title="Book"
+        width={112}
+      />
+    );
+
+    expect(screen.getByText('Tap to see book cover')).toBeTruthy();
+    await fireEvent.press(screen.getByRole('button', { name: 'Show book cover for Book' }));
+    expect(screen.getByText('Tap to see movie poster')).toBeTruthy();
+    expect(screen.getByLabelText('Book book cover')).toBeTruthy();
   });
 });

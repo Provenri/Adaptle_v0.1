@@ -21,6 +21,8 @@ export function CompactWorkSummary({
   movieTitle,
   movieYear,
   moviePosterPath,
+  bookCoverUrl,
+  showBookCover,
   facts,
   variant = 'compact',
 }: {
@@ -28,6 +30,7 @@ export function CompactWorkSummary({
   movieTitle?: string | null;
   movieYear?: number | null;
   moviePosterPath?: string | null;
+  bookCoverUrl?: string | null;
   facts?: {
     author: string;
     publicationYear: number | null;
@@ -43,6 +46,7 @@ export function CompactWorkSummary({
     }[];
   };
   variant?: 'compact' | 'question';
+  showBookCover?: boolean;
 }) {
   const isQuestion = variant === 'question';
   if (isQuestion) {
@@ -72,8 +76,10 @@ export function CompactWorkSummary({
           fallbackVariant="question"
           title={title}
           moviePosterPath={moviePosterPath}
+          bookCoverUrl={bookCoverUrl}
+          showBookCover={showBookCover}
           movieTitle={movieTitle}
-          width={110}
+          width={120}
         />
         <View style={styles.copy}>
           <ThemedText style={[styles.title, styles.questionTitle]}>{title}</ThemedText>
@@ -115,8 +121,12 @@ export function CompactWorkSummary({
         fallbackVariant={variant}
         title={title}
         moviePosterPath={moviePosterPath}
+        bookCoverUrl={bookCoverUrl}
+        showBookCover={showBookCover}
+        interactive={false}
         movieTitle={movieTitle}
         width={isQuestion ? 110 : 48}
+        showFlipHint={false}
       />
       <View style={styles.copy}>
         <ThemedText

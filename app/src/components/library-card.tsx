@@ -155,6 +155,7 @@ export function CompactBookCard({
   premiseAvailable,
   layout = 'list',
   listOverflow = false,
+  showActionMenu = false,
   listMenuOpen = false,
   onListMenuOpenChange,
 }: {
@@ -162,7 +163,10 @@ export function CompactBookCard({
     LibraryBook,
     'title' | 'movieTitle' | 'movieYear' | 'moviePosterPath' | 'recommendation'
   > &
-    Pick<Partial<LibraryBook>, 'isbn13' | 'storyPremise' | 'adaptationComparison'>;
+    Pick<
+      Partial<LibraryBook>,
+      'isbn13' | 'storyPremise' | 'adaptationComparison' | 'googleBooksCoverUrl'
+    >;
   onRecommend?: () => void;
   recommendationHint?: string;
   onPractice?: () => void;
@@ -173,11 +177,13 @@ export function CompactBookCard({
   premiseAvailable?: boolean;
   layout?: 'list' | 'grid';
   listOverflow?: boolean;
+  showActionMenu?: boolean;
   listMenuOpen?: boolean;
   onListMenuOpenChange?: (open: boolean) => void;
 }) {
   const [premiseOpen, setPremiseOpen] = useState(false);
   const [comparisonOpen, setComparisonOpen] = useState(false);
+  const [showBookCover, setShowBookCover] = useState(false);
   const [internalMenuOpen, setInternalMenuOpen] = useState(false);
   const [menuAnchor, setMenuAnchor] = useState<{ left: number; top: number } | null>(null);
   const menuButtonRef = useRef<React.ComponentRef<typeof View>>(null);
@@ -218,7 +224,7 @@ export function CompactBookCard({
     });
     menuButtonRef.current?.measureInWindow((x, y, width, height) => {
       const menuWidth = 176;
-      const menuHeight = 96;
+      const menuHeight = 140;
       setMenuAnchor({
         left: Math.max(Spacing.three, Math.min(window.width - menuWidth - Spacing.three, x + width - menuWidth)),
         top:
@@ -263,12 +269,12 @@ export function CompactBookCard({
     </Pressable>
   );
   const moreButton =
-    layout === 'grid' || listOverflow ? (
+    layout === 'grid' || listOverflow || showActionMenu ? (
       <Pressable
         ref={menuButtonRef}
         accessibilityRole="button"
         accessibilityLabel={`More actions for ${book.title}`}
-        accessibilityHint="Open Play and Which first? actions"
+        accessibilityHint="Open Premise, Play, and Which first? actions"
         accessibilityState={{ expanded: actionMenuOpen }}
         hitSlop={layout === 'grid' ? 8 : 4}
         onPress={() => {
@@ -292,21 +298,33 @@ export function CompactBookCard({
           layout === 'grid' ? styles.libraryGridCard : styles.bookCard,
         ]}>
         <Pressable
-          accessibilityLabel={`View premise for ${book.title}`}
+          accessibilityLabel={
+            book.moviePosterPath && book.googleBooksCoverUrl
+              ? `${showBookCover ? 'Show movie poster' : 'Show book cover'} for ${book.title}`
+              : book.title
+          }
           accessibilityHint={
             onSummaryLongPress
               ? 'Long press and drag to reorder this card'
-              : canViewPremise
-                ? 'Compare the book and movie'
-                : 'Comparison is not available yet'
+              : book.moviePosterPath && book.googleBooksCoverUrl
+                ? 'Tap to rotate between the movie poster and book cover'
+                : undefined
           }
-          accessibilityRole="button"
-          accessibilityState={{ disabled: !canViewPremise && !onSummaryLongPress }}
-          disabled={!canViewPremise && !onSummaryLongPress}
+            accessibilityRole="button"
+            accessibilityState={{
+              disabled:
+                !onSummaryLongPress && (!book.moviePosterPath || !book.googleBooksCoverUrl),
+            }}
+            disabled={!onSummaryLongPress && (!book.moviePosterPath || !book.googleBooksCoverUrl)}
           onPress={() => {
             if (onSummaryPress?.() === false) return;
             setActionMenuOpen(false);
-            openPremise();
+              if (book.moviePosterPath && book.googleBooksCoverUrl) {
+                void Haptics.selectionAsync().catch((error) =>
+                  console.warn('Unable to provide cover rotation haptic feedback', error)
+                );
+                setShowBookCover((visible) => !visible);
+              }
           }}
           onLongPress={onSummaryLongPress}
           onPressOut={onSummaryPressOut}
@@ -319,6 +337,9 @@ export function CompactBookCard({
               title={book.title}
               moviePosterPath={book.moviePosterPath}
               movieTitle={book.movieTitle}
+              bookCoverUrl={book.googleBooksCoverUrl}
+              showBookCover={showBookCover}
+              interactive={false}
               width="100%"
               fallbackVariant="compact"
               actionBandAttached
@@ -327,8 +348,10 @@ export function CompactBookCard({
             <CompactWorkSummary
               title={book.title}
               moviePosterPath={book.moviePosterPath}
+              bookCoverUrl={book.googleBooksCoverUrl}
               movieTitle={book.movieTitle}
               movieYear={book.movieYear}
+              showBookCover={showBookCover}
             />
           )}
         </Pressable>
@@ -370,7 +393,9 @@ export function CompactBookCard({
           {moreButton}
           </View>
         )}
-        {(layout === 'grid' || listOverflow) && actionMenuOpen && menuAnchor ? (
+        {(layout === 'grid' || listOverflow || showActionMenu) &&
+        actionMenuOpen &&
+        menuAnchor ? (
           <Modal
             animationType="fade"
             transparent
@@ -385,6 +410,25 @@ export function CompactBookCard({
               <View
                 accessibilityLabel={`Actions for ${book.title}`}
                 style={[styles.libraryActionMenu, menuAnchor]}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={`Premise for ${book.title}`}
+              accessibilityState={{ disabled: !canViewPremise }}
+              disabled={!canViewPremise}
+              onPress={() => {
+                setActionMenuOpen(false);
+                openPremise();
+              }}
+              style={({ pressed }) => [
+                styles.libraryActionMenuRow,
+                !canViewPremise && styles.disabledControl,
+                pressed && styles.pressed,
+              ]}>
+              <LibraryIcon name="book" color={actionIconColor} size={20} />
+              <ThemedText type="smallBold" style={styles.libraryActionMenuText}>
+                Premise
+              </ThemedText>
+            </Pressable>
             <Pressable
               accessibilityRole="button"
               accessibilityLabel={`Play ${book.title}`}
@@ -468,7 +512,7 @@ function LibraryIcon({
   color,
   size = 20,
 }: {
-  name: 'bookmark' | 'heart' | 'heart-outline' | 'more' | 'play';
+  name: 'book' | 'bookmark' | 'heart' | 'heart-outline' | 'more' | 'play';
   color: string;
   size?: number;
 }) {
@@ -481,6 +525,14 @@ function LibraryIcon({
           fill={name === 'heart' ? color : 'none'}
           stroke={color}
           strokeWidth={2}
+          strokeLinejoin="round"
+        />
+      ) : name === 'book' ? (
+        <Path
+          d="M3.5 5.5c3-1.2 5.8-.7 8.5 1.5v13c-2.7-2.2-5.5-2.7-8.5-1.5ZM20.5 5.5c-3-1.2-5.8-.7-8.5 1.5v13c2.7-2.2 5.5-2.7 8.5-1.5Z"
+          fill="none"
+          stroke={color}
+          strokeWidth={1.7}
           strokeLinejoin="round"
         />
       ) : name === 'bookmark' ? (

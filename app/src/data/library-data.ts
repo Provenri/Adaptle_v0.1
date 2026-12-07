@@ -55,6 +55,7 @@ export type LibraryBook = {
   publicationYear?: number;
   genre: string | null;
   coverTheme: CoverTheme;
+  googleBooksCoverUrl?: string | null;
   recommendation?: Recommendation | null;
   savedAt?: number;
   tmdbId?: number;
@@ -77,8 +78,15 @@ export type LibraryBook = {
 
 export type BookCandidate = Omit<
   LibraryBook,
-  'recommendation' | 'publicationYear' | 'movieTitle' | 'movieYear' | 'tmdbId' | 'moviePosterPath'
+  | 'recommendation'
+  | 'publicationYear'
+  | 'movieTitle'
+  | 'movieYear'
+  | 'tmdbId'
+  | 'moviePosterPath'
+  | 'googleBooksCoverUrl'
 > & {
+  googleBooksCoverUrl?: string | null;
   hasAdaptation?: boolean;
   tmdbId?: number;
   movieTitle?: string;

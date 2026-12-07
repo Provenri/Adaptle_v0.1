@@ -515,6 +515,8 @@ function DiscoveryCard({
         movieTitle: candidate.movieTitle ?? savedBook?.movieTitle,
         movieYear: candidate.releaseYear ?? savedBook?.movieYear,
         moviePosterPath: candidate.moviePosterPath ?? savedBook?.moviePosterPath,
+        googleBooksCoverUrl:
+          candidate.googleBooksCoverUrl ?? savedBook?.googleBooksCoverUrl,
         recommendation: savedBook?.recommendation,
       }}
       onRecommend={onRecommend}
@@ -527,6 +529,7 @@ function DiscoveryCard({
           savedBook?.adaptationComparison
       )}
       leadingAction={leadingAction}
+      showActionMenu
     />
   );
 }

@@ -123,6 +123,18 @@ describe('library refresh merging', () => {
     });
   });
 
+  it('clears a cached Google cover when the server removes it', () => {
+    const localWithCover = {
+      ...localBook,
+      googleBooksCoverUrl: 'https://books.google.com/stale.jpg',
+    };
+    const remoteWithoutCover = { ...localBook, googleBooksCoverUrl: null };
+
+    expect(mergeRemoteLibrary([remoteWithoutCover], [localWithCover])[0].googleBooksCoverUrl).toBe(
+      null
+    );
+  });
+
   it('overlays pending recommendation changes, including clearing, on remote refreshes', () => {
     clearOfflineMutations();
     const remote = [{ ...localBook, recommendation: 'BOOK' as const }];
