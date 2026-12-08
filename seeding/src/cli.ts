@@ -23,6 +23,7 @@ import {
 import { backfillGoogleBookCovers } from "./steps/backfill-google-book-covers.js";
 import { backfillBookCoverPublishers } from "./steps/backfill-google-book-covers.js";
 import { purgeIsbnDbCovers } from "./steps/purge-isbndb-covers.js";
+import { auditBookCovers } from "./steps/audit-book-covers.js";
 
 const USAGE = `Adaptle seeding pipeline
 
@@ -44,11 +45,12 @@ Steps:
   backfill-third-cast   Add a premise-relevant third actor from later TMDB credits
                         (dry-run by default)
   backfill-book-covers  Add validated ISBNdb or Google Books covers to catalogue rows
-                        (dry-run by default)
+                        after Haiku visual verification (dry-run by default)
   purge-isbndb-covers   Remove ISBNdb-derived cover objects and catalogue URLs
                         (dry-run by default; requires --apply)
   backfill-cover-publishers
                         Backfill publisher attribution from the selected cover edition
+  audit-book-covers     Audit stored covers with Haiku at low effort; report only
   reshuffle-schedule    Rebalance book dates while preserving bonus eligibility
   rebalance-threads     Move bonuses to prioritize prior book exposure
   backfill-premise-puzzles Generate tailored premise answers, two decoys + keyword hints; dry-run by default
@@ -63,6 +65,7 @@ Options:
   --catalogue           Backfill cast avatars across playable catalogue rows
   --libraries           Backfill cast avatars across all saved library books
   --target <n>          catalog-expansion: total adapted row target (default 1000)
+  --target-covers <n>   backfill-book-covers: apply until n covers succeed
   --batch-size <n>       catalog-expansion: accepted rows per review batch (default 100)
   --count <n>           generate-threads: number of pairs to produce (default 50)
   --start-date <date>   schedule-and-upload: first puzzle date YYYY-MM-DD (default: tomorrow CET)
@@ -92,6 +95,7 @@ async function main() {
     allowPositionals: true,
     options: {
       limit: { type: "string" },
+      "target-covers": { type: "string" },
       target: { type: "string" },
       "batch-size": { type: "string" },
       days: { type: "string" },
@@ -123,6 +127,20 @@ async function main() {
     process.exit(1);
   }
   const count = values.count ? Number.parseInt(values.count, 10) : undefined;
+  const targetCovers = values["target-covers"]
+    ? Number.parseInt(values["target-covers"], 10)
+    : undefined;
+  if (
+    values["target-covers"] &&
+    (!Number.isFinite(targetCovers) || targetCovers! <= 0)
+  ) {
+    console.error("--target-covers must be a positive integer");
+    process.exit(1);
+  }
+  if (targetCovers !== undefined && !values.apply) {
+    console.error("--target-covers requires --apply");
+    process.exit(1);
+  }
   const target = values.target ? Number.parseInt(values.target, 10) : 1_000;
   const batchSize = values["batch-size"]
     ? Number.parseInt(values["batch-size"], 10)
@@ -215,6 +233,7 @@ async function main() {
         refresh: values["refresh-covers"],
         isbnDbOnly: values["isbndb-only"],
         refreshIsbnDbOriginals: values["refresh-isbndb-originals"],
+        targetCovers,
       });
       break;
     case "purge-isbndb-covers":
@@ -229,6 +248,13 @@ async function main() {
         apply: values.apply,
         limit,
         isbn13: values.isbn,
+      });
+      break;
+    case "audit-book-covers":
+      await auditBookCovers({
+        limit,
+        isbn13: values.isbn,
+        libraries: values.libraries,
       });
       break;
     case "reshuffle-schedule":

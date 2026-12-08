@@ -1,11 +1,12 @@
 import * as Haptics from 'expo-haptics';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Animated, FlatList, Modal, PanResponder, Pressable, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Svg, { Path, Rect } from 'react-native-svg';
 
 import {
   CompactBookCard,
+  confirmLibraryBookRemoval,
   LibrarySyncNotice,
   RecommendationDialog,
 } from '@/components/library-card';
@@ -14,7 +15,6 @@ import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { OpenBookArchAppIcon } from '@/components/OpenBookArchAppIcon';
 import { TabFindIcon } from '@/components/tab-icons';
-import { BottomTabInset } from '@/constants/theme';
 import {
   hasPlayableAdaptation,
   type BookCandidate,
@@ -26,97 +26,13 @@ import { AdaptationPractice } from '@/components/adaptation-practice';
 type LibraryFilter = 'ALL' | 'UNRATED' | 'BOOK' | 'MOVIE';
 
 export default function LibraryScreen() {
-  const { books, isLibraryLoading, libraryError, reorderBook } = useLibraryData();
+  const { books, isLibraryLoading, libraryError, removeBook } = useLibraryData();
   const [filter, setFilter] = useState<LibraryFilter>('ALL');
   const [recommendationIsbn, setRecommendationIsbn] = useState<string | null>(null);
   const [query, setQuery] = useState('');
   const [searchOpen, setSearchOpen] = useState(false);
   const [viewMode, setViewMode] = useState<'list' | 'grid'>('list');
   const [listActionsIsbn, setListActionsIsbn] = useState<string | null>(null);
-  const [draggingIsbn, setDraggingIsbn] = useState<string | null>(null);
-  const listRef = useRef<FlatList<LibraryBook>>(null);
-  const viewportRef = useRef<React.ComponentRef<typeof View>>(null);
-  const cardRefs = useRef(new Map<string, React.ComponentRef<typeof View>>());
-  const scrollOffset = useRef(0);
-  const contentHeight = useRef(0);
-  const viewport = useRef({ top: 0, height: 0 });
-  const drag = useRef<{
-    startY: number;
-    pageY: number;
-    startOffset: number;
-    moved: boolean;
-  } | null>(null);
-  const dragGeneration = useRef(0);
-  const scrollTimer = useRef<ReturnType<typeof setInterval> | null>(null);
-  const translateY = useRef(new Animated.Value(0)).current;
-  const stopAutoScroll = useCallback(() => {
-    if (scrollTimer.current) clearInterval(scrollTimer.current);
-    scrollTimer.current = null;
-  }, []);
-  useEffect(
-    () => () => {
-      dragGeneration.current += 1;
-      stopAutoScroll();
-    },
-    [stopAutoScroll]
-  );
-
-  const startDrag = (isbn13: string, pageY: number) => {
-    dragGeneration.current += 1;
-    viewportRef.current?.measureInWindow((_x, top, _width, height) => {
-      viewport.current = { top, height };
-    });
-    drag.current = { startY: pageY, pageY, startOffset: scrollOffset.current, moved: false };
-    setDraggingIsbn(isbn13);
-    stopAutoScroll();
-    scrollTimer.current = setInterval(() => {
-      const current = drag.current;
-      const { top, height } = viewport.current;
-      if (!current?.moved || height <= 0) return;
-      const edge = 64;
-      const bottom = top + height - BottomTabInset;
-      const direction = current.pageY < top + edge ? -1 : current.pageY > bottom - edge ? 1 : 0;
-      if (!direction) return;
-      const maxOffset = Math.max(0, contentHeight.current - height);
-      const next = Math.max(0, Math.min(maxOffset, scrollOffset.current + direction * 12));
-      listRef.current?.scrollToOffset({ offset: next, animated: false });
-    }, 50);
-  };
-
-  const moveDrag = (pageY: number) => {
-    if (!drag.current) return;
-    drag.current.pageY = pageY;
-    drag.current.moved = true;
-    translateY.setValue(
-      pageY - drag.current.startY + scrollOffset.current - drag.current.startOffset
-    );
-  };
-
-  const endDrag = (isbn13: string, pageY: number | null) => {
-    stopAutoScroll();
-    drag.current = null;
-    translateY.setValue(0);
-    setDraggingIsbn(null);
-    if (pageY === null) return;
-    const generation = dragGeneration.current;
-    const measurements = [...cardRefs.current.entries()].map(
-      ([id, view]) =>
-        new Promise<{ id: string; center: number }>((resolve) => {
-          view.measureInWindow((_x, y, _width, height) => resolve({ id, center: y + height / 2 }));
-        })
-    );
-    void Promise.all(measurements).then((positions) => {
-      if (generation !== dragGeneration.current) return;
-      const closest = positions.reduce<{ id: string; distance: number } | null>(
-        (best, position) => {
-          const distance = Math.abs(position.center - pageY);
-          return !best || distance < best.distance ? { id: position.id, distance } : best;
-        },
-        null
-      );
-      if (closest) reorderBook(isbn13, closest.id);
-    });
-  };
   const [practiceBook, setPracticeBook] = useState<{
     isbn13: string;
     title: string;
@@ -152,30 +68,13 @@ export default function LibraryScreen() {
 
   return (
     <ThemedView style={styles.root}>
-      <SafeAreaView ref={viewportRef} style={styles.safeArea}>
+      <SafeAreaView style={styles.safeArea}>
         <FlatList
           key={viewMode}
-          ref={listRef}
           testID="library-list"
           numColumns={viewMode === 'grid' ? 3 : 1}
           contentContainerStyle={styles.content}
           keyboardShouldPersistTaps="handled"
-          onContentSizeChange={(_width, height) => {
-            contentHeight.current = height;
-          }}
-          onScroll={(event) => {
-            scrollOffset.current = event.nativeEvent.contentOffset.y;
-            if (drag.current?.moved) {
-              translateY.setValue(
-                drag.current.pageY -
-                  drag.current.startY +
-                  scrollOffset.current -
-                  drag.current.startOffset
-              );
-            }
-          }}
-          scrollEventThrottle={16}
-          scrollEnabled={draggingIsbn === null}
           showsVerticalScrollIndicator={false}
           data={visibleBooks}
           keyExtractor={(book) => book.isbn13}
@@ -203,6 +102,7 @@ export default function LibraryScreen() {
                 <CompactBookCard
                   layout="grid"
                   book={book}
+                  enableArtworkPreview
                   listMenuOpen={listActionsIsbn === book.isbn13}
                   onListMenuOpenChange={(open) =>
                     setListActionsIsbn(open ? book.isbn13 : null)
@@ -217,20 +117,14 @@ export default function LibraryScreen() {
             ) : (
               <LibraryBookCard
                 book={book}
-                dragging={draggingIsbn === book.isbn13}
-                translateY={translateY}
                 listMenuOpen={listActionsIsbn === book.isbn13}
                 onListMenuOpenChange={(open) =>
                   setListActionsIsbn(open ? book.isbn13 : null)
                 }
-                onCardRef={(view) => {
-                  if (view) cardRefs.current.set(book.isbn13, view);
-                  else cardRefs.current.delete(book.isbn13);
-                }}
-                onDragEnd={(pageY) => endDrag(book.isbn13, pageY)}
-                onDragMove={moveDrag}
-                onDragStart={(pageY) => startDrag(book.isbn13, pageY)}
                 onRecommend={() => setRecommendationIsbn(book.isbn13)}
+                onRemove={() =>
+                  confirmLibraryBookRemoval(book, () => removeBook(book.isbn13))
+                }
                 onPractice={onPractice}
               />
             );
@@ -251,12 +145,6 @@ export default function LibraryScreen() {
                     accessibilityLabel={viewMode === 'list' ? 'Show grid view' : 'Show list view'}
                     accessibilityRole="button"
                     onPress={() => {
-                      dragGeneration.current += 1;
-                      stopAutoScroll();
-                      drag.current = null;
-                      setDraggingIsbn(null);
-                      translateY.setValue(0);
-                      scrollOffset.current = 0;
                       setListActionsIsbn(null);
                       setViewMode((mode) => (mode === 'list' ? 'grid' : 'list'));
                     }}
@@ -434,101 +322,86 @@ function ShelfFilterButton({
 function LibraryBookCard({
   book,
   onRecommend,
+  onRemove,
   onPractice,
-  dragging,
-  translateY,
-  onCardRef,
-  onDragEnd,
-  onDragMove,
-  onDragStart,
   listMenuOpen,
   onListMenuOpenChange,
 }: {
   book: LibraryBook;
   onRecommend: () => void;
+  onRemove: () => void;
   onPractice?: () => void;
-  dragging: boolean;
-  translateY: Animated.Value;
-  onCardRef: (view: React.ComponentRef<typeof View> | null) => void;
-  onDragEnd: (pageY: number | null) => void;
-  onDragMove: (pageY: number) => void;
-  onDragStart: (pageY: number) => void;
   listMenuOpen: boolean;
   onListMenuOpenChange: (open: boolean) => void;
 }) {
-  const dragStarted = useRef(false);
-  const panActive = useRef(false);
-  const callbacks = useRef({ onDragEnd, onDragMove });
-  useEffect(() => {
-    callbacks.current = { onDragEnd, onDragMove };
-  }, [onDragEnd, onDragMove]);
-  useEffect(
-    () => () => {
-      if (dragStarted.current) callbacks.current.onDragEnd(null);
-    },
-    []
-  );
-  const [panResponder, setPanResponder] = useState<ReturnType<typeof PanResponder.create> | null>(
-    null
-  );
-  useEffect(() => {
-    setPanResponder(
+  const [translateX] = useState(() => new Animated.Value(0));
+  const panResponder = useMemo(
+    () =>
       PanResponder.create({
         onMoveShouldSetPanResponder: (_event, gesture) =>
-          dragStarted.current && Math.abs(gesture.dy) > 4,
-        onPanResponderGrant: () => {
-          panActive.current = true;
+          gesture.dx < -8 && Math.abs(gesture.dx) > Math.abs(gesture.dy),
+        onPanResponderMove: (_event, gesture) => {
+          translateX.setValue(Math.max(-112, Math.min(0, gesture.dx)));
         },
-        onPanResponderMove: (event) => callbacks.current.onDragMove(event.nativeEvent.pageY),
-        onPanResponderRelease: (event) => {
-          dragStarted.current = false;
-          panActive.current = false;
-          callbacks.current.onDragEnd(event.nativeEvent.pageY);
+        onPanResponderRelease: (_event, gesture) => {
+          Animated.spring(translateX, {
+            toValue: 0,
+            speed: 24,
+            bounciness: 0,
+            useNativeDriver: true,
+          }).start();
+          if (shouldRemoveLibraryCardOnSwipe(gesture.dx, gesture.vx)) {
+            void Haptics.selectionAsync().catch(() => undefined);
+            onRemove();
+          }
         },
         onPanResponderTerminate: () => {
-          dragStarted.current = false;
-          panActive.current = false;
-          callbacks.current.onDragEnd(null);
+          Animated.spring(translateX, {
+            toValue: 0,
+            speed: 24,
+            bounciness: 0,
+            useNativeDriver: true,
+          }).start();
         },
-      })
-    );
-  }, []);
+      }),
+    [onRemove, translateX]
+  );
   return (
-    <View ref={onCardRef} collapsable={false} testID={`library-book-${book.isbn13}`}>
-      <Animated.View
-        {...panResponder?.panHandlers}
-        testID={`library-drag-${book.isbn13}`}
-        style={[dragging && styles.bookCardDragging, dragging && { transform: [{ translateY }] }]}>
-        <CompactBookCard
-          book={book}
-          premiseAvailable={Boolean(book.storyPremise?.trim() || hasPlayableAdaptation(book))}
-          onRecommend={onRecommend}
-          onPractice={onPractice}
-          listOverflow
-          listMenuOpen={listMenuOpen}
-          onListMenuOpenChange={onListMenuOpenChange}
-          onSummaryPress={() => {
-            onListMenuOpenChange(false);
-            return !dragStarted.current;
-          }}
-          onSummaryLongPress={(event) => {
-            dragStarted.current = true;
-            void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => undefined);
-            onDragStart(event.nativeEvent.pageY);
-          }}
-          onSummaryPressOut={() => {
-            if (!dragStarted.current || panActive.current) return;
-            setTimeout(() => {
-              if (dragStarted.current && !panActive.current) {
-                dragStarted.current = false;
-                callbacks.current.onDragEnd(null);
-              }
-            }, 0);
-          }}
-        />
-      </Animated.View>
+    <View testID={`library-book-${book.isbn13}`}>
+      <View style={styles.librarySwipeContainer}>
+        <View
+          pointerEvents="none"
+          style={styles.libraryRemoveTarget}
+          testID={`library-remove-target-${book.isbn13}`}>
+          <ThemedText type="smallBold" style={styles.libraryRemoveText}>
+            Remove
+          </ThemedText>
+        </View>
+        <Animated.View
+          {...panResponder.panHandlers}
+          testID={`library-swipe-${book.isbn13}`}
+          style={[styles.librarySwipeCard, { transform: [{ translateX }] }]}>
+          <CompactBookCard
+            book={book}
+            enableArtworkPreview
+            premiseAvailable={Boolean(book.storyPremise?.trim() || hasPlayableAdaptation(book))}
+            onRecommend={onRecommend}
+            onPractice={onPractice}
+            listOverflow
+            listMenuOpen={listMenuOpen}
+            onListMenuOpenChange={onListMenuOpenChange}
+            onSummaryPress={() => {
+              onListMenuOpenChange(false);
+            }}
+          />
+        </Animated.View>
+      </View>
     </View>
   );
+}
+
+export function shouldRemoveLibraryCardOnSwipe(dx: number, vx: number) {
+  return dx <= -96 || vx <= -0.75;
 }
 
 function EmptyShelf({ query, filtered }: { query: string; filtered: boolean }) {

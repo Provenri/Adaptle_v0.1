@@ -17,6 +17,7 @@ export function BookPosterCover({
   showBookCover: controlledBookCover,
   interactive = true,
   showFlipHint = true,
+  showAttribution,
 }: {
   moviePosterPath?: string | null;
   movieTitle?: string | null;
@@ -29,6 +30,7 @@ export function BookPosterCover({
   showBookCover?: boolean;
   interactive?: boolean;
   showFlipHint?: boolean;
+  showAttribution?: boolean;
 }) {
   const [posterFailed, setPosterFailed] = useState(false);
   const [bookCoverFailed, setBookCoverFailed] = useState(false);
@@ -123,7 +125,7 @@ export function BookPosterCover({
           </Animated.View>
         ) : null}
       </View>
-        {showFlipHint && (hasPoster || hasBookCover) ? (
+        {(showAttribution ?? showFlipHint) && (hasPoster || hasBookCover) ? (
           <ThemedText
             numberOfLines={1}
             type="small"

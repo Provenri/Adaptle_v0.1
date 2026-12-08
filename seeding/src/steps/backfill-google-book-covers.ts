@@ -1,6 +1,19 @@
 import { createHash } from "node:crypto";
+import { writeFileSync } from "node:fs";
 import { requireEnv } from "../lib/env.js";
 import { fetchJson, sleep } from "../lib/http.js";
+import { checkpointPath, writeCheckpoint } from "../lib/checkpoint.js";
+import {
+  createLlmClient,
+  type LlmJsonClient,
+} from "../lib/llm.js";
+import {
+  auditPreparedCover,
+  coverAuditApproval,
+  prepareCoverBytes,
+  type CatalogCoverRow,
+  type CoverAuditAssessment,
+} from "./audit-book-covers.js";
 import sharp from "sharp";
 
 const GOOGLE_BOOKS_BASE = "https://www.googleapis.com/books/v1/volumes";
@@ -63,14 +76,48 @@ export type ResolvedGoogleCover = {
   height: number;
   provider: "GOOGLE_BOOKS";
   publisher: string | null;
+  imageBytes: Uint8Array;
 };
 
-type ResolvedCover = Omit<ResolvedGoogleCover, "provider"> & {
+type ResolvedCover = Omit<ResolvedGoogleCover, "provider" | "imageBytes"> & {
   provider: "GOOGLE_BOOKS" | "ISBNDB";
   storagePath?: string;
   contentHash?: string;
   byteSize?: number;
   imageBytes?: Uint8Array;
+};
+
+type RejectedCover = {
+  isbn13: string;
+  bookTitle: string;
+  provider: "GOOGLE_BOOKS" | "ISBNDB";
+  reason: string;
+  audit: CoverAuditAssessment;
+};
+
+type CoverBackfillReport = {
+  startedAt: string;
+  completedAt: string;
+  scope: string;
+  matched: number;
+  processed: number;
+  targetCovers: number | null;
+  targetApplied: number;
+  targetReached: boolean;
+  targetShortfallReason: string | null;
+  updated: string[];
+  prepared: {
+    isbn13: string;
+    cover: ResolvedCover;
+    audit: CoverAuditAssessment;
+  }[];
+  rejected: RejectedCover[];
+  blocked: { isbn13: string; bookTitle: string; reason: string }[];
+  missing: string[];
+  failed: { isbn13: string; bookTitle: string; error: string }[];
+  quotaLimited: boolean;
+  applied: boolean;
+  auditModel: string | null;
 };
 
 type IsbnDbSearchResponse = {
@@ -175,7 +222,19 @@ export async function backfillGoogleBookCovers(options: {
   refresh?: boolean;
   isbnDbOnly?: boolean;
   refreshIsbnDbOriginals?: boolean;
+  coverAuditClient?: LlmJsonClient;
+  targetCovers?: number;
+  reportName?: string;
 }): Promise<void> {
+  if (
+    options.targetCovers !== undefined &&
+    (!Number.isInteger(options.targetCovers) || options.targetCovers <= 0)
+  ) {
+    throw new Error("--target-covers must be a positive integer");
+  }
+  if (options.targetCovers !== undefined && !options.apply) {
+    throw new Error("--target-covers requires --apply");
+  }
   const baseUrl = requireEnv("SUPABASE_URL").replace(/\/$/, "");
   const serviceKey = requireEnv("SUPABASE_SERVICE_ROLE_KEY");
   const apiKey = requireEnv("GOOGLE_BOOKS_API_KEY");
@@ -234,22 +293,85 @@ export async function backfillGoogleBookCovers(options: {
     }
   }
 
-  const report = {
+  const startedAt = new Date().toISOString();
+  let coverAuditClient = options.coverAuditClient;
+  const report: CoverBackfillReport = {
+    startedAt,
+    completedAt: startedAt,
     scope: options.isbn13 ? "isbn" : options.catalogue ? "catalogue" : "libraries",
     matched: rows.length,
+    processed: 0,
+    targetCovers: options.targetCovers ?? null,
+    targetApplied: 0,
+    targetReached: options.targetCovers === undefined,
+    targetShortfallReason: null,
     updated: [] as string[],
-    prepared: [] as { isbn13: string; cover: ResolvedCover }[],
+    prepared: [],
+    rejected: [],
+    blocked: [],
     missing: [] as string[],
-    failed: [] as { isbn13: string; error: string }[],
+    failed: [],
     quotaLimited: false,
     applied: options.apply,
+    auditModel: coverAuditClient?.model ?? null,
   };
 
   for (const row of rows) {
+    if (
+      options.targetCovers !== undefined &&
+      report.updated.length >= options.targetCovers
+    ) {
+      break;
+    }
+    if (isbnDbQuotaLimited && googleQuotaLimited) break;
+    report.processed++;
     try {
       let cover: ResolvedCover | null = null;
+      let acceptedAudit: CoverAuditAssessment | null = null;
+      let auditBlocked = false;
+      let auditUnavailable = false;
+      const auditedCandidateKeys = new Set<string>();
       let googleChecked = false;
       const override = overrides.get(row.isbn13);
+      const auditCandidate = async (
+        candidate: ResolvedCover,
+      ): Promise<ResolvedCover | null> => {
+        const candidateKey = `${candidate.provider}|${candidate.url}`;
+        if (auditedCandidateKeys.has(candidateKey)) return null;
+        auditedCandidateKeys.add(candidateKey);
+        try {
+          coverAuditClient ??= createLlmClient();
+          report.auditModel ??= coverAuditClient.model;
+          const outcome = await auditResolvedCover(
+            coverAuditClient,
+            row,
+            candidate,
+          );
+          if (!outcome.approved) {
+            auditBlocked = true;
+            report.rejected.push({
+              isbn13: row.isbn13,
+              bookTitle: row.book_title,
+              provider: candidate.provider,
+              reason: outcome.reason,
+              audit: outcome.assessment,
+            });
+            return null;
+          }
+          auditBlocked = false;
+          acceptedAudit = outcome.assessment;
+          return candidate;
+        } catch (error) {
+          auditBlocked = true;
+          auditUnavailable = true;
+          report.failed.push({
+            isbn13: row.isbn13,
+            bookTitle: row.book_title,
+            error: seedCoverAuditError(error),
+          });
+          return null;
+        }
+      };
       if (!isbnDbQuotaLimited) {
         const exact = isbnDbExactBooks.get(row.isbn13);
         try {
@@ -275,11 +397,14 @@ export async function backfillGoogleBookCovers(options: {
           if (isQuotaError(error)) isbnDbQuotaLimited = true;
           else throw error;
         }
+        if (cover) cover = await auditCandidate(cover);
       }
       const googleLookupAllowed =
         !options.isbnDbOnly &&
+        !auditUnavailable &&
         !googleQuotaLimited &&
         (options.refresh ||
+          auditBlocked ||
           !isWithinNegativeCache(row.google_books_cover_checked_at));
       if (!cover && googleLookupAllowed && override) {
         googleChecked = true;
@@ -298,8 +423,14 @@ export async function backfillGoogleBookCovers(options: {
           if (isQuotaError(error)) googleQuotaLimited = true;
           else throw error;
         }
+        if (cover) cover = await auditCandidate(cover);
       }
-      if (!cover && googleLookupAllowed && !googleQuotaLimited) {
+      if (
+        !cover &&
+        googleLookupAllowed &&
+        !googleQuotaLimited &&
+        !auditUnavailable
+      ) {
         googleChecked = true;
         try {
           const query = new URLSearchParams({
@@ -315,8 +446,14 @@ export async function backfillGoogleBookCovers(options: {
           if (isQuotaError(error)) googleQuotaLimited = true;
           else throw error;
         }
+        if (cover) cover = await auditCandidate(cover);
       }
-      if (!cover && googleLookupAllowed && !googleQuotaLimited) {
+      if (
+        !cover &&
+        googleLookupAllowed &&
+        !googleQuotaLimited &&
+        !auditUnavailable
+      ) {
         googleChecked = true;
         try {
           const fallbackQuery = new URLSearchParams({
@@ -338,8 +475,19 @@ export async function backfillGoogleBookCovers(options: {
           if (isQuotaError(error)) googleQuotaLimited = true;
           else throw error;
         }
+        if (cover) cover = await auditCandidate(cover);
       }
       if (!cover) {
+        if (auditUnavailable) continue;
+        if (auditBlocked) {
+          report.blocked.push({
+            isbn13: row.isbn13,
+            bookTitle: row.book_title,
+            reason:
+              "No provider candidate passed the visual audit; existing cover preserved",
+          });
+          continue;
+        }
         report.missing.push(row.isbn13);
         if (options.apply) {
           await patchCatalogCover(
@@ -352,7 +500,14 @@ export async function backfillGoogleBookCovers(options: {
         }
         continue;
       }
-      report.prepared.push({ isbn13: row.isbn13, cover: reportableCover(cover) });
+      if (!acceptedAudit) {
+        throw new Error("Approved cover is missing its visual audit");
+      }
+      report.prepared.push({
+        isbn13: row.isbn13,
+        cover: reportableCover(cover),
+        audit: acceptedAudit,
+      });
       if (options.apply) {
         if (cover.provider === "ISBNDB") {
           await uploadIsbnDbCover(baseUrl, serviceKey, cover);
@@ -379,6 +534,7 @@ export async function backfillGoogleBookCovers(options: {
     } catch (error) {
       report.failed.push({
         isbn13: row.isbn13,
+        bookTitle: row.book_title,
         error: coverLookupError(error),
       });
     }
@@ -386,8 +542,158 @@ export async function backfillGoogleBookCovers(options: {
   }
   report.quotaLimited = googleQuotaLimited;
   if (isbnDbQuotaLimited) report.quotaLimited = true;
+  report.targetApplied =
+    options.targetCovers === undefined ? 0 : report.updated.length;
+  report.targetReached =
+    options.targetCovers === undefined ||
+    report.updated.length >= options.targetCovers;
+  if (
+    options.targetCovers !== undefined &&
+    !report.targetReached
+  ) {
+    report.targetShortfallReason =
+      isbnDbQuotaLimited && googleQuotaLimited
+        ? "Both cover providers were quota-limited"
+        : "Candidate scan exhausted before the target was reached";
+  }
+  report.completedAt = new Date().toISOString();
+  const reportPaths = writeCoverSeedingReport(
+    report,
+    options.reportName ?? "book-cover-seeding-audit",
+  );
 
-  console.log(JSON.stringify(report, null, 2));
+  console.log(JSON.stringify({ ...report, reports: reportPaths }, null, 2));
+}
+
+export async function auditResolvedCover(
+  client: LlmJsonClient,
+  row: CatalogBook,
+  cover: ResolvedCover,
+): Promise<
+  | { approved: true; assessment: CoverAuditAssessment }
+  | { approved: false; assessment: CoverAuditAssessment; reason: string }
+> {
+  if (!cover.imageBytes) {
+    throw new Error("Resolved cover is missing downloadable audit bytes");
+  }
+  const image = await prepareCoverBytes(cover.imageBytes);
+  const auditRow: CatalogCoverRow = {
+    isbn13: row.isbn13,
+    book_title: row.book_title,
+    author: row.author,
+    book_cover_url: cover.url,
+    book_cover_storage_path: cover.storagePath ?? null,
+    book_cover_content_hash: cover.contentHash ?? image.contentHash,
+    book_cover_provider: cover.provider,
+    book_cover_publisher: cover.publisher,
+    book_cover_source_variant: cover.variant,
+    google_books_source_isbn13: cover.sourceIsbn13,
+    book_cover_fetched_at: new Date().toISOString(),
+  };
+  const assessment = await auditPreparedCover(client, auditRow, image);
+  const approval = coverAuditApproval(assessment);
+  return approval.approved
+    ? { approved: true, assessment }
+    : { approved: false, assessment, reason: approval.reason };
+}
+
+function seedCoverAuditError(error: unknown): string {
+  if (!(error instanceof Error)) return "Cover visual audit failed";
+  if (error.message.startsWith("Cover audit returned invalid JSON:")) {
+    return "Cover visual audit returned malformed output";
+  }
+  if (error.message.includes("LLM refused")) {
+    return "Cover visual audit was refused by the model";
+  }
+  const status = error.message.match(/HTTP (\d{3})/)?.[1];
+  if (status) return `Cover visual audit request failed (HTTP ${status})`;
+  if (
+    error.message.includes("LLM returned") ||
+    error.message.includes("Failed after")
+  ) {
+    return "Cover visual audit request failed";
+  }
+  return "Cover visual audit failed";
+}
+
+function writeCoverSeedingReport(
+  report: CoverBackfillReport,
+  reportName: string,
+): {
+  json: string;
+  human: string;
+} {
+  const json = writeCheckpoint(reportName, report);
+  const human = checkpointPath(reportName).replace(
+    /\.json$/,
+    "-human.md",
+  );
+  const issues = [
+    ...report.rejected.map((item) => [
+      item.bookTitle,
+      item.isbn13,
+      item.provider,
+      item.audit.classification,
+      item.audit.confidence.toFixed(2),
+      item.audit.review_priority,
+      item.reason,
+      item.audit.visual_evidence,
+    ]),
+    ...report.blocked.map((item) => [
+      item.bookTitle,
+      item.isbn13,
+      "—",
+      "blocked",
+      "—",
+      "high",
+      item.reason,
+      "No cover candidate passed the visual gate.",
+    ]),
+    ...report.failed.map((item) => [
+      item.bookTitle,
+      item.isbn13,
+      "—",
+      "failed",
+      "—",
+      "high",
+      item.error,
+      item.error,
+    ]),
+  ];
+  const content = [
+    "# Book cover seeding audit",
+    "",
+    `- Scope: ${report.scope}`,
+    `- Model: ${report.auditModel ?? "not invoked"} (effort: low)`,
+    `- Started: ${report.startedAt}`,
+    `- Completed: ${report.completedAt}`,
+    `- Matched: ${report.matched}`,
+    `- Processed: ${report.processed}`,
+    `- Applied target: ${report.targetCovers ?? "not set"}`,
+    `- Applied toward target: ${report.targetApplied}`,
+    `- Target reached: ${report.targetReached ? "yes" : "no"}`,
+    ...(report.targetShortfallReason
+      ? [`- Target shortfall: ${report.targetShortfallReason}`]
+      : []),
+    `- Prepared: ${report.prepared.length}`,
+    `- Applied: ${report.updated.length}`,
+    `- Rejected candidates: ${report.rejected.length}`,
+    `- Blocked ISBNs: ${report.blocked.length}`,
+    `- Other failures: ${report.failed.length}`,
+    "",
+    "| Book | ISBN-13 | Provider | Classification | Confidence | Review priority | Reason | Visual evidence / error |",
+    "| --- | --- | --- | --- | ---: | --- | --- | --- |",
+    ...issues.map(
+      (row) => `| ${row.map(escapeSeedingReportCell).join(" | ")} |`,
+    ),
+    "",
+  ].join("\n");
+  writeFileSync(human, content, "utf8");
+  return { json, human };
+}
+
+function escapeSeedingReportCell(value: string): string {
+  return value.replace(/\r?\n/g, " ").replace(/\|/g, "\\|").trim();
 }
 
 export async function backfillBookCoverPublishers(options: {
@@ -948,7 +1254,7 @@ async function firstUsableGoogleBooksCover(
 
 async function validateUsableCoverImage(
   url: string,
-): Promise<{ width: number; height: number } | null> {
+): Promise<{ width: number; height: number; imageBytes: Uint8Array } | null> {
   const response = await fetch(url, {
     headers: { "User-Agent": "AdaptleSeeder/0.1" },
   });
@@ -979,7 +1285,7 @@ async function validateUsableCoverImage(
   const allVeryLight = channels.every((channel) => channel.mean >= 240);
   const allLowContrast = channels.every((channel) => channel.stdev <= 28);
   if (allVeryLight || allLowContrast) return null;
-  return { width: metadata.width, height: metadata.height };
+  return { width: metadata.width, height: metadata.height, imageBytes: bytes };
 }
 
 async function readCoverOverrides(

@@ -12,7 +12,7 @@ import {
 import { act, fireEvent, render, waitFor, within } from '@testing-library/react-native';
 
 import PlayScreen from '@/app/index';
-import LibraryScreen from '@/app/library';
+import LibraryScreen, { shouldRemoveLibraryCardOnSwipe } from '@/app/library';
 import FindScreen from '@/app/find';
 import PrivacyPolicyScreen from '@/app/privacy';
 import ContactScreen from '@/app/contact';
@@ -31,7 +31,10 @@ import { AppDataProvider, useLibraryData } from '@/providers/app-data-provider';
 import type { BookCandidate, LibraryBook } from '@/data/library-data';
 import { localStorage } from '@/lib/local-storage';
 import { currentPuzzleDate } from '@/lib/scores';
-import { filterFindCandidate } from '@/components/find-book-content';
+import {
+  filterFindCandidate,
+  limitFindCandidates,
+} from '@/components/find-book-content';
 
 describe('Find filters', () => {
   const candidate: BookCandidate = {
@@ -59,6 +62,18 @@ describe('Find filters', () => {
     expect(filterFindCandidate(candidate, [saved], 'no', 'yes')).toBe(false);
     expect(filterFindCandidate(candidate, [], 'yes', 'no')).toBe(true);
     expect(filterFindCandidate(candidate, [], 'any', 'yes')).toBe(false);
+  });
+
+  it('returns only the requested result batch without reordering it', () => {
+    const candidates = Array.from({ length: 60 }, (_value, index) => ({
+      ...candidate,
+      isbn13: String(9780000000000 + index),
+      title: `Filtered book ${index + 1}`,
+    }));
+    const first = limitFindCandidates(candidates, 25);
+    expect(first).toHaveLength(25);
+    expect(first[0]?.title).toBe('Filtered book 1');
+    expect(first.at(-1)?.title).toBe('Filtered book 25');
   });
 });
 
@@ -618,7 +633,7 @@ describe('tab screens', () => {
         'Recommendation for Do Androids Dream of Electric Sheep?: book',
         'More actions for Do Androids Dream of Electric Sheep?',
       ]);
-      expect(screen.queryByTestId(`library-drag-${gridBooks[0].isbn13}`)).toBeNull();
+      expect(screen.queryByTestId(`library-swipe-${gridBooks[0].isbn13}`)).toBeNull();
       await fireEvent.press(
         screen.getByRole('button', { name: 'More actions for Grid book 1' })
       );
@@ -636,7 +651,7 @@ describe('tab screens', () => {
       await fireEvent.press(screen.getByRole('button', { name: 'Show list view' }));
       expect(screen.getByText('Grid book 3')).toBeTruthy();
       expect(screen.getByLabelText('Search my library').props.value).toBe('Grid book 3');
-      expect(screen.getByTestId('library-drag-9780000000003')).toBeTruthy();
+      expect(screen.getByTestId('library-swipe-9780000000003')).toBeTruthy();
     } finally {
       await screen.unmount();
       localStorage.set('library-v1', original);
@@ -961,6 +976,86 @@ describe('tab screens', () => {
     expect(practiceSpy).toHaveBeenCalledTimes(2);
     practiceSpy.mockRestore();
     jest.mocked(supabaseModule.restoreLibraryBookForPractice).mockClear();
+  });
+
+  it('limits Find result menus to Premise', async () => {
+    const screen = await renderScreen(<FindScreen />);
+    await fireEvent.changeText(
+      screen.getByLabelText('Search book catalog'),
+      'Project Hail Mary'
+    );
+    await fireEvent(
+      screen.getByLabelText('Search book catalog'),
+      'submitEditing'
+    );
+    await fireEvent.press(
+      await screen.findByRole('button', {
+        name: 'More actions for Project Hail Mary',
+      })
+    );
+
+    expect(
+      screen.getByRole('button', { name: 'Premise for Project Hail Mary' })
+    ).toBeTruthy();
+    expect(
+      screen.queryByRole('button', { name: 'Play Project Hail Mary' })
+    ).toBeNull();
+    expect(
+      screen.queryByRole('button', { name: 'Which first? Project Hail Mary' })
+    ).toBeNull();
+  });
+
+  it('long-presses a Find card to enlarge the currently shown artwork', async () => {
+    jest.mocked(supabaseModule.searchBookCatalog).mockResolvedValueOnce([
+      {
+        isbn13: '9780385547346',
+        title: 'Preview Book',
+        author: 'Preview Author',
+        genre: 'Science fiction',
+        coverTheme: 'scifi_teal',
+        bookCoverUrl: 'https://example.invalid/preview-cover.webp',
+        bookCoverPublisher: 'Preview Press',
+        numberOfPages: 300,
+        publicationYear: 2020,
+        subjects: [],
+        source: 'openlibrary_manual',
+        hasAdaptation: true,
+        inCatalog: true,
+        tmdbId: 123,
+        movieTitle: 'Preview Movie',
+        releaseYear: 2021,
+        moviePosterPath: '/preview-poster.jpg',
+      },
+    ]);
+    const screen = await renderScreen(<FindScreen />);
+    await fireEvent.changeText(
+      screen.getByLabelText('Search book catalog'),
+      'Preview Book'
+    );
+    await fireEvent(
+      screen.getByLabelText('Search book catalog'),
+      'submitEditing'
+    );
+    const summary = await screen.findByRole('button', {
+      name: 'Show book cover for Preview Book',
+    });
+    await fireEvent.press(summary);
+    const showingCover = screen.getByRole('button', {
+      name: 'Show movie poster for Preview Book',
+    });
+    await fireEvent(showingCover, 'longPress');
+
+    const preview = screen.getByTestId('artwork-preview-9780385547346');
+    expect(within(preview).getByLabelText('Preview Book book cover')).toBeTruthy();
+    expect(within(preview).getByText('Cover: Preview Press')).toBeTruthy();
+    await fireEvent.press(
+      screen.getByRole('button', {
+        name: 'Close enlarged artwork for Preview Book',
+      })
+    );
+    expect(
+      screen.queryByTestId('artwork-preview-9780385547346')
+    ).toBeNull();
   });
 
   it('keeps a wrong practice result inline when cast and characters are unavailable', async () => {
@@ -1646,33 +1741,56 @@ describe('tab screens', () => {
     alert.mockRestore();
   });
 
-  it('restores Library scrolling after a long press without a drag', async () => {
-    const screen = await renderScreen(<LibraryScreen />);
-    const card = screen.getAllByRole('button', {
-      name: 'Do Androids Dream of Electric Sheep?',
-    })[0];
-
-    await fireEvent(card, 'longPress', { nativeEvent: { pageY: 300 } });
-    expect(Haptics.impactAsync).toHaveBeenCalledTimes(1);
-    expect(Haptics.impactAsync).toHaveBeenCalledWith(Haptics.ImpactFeedbackStyle.Medium);
-    expect(screen.getByTestId('library-list').props.scrollEnabled).toBe(false);
-    await fireEvent(card, 'pressOut');
-    await waitFor(() => {
-      expect(screen.getByTestId('library-list').props.scrollEnabled).toBe(true);
-    });
+  it('requires a deliberate left swipe before requesting Library removal', () => {
+    expect(shouldRemoveLibraryCardOnSwipe(-96, 0)).toBe(true);
+    expect(shouldRemoveLibraryCardOnSwipe(-20, -0.8)).toBe(true);
+    expect(shouldRemoveLibraryCardOnSwipe(-80, -0.2)).toBe(false);
   });
 
-  it('restores Library scrolling when a drag is cancelled', async () => {
+  it('long-presses Library list and grid artwork to show the TMDB attribution', async () => {
+    const screen = await renderScreen(<LibraryScreen />);
+    const listArtwork = screen.getAllByRole('button', {
+      name: 'Do Androids Dream of Electric Sheep?',
+    })[0];
+    await fireEvent(listArtwork, 'longPress');
+
+    const listPreview = screen.getByTestId(
+      'artwork-preview-9780345404473'
+    );
+    expect(within(listPreview).getByText('Artwork: TMDB')).toBeTruthy();
+    await fireEvent.press(
+      screen.getByRole('button', {
+        name: 'Close enlarged artwork for Do Androids Dream of Electric Sheep?',
+      })
+    );
+
+    await fireEvent.press(screen.getByRole('button', { name: 'Show grid view' }));
+    const gridArtwork = screen.getAllByRole('button', {
+      name: 'Do Androids Dream of Electric Sheep?',
+    })[0];
+    await fireEvent(gridArtwork, 'longPress');
+    const gridPreview = screen.getByTestId(
+      'artwork-preview-9780345404473'
+    );
+    expect(within(gridPreview).getByText('Artwork: TMDB')).toBeTruthy();
+    await fireEvent.press(
+      screen.getByRole('button', {
+        name: 'Close enlarged artwork for Do Androids Dream of Electric Sheep?',
+      })
+    );
+    expect(
+      screen.queryByTestId('artwork-preview-9780345404473')
+    ).toBeNull();
+  });
+
+  it('does not disable list scrolling for a Library artwork long press', async () => {
     const screen = await renderScreen(<LibraryScreen />);
     const card = screen.getAllByRole('button', {
       name: 'Do Androids Dream of Electric Sheep?',
     })[0];
-
-    await fireEvent(card, 'longPress', { nativeEvent: { pageY: 300 } });
-    const gesture = screen.getAllByTestId(/^library-drag-/)[0];
-    await act(() => gesture.props.onResponderTerminate({ nativeEvent: { pageY: 300 } }));
+    await fireEvent(card, 'longPress');
     await waitFor(() => {
-      expect(screen.getByTestId('library-list').props.scrollEnabled).toBe(true);
+      expect(screen.getByTestId('library-list').props.scrollEnabled).not.toBe(false);
     });
   });
 

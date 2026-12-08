@@ -110,21 +110,10 @@ export function RecommendationDialog({
               accessibilityState={{ disabled: pendingUpdate }}
               disabled={pendingUpdate}
               onPress={() =>
-                Alert.alert(
-                  'Remove from library?',
-                  `Remove “${book.title}” from your shelf? You can add it again later.`,
-                  [
-                    { text: 'Cancel', style: 'cancel' },
-                    {
-                      text: 'Remove',
-                      style: 'destructive',
-                      onPress: () => {
-                        removeBook(book.isbn13);
-                        onClose();
-                      },
-                    },
-                  ]
-                )
+                confirmLibraryBookRemoval(book, () => {
+                  removeBook(book.isbn13);
+                  onClose();
+                })
               }
               style={[styles.dialogTextButton, pendingUpdate && styles.disabledControl]}>
               <ThemedText style={styles.removeText}>Remove from library</ThemedText>
@@ -143,6 +132,20 @@ export function RecommendationDialog({
   );
 }
 
+export function confirmLibraryBookRemoval(
+  book: Pick<LibraryBook, 'title'>,
+  onRemove: () => void
+) {
+  Alert.alert(
+    'Remove from library?',
+    `Remove “${book.title}” from your shelf? You can add it again later.`,
+    [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Remove', style: 'destructive', onPress: onRemove },
+    ]
+  );
+}
+
 export function CompactBookCard({
   book,
   onRecommend,
@@ -158,6 +161,7 @@ export function CompactBookCard({
   showActionMenu = false,
   listMenuOpen = false,
   onListMenuOpenChange,
+  enableArtworkPreview = false,
 }: {
   book: Pick<
     LibraryBook,
@@ -184,9 +188,11 @@ export function CompactBookCard({
   showActionMenu?: boolean;
   listMenuOpen?: boolean;
   onListMenuOpenChange?: (open: boolean) => void;
+  enableArtworkPreview?: boolean;
 }) {
   const [premiseOpen, setPremiseOpen] = useState(false);
   const [comparisonOpen, setComparisonOpen] = useState(false);
+  const [artworkPreviewOpen, setArtworkPreviewOpen] = useState(false);
   const [showBookCover, setShowBookCover] = useState(false);
   const [internalMenuOpen, setInternalMenuOpen] = useState(false);
   const [menuAnchor, setMenuAnchor] = useState<{ left: number; top: number } | null>(null);
@@ -194,6 +200,7 @@ export function CompactBookCard({
   const canViewPremise = premiseAvailable ?? Boolean(book.storyPremise?.trim());
   const canViewComparison =
     Boolean(book.adaptationComparison) || Boolean(premiseAvailable);
+  const canPreviewArtwork = Boolean(book.moviePosterPath || book.bookCoverUrl);
   const actionIconColor = book.recommendation
     ? recommendationColors[book.recommendation]
     : '#858783';
@@ -228,7 +235,7 @@ export function CompactBookCard({
     });
     menuButtonRef.current?.measureInWindow((x, y, width, height) => {
       const menuWidth = 176;
-      const menuHeight = 140;
+      const menuHeight = showActionMenu ? 52 : 140;
       setMenuAnchor({
         left: Math.max(Spacing.three, Math.min(window.width - menuWidth - Spacing.three, x + width - menuWidth)),
         top:
@@ -278,7 +285,11 @@ export function CompactBookCard({
         ref={menuButtonRef}
         accessibilityRole="button"
         accessibilityLabel={`More actions for ${book.title}`}
-        accessibilityHint="Open Premise, Play, and Which first? actions"
+        accessibilityHint={
+          showActionMenu
+            ? 'Open premise action'
+            : 'Open Premise, Play, and Which first? actions'
+        }
         accessibilityState={{ expanded: actionMenuOpen }}
         hitSlop={layout === 'grid' ? 8 : 4}
         onPress={() => {
@@ -310,6 +321,10 @@ export function CompactBookCard({
           accessibilityHint={
             onSummaryLongPress
               ? 'Long press and drag to reorder this card'
+              : enableArtworkPreview
+                ? book.moviePosterPath && book.bookCoverUrl
+                  ? 'Tap to rotate the artwork, or long press to enlarge it'
+                  : 'Long press to enlarge the artwork'
               : book.moviePosterPath && book.bookCoverUrl
                 ? 'Tap to rotate between the movie poster and book cover'
                 : undefined
@@ -317,9 +332,17 @@ export function CompactBookCard({
             accessibilityRole="button"
             accessibilityState={{
               disabled:
-                !onSummaryLongPress && (!book.moviePosterPath || !book.bookCoverUrl),
+                !onSummaryLongPress &&
+                (enableArtworkPreview
+                  ? !canPreviewArtwork
+                  : !book.moviePosterPath || !book.bookCoverUrl),
             }}
-            disabled={!onSummaryLongPress && (!book.moviePosterPath || !book.bookCoverUrl)}
+            disabled={
+              !onSummaryLongPress &&
+              (enableArtworkPreview
+                ? !canPreviewArtwork
+                : !book.moviePosterPath || !book.bookCoverUrl)
+            }
           onPress={() => {
             if (onSummaryPress?.() === false) return;
             setActionMenuOpen(false);
@@ -330,7 +353,17 @@ export function CompactBookCard({
                 setShowBookCover((visible) => !visible);
               }
           }}
-          onLongPress={onSummaryLongPress}
+          onLongPress={
+            enableArtworkPreview
+              ? () => {
+                  void Haptics.selectionAsync().catch((error) =>
+                    console.warn('Unable to provide artwork preview haptic feedback', error)
+                  );
+                  setActionMenuOpen(false);
+                  setArtworkPreviewOpen(true);
+                }
+              : onSummaryLongPress
+          }
           onPressOut={onSummaryPressOut}
           style={({ pressed }) => [
             layout === 'grid' ? styles.libraryGridPoster : styles.libraryCardSummary,
@@ -427,6 +460,7 @@ export function CompactBookCard({
               }}
               style={({ pressed }) => [
                 styles.libraryActionMenuRow,
+                showActionMenu && styles.libraryActionMenuLastRow,
                 !canViewPremise && styles.disabledControl,
                 pressed && styles.pressed,
               ]}>
@@ -435,7 +469,7 @@ export function CompactBookCard({
                 Premise
               </ThemedText>
             </Pressable>
-            <Pressable
+            {!showActionMenu ? <Pressable
               accessibilityRole="button"
               accessibilityLabel={`Play ${book.title}`}
               accessibilityState={{ disabled: !onPractice }}
@@ -456,8 +490,8 @@ export function CompactBookCard({
               <ThemedText type="smallBold" style={styles.libraryActionMenuText}>
                 Play
               </ThemedText>
-            </Pressable>
-            <Pressable
+            </Pressable> : null}
+            {!showActionMenu ? <Pressable
               accessibilityRole="button"
               accessibilityLabel={`Which first? ${book.title}`}
               accessibilityState={{ disabled: !canViewComparison }}
@@ -476,7 +510,7 @@ export function CompactBookCard({
               <ThemedText type="smallBold" style={styles.libraryActionMenuText}>
                 Which first?
               </ThemedText>
-            </Pressable>
+            </Pressable> : null}
               </View>
             </View>
           </Modal>
@@ -501,6 +535,48 @@ export function CompactBookCard({
           onClose={() => setComparisonOpen(false)}
         />
       ) : null}
+      <Modal
+        animationType="fade"
+        transparent
+        visible={artworkPreviewOpen}
+        onRequestClose={() => setArtworkPreviewOpen(false)}>
+        <Pressable
+          accessibilityLabel={`Close artwork preview for ${book.title}`}
+          accessibilityRole="button"
+          onPress={() => setArtworkPreviewOpen(false)}
+          style={styles.libraryArtworkPreviewBackdrop}>
+          <View
+            accessibilityLabel={`Artwork preview for ${book.title}`}
+            accessibilityViewIsModal
+            testID={`artwork-preview-${book.isbn13 ?? book.title}`}
+            style={styles.libraryArtworkPreviewDialog}>
+            <BookPosterCover
+              title={book.title}
+              moviePosterPath={book.moviePosterPath}
+              movieTitle={book.movieTitle}
+              bookCoverUrl={book.bookCoverUrl}
+              bookCoverPublisher={book.bookCoverPublisher}
+              showBookCover={showBookCover}
+              interactive={false}
+              showFlipHint={false}
+              showAttribution
+              width={240}
+            />
+            <ThemedText type="smallBold" style={styles.libraryArtworkPreviewTitle}>
+              {book.title}
+            </ThemedText>
+            <Pressable
+              accessibilityLabel={`Close enlarged artwork for ${book.title}`}
+              accessibilityRole="button"
+              onPress={() => setArtworkPreviewOpen(false)}
+              style={styles.dialogClose}>
+              <ThemedText type="smallBold" style={styles.dialogSecondaryText}>
+                Close
+              </ThemedText>
+            </Pressable>
+          </View>
+        </Pressable>
+      </Modal>
     </>
   );
 }

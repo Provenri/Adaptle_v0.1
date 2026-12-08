@@ -1,3 +1,5 @@
+import { Buffer } from 'node:buffer';
+
 import { optionalEnv, requireEnv } from './env.js';
 import { fetchJson } from './http.js';
 
@@ -6,12 +8,17 @@ import { fetchJson } from './http.js';
  * Gemini) only requires a new factory in this file.
  */
 export interface LlmJsonClient {
-  /** Runs a prompt and returns schema-constrained JSON. */
+  /** Runs a text or multimodal prompt and returns schema-constrained JSON. */
   completeJson(options: {
     system: string;
     prompt: string;
     schemaName: string;
     jsonSchema: Record<string, unknown>;
+    effort?: 'low' | 'medium' | 'high' | 'max';
+    images?: readonly {
+      bytes: Uint8Array;
+      mediaType: 'image/jpeg' | 'image/png' | 'image/gif' | 'image/webp';
+    }[];
   }): Promise<unknown>;
   readonly model: string;
 }
@@ -39,7 +46,7 @@ function createAnthropicClient(): LlmJsonClient {
 
   return {
     model,
-    async completeJson({ system, prompt, jsonSchema }) {
+    async completeJson({ system, prompt, jsonSchema, effort: callEffort, images }) {
       const response = await fetchJson<AnthropicMessageResponse>(
         'https://api.anthropic.com/v1/messages',
         {
@@ -49,20 +56,14 @@ function createAnthropicClient(): LlmJsonClient {
             'anthropic-version': '2026-10-21',
             'anthropic-workspace-id': workspaceId,
           },
-          body: {
+          body: buildAnthropicJsonBody({
             model,
-            max_tokens: 2_000,
-            thinking: { type: 'adaptive' },
             system,
-            messages: [{ role: 'user', content: prompt }],
-            output_config: {
-              effort,
-              format: {
-                type: 'json_schema',
-                schema: sanitizeAnthropicSchema(jsonSchema),
-              },
-            },
-          },
+            prompt,
+            effort: callEffort ?? effort,
+            images,
+            jsonSchema,
+          }),
           retries: 4,
           retryDelayMs: 3_000,
         }
@@ -86,23 +87,28 @@ export function createOpenAiClient(): LlmJsonClient {
 
   return {
     model,
-    async completeJson({ system, prompt, schemaName, jsonSchema }) {
+    async completeJson({
+      system,
+      prompt,
+      schemaName,
+      jsonSchema,
+      effort,
+      images,
+    }) {
       const response = await fetchJson<OpenAiChatResponse>(
         'https://api.openai.com/v1/chat/completions',
         {
           method: 'POST',
           headers: { Authorization: `Bearer ${apiKey}` },
-          body: {
+          body: buildOpenAiJsonBody({
             model,
-            messages: [
-              { role: 'system', content: system },
-              { role: 'user', content: prompt },
-            ],
-            response_format: {
-              type: 'json_schema',
-              json_schema: { name: schemaName, strict: true, schema: jsonSchema },
-            },
-          },
+            system,
+            prompt,
+            schemaName,
+            jsonSchema,
+            effort,
+            images,
+          }),
           retries: 4,
           retryDelayMs: 3_000,
         }
@@ -118,6 +124,87 @@ export function createOpenAiClient(): LlmJsonClient {
   };
 }
 
+export function buildAnthropicJsonBody(options: {
+  model: string;
+  system: string;
+  prompt: string;
+  effort: string;
+  jsonSchema: Record<string, unknown>;
+  images?: readonly {
+    bytes: Uint8Array;
+    mediaType: 'image/jpeg' | 'image/png' | 'image/gif' | 'image/webp';
+  }[];
+}): Record<string, unknown> {
+  const content = options.images?.length
+    ? [
+        ...options.images.map((image) => ({
+          type: 'image',
+          source: {
+            type: 'base64',
+            media_type: image.mediaType,
+            data: Buffer.from(image.bytes).toString('base64'),
+          },
+        })),
+        { type: 'text', text: options.prompt },
+      ]
+    : options.prompt;
+  return {
+    model: options.model,
+    max_tokens: 2_000,
+    thinking: { type: 'adaptive' },
+    system: options.system,
+    messages: [{ role: 'user', content }],
+    output_config: {
+      effort: options.effort,
+      format: {
+        type: 'json_schema',
+        schema: sanitizeAnthropicSchema(options.jsonSchema),
+      },
+    },
+  };
+}
+
+export function buildOpenAiJsonBody(options: {
+  model: string;
+  system: string;
+  prompt: string;
+  schemaName: string;
+  jsonSchema: Record<string, unknown>;
+  effort?: 'low' | 'medium' | 'high' | 'max';
+  images?: readonly {
+    bytes: Uint8Array;
+    mediaType: 'image/jpeg' | 'image/png' | 'image/gif' | 'image/webp';
+  }[];
+}): Record<string, unknown> {
+  const content = options.images?.length
+    ? [
+        { type: 'text', text: options.prompt },
+        ...options.images.map((image) => ({
+          type: 'image_url',
+          image_url: {
+            url: `data:${image.mediaType};base64,${Buffer.from(image.bytes).toString('base64')}`,
+          },
+        })),
+      ]
+    : options.prompt;
+  return {
+    model: options.model,
+    ...(options.effort ? { reasoning_effort: options.effort } : {}),
+    messages: [
+      { role: 'system', content: options.system },
+      { role: 'user', content },
+    ],
+    response_format: {
+      type: 'json_schema',
+      json_schema: {
+        name: options.schemaName,
+        strict: true,
+        schema: options.jsonSchema,
+      },
+    },
+  };
+}
+
 function sanitizeAnthropicSchema(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(sanitizeAnthropicSchema);
   if (!value || typeof value !== 'object') return value;
@@ -127,7 +214,9 @@ function sanitizeAnthropicSchema(value: unknown): unknown {
       key === 'maxLength' ||
       key === 'minLength' ||
       key === 'minItems' ||
-      key === 'maxItems'
+      key === 'maxItems' ||
+      key === 'minimum' ||
+      key === 'maximum'
     ) continue;
     sanitized[key] = sanitizeAnthropicSchema(child);
   }

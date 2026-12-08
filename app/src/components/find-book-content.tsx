@@ -40,6 +40,9 @@ import {
 } from '@/components/library-card';
 import { styles } from '@/components/library-styles';
 
+const DEFAULT_BROWSE_BATCH_SIZE = 50;
+const BROWSE_BATCH_SIZES = [25, 50, 100] as const;
+
 export function FindAdaptationContent({
   onAdd,
   addedIsbn,
@@ -62,6 +65,15 @@ export function FindAdaptationContent({
   const [libraryFilter, setLibraryFilter] = useState<FilterChoice>('any');
   const [draftCoverFilter, setDraftCoverFilter] = useState<FilterChoice>('any');
   const [draftLibraryFilter, setDraftLibraryFilter] = useState<FilterChoice>('any');
+  const [browseBatchSize, setBrowseBatchSize] = useState<number>(
+    DEFAULT_BROWSE_BATCH_SIZE
+  );
+  const [draftBrowseBatchSize, setDraftBrowseBatchSize] = useState<number>(
+    DEFAULT_BROWSE_BATCH_SIZE
+  );
+  const [visibleBrowseCount, setVisibleBrowseCount] = useState(
+    DEFAULT_BROWSE_BATCH_SIZE
+  );
   const searchQuery = useQuery({
     queryKey: ['catalogue-search', submittedQuery],
     queryFn: ({ signal }) => searchBookCatalog(submittedQuery, signal),
@@ -86,7 +98,9 @@ export function FindAdaptationContent({
   });
   const popularBooks = (popularQuery.data ?? []).filter(matchesFilters);
   const activeFilterCount =
-    Number(coverFilter !== 'any') + Number(libraryFilter !== 'any');
+    Number(coverFilter !== 'any') +
+    Number(libraryFilter !== 'any') +
+    Number(browseBatchSize !== DEFAULT_BROWSE_BATCH_SIZE);
   const showDevelopmentFilters =
     Constants.expoConfig?.extra?.appVariant === 'development';
   const showingBrowseResults =
@@ -100,7 +114,8 @@ export function FindAdaptationContent({
     enabled: showingBrowseResults,
     staleTime: 5 * 60 * 1000,
   });
-  const browseResults = (browseQuery.data ?? []).filter(matchesFilters);
+  const matchingBrowseResults = (browseQuery.data ?? []).filter(matchesFilters);
+  const browseResults = limitFindCandidates(matchingBrowseResults, visibleBrowseCount);
   const visibleResults = showingBrowseResults
     ? browseResults
     : results;
@@ -157,6 +172,7 @@ export function FindAdaptationContent({
   const openFilters = () => {
     setDraftCoverFilter(coverFilter);
     setDraftLibraryFilter(libraryFilter);
+    setDraftBrowseBatchSize(browseBatchSize);
     setFiltersOpen(true);
   };
 
@@ -269,7 +285,7 @@ export function FindAdaptationContent({
           <View style={styles.results}>
             {showingBrowseResults ? (
               <ThemedText type="smallBold" style={styles.popularHeading}>
-                {browseResults.length} matching adaptations
+                Showing {browseResults.length} of {matchingBrowseResults.length} matching adaptations
               </ThemedText>
             ) : null}
             {!searchQuery.isFetching &&
@@ -347,6 +363,29 @@ export function FindAdaptationContent({
                 </SwipeableResult>
               );
             })}
+            {showingBrowseResults &&
+            browseResults.length < matchingBrowseResults.length ? (
+              <Pressable
+                accessibilityRole="button"
+                onPress={() =>
+                  setVisibleBrowseCount((current) =>
+                    Math.min(
+                      current + browseBatchSize,
+                      matchingBrowseResults.length
+                    )
+                  )
+                }
+                style={styles.findShowMoreAction}>
+                <ThemedText type="smallBold" style={styles.dialogSecondaryText}>
+                  Show{' '}
+                  {Math.min(
+                    browseBatchSize,
+                    matchingBrowseResults.length - browseResults.length
+                  )}{' '}
+                  more
+                </ThemedText>
+              </Pressable>
+            ) : null}
           </View>
           {!showingBrowseResults ? <View style={styles.popularSection}>
             <View style={styles.popularHeadingRow}>
@@ -449,12 +488,17 @@ export function FindAdaptationContent({
               value={draftLibraryFilter}
               onChange={setDraftLibraryFilter}
             />
+            <FindBrowseLimitOptions
+              value={draftBrowseBatchSize}
+              onChange={setDraftBrowseBatchSize}
+            />
             <View style={styles.findFilterActions}>
               <Pressable
                 accessibilityRole="button"
                 onPress={() => {
                   setDraftCoverFilter('any');
                   setDraftLibraryFilter('any');
+                  setDraftBrowseBatchSize(DEFAULT_BROWSE_BATCH_SIZE);
                 }}
                 style={styles.findFilterSecondaryAction}>
                 <ThemedText type="smallBold" style={styles.dialogSecondaryText}>
@@ -466,6 +510,8 @@ export function FindAdaptationContent({
                 onPress={() => {
                   setCoverFilter(draftCoverFilter);
                   setLibraryFilter(draftLibraryFilter);
+                  setBrowseBatchSize(draftBrowseBatchSize);
+                  setVisibleBrowseCount(draftBrowseBatchSize);
                   setFiltersOpen(false);
                 }}
                 style={styles.findFilterPrimaryAction}>
@@ -501,6 +547,51 @@ export function filterFindCandidate(
   return (
     (cover === 'any' || (cover === 'yes' ? hasCover : !hasCover)) &&
     (library === 'any' || (library === 'yes' ? inLibrary : !inLibrary))
+  );
+}
+
+export function limitFindCandidates(
+  candidates: BookCandidate[],
+  limit: number
+): BookCandidate[] {
+  return candidates.slice(0, Math.max(0, limit));
+}
+
+function FindBrowseLimitOptions({
+  value,
+  onChange,
+}: {
+  value: number;
+  onChange: (value: number) => void;
+}) {
+  return (
+    <View style={styles.findFilterGroup}>
+      <ThemedText type="smallBold">Results at a time</ThemedText>
+      <View style={styles.findFilterOptions}>
+        {BROWSE_BATCH_SIZES.map((limit) => (
+          <Pressable
+            accessibilityLabel={`Results at a time: ${limit}`}
+            accessibilityRole="button"
+            accessibilityState={{ selected: value === limit }}
+            key={limit}
+            onPress={() => onChange(limit)}
+            style={[
+              styles.findFilterOption,
+              value === limit && styles.findFilterOptionSelected,
+            ]}>
+            <ThemedText
+              type="smallBold"
+              style={
+                value === limit
+                  ? styles.findFilterOptionTextSelected
+                  : styles.findFilterOptionText
+              }>
+              {limit}
+            </ThemedText>
+          </Pressable>
+        ))}
+      </View>
+    </View>
   );
 }
 
@@ -709,6 +800,7 @@ function DiscoveryCard({
       }}
       onRecommend={onRecommend}
       recommendationHint={savedBook ? undefined : 'Add to Library before recommending'}
+      enableArtworkPreview
       premiseAvailable={Boolean(
         candidate.inCatalog ||
           candidate.storyPremise ||
