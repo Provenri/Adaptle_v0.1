@@ -33,7 +33,8 @@ export function PremiseQuestion({
           movieTitle={details.movieTitle}
           movieYear={details.releaseYear}
           moviePosterPath={details.moviePosterPath}
-          bookCoverUrl={details.googleBooksCoverUrl}
+          bookCoverUrl={details.bookCoverUrl}
+          bookCoverPublisher={details.bookCoverPublisher}
           facts={{
             author: details.author,
             publicationYear: details.publicationYear,

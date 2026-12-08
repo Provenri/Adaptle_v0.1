@@ -13,6 +13,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { TypographicCover } from '@/components/typographic-cover';
 import { BookPosterCover } from '@/components/book-poster-cover';
+import { ArtworkAttribution } from '@/components/artwork-attribution';
 import { StoryPremise } from '@/components/story-premise';
 import { PremiseQuestion } from '@/components/premise-question';
 import { ResultAnnouncement } from '@/components/result-announcement';
@@ -506,10 +507,6 @@ function RevealView({
         <ThemedText type="small">{correctPremise}</ThemedText>
       </View>
       <StoryPremise text={details.storyPremise} />
-      <ThemedText type="small" themeColor="textSecondary" style={styles.attribution}>
-        Movie artwork supplied by TMDB. This product uses the TMDB API but is not endorsed or
-        certified by TMDB.
-      </ThemedText>
 
       <View style={styles.section}>
         <ThemedText type="smallBold" style={styles.sectionTitle}>
@@ -538,6 +535,7 @@ function RevealView({
         </Pressable>
       </View>
       <PrimaryButton label={nextLabel} onPress={onContinue} />
+      <ArtworkAttribution publisher={details.bookCoverPublisher} />
     </View>
   );
 }
@@ -584,7 +582,8 @@ function BonusView({
           <View key={book.title} style={styles.bonusBook}>
             {book.kind === 'movie' && book.moviePosterPath ? (
               <BookPosterCover
-                bookCoverUrl={book.googleBooksCoverUrl}
+                bookCoverUrl={book.bookCoverUrl}
+                bookCoverPublisher={book.bookCoverPublisher}
                 moviePosterPath={book.moviePosterPath}
                 movieTitle={book.movieTitle}
                 title={book.title}
@@ -987,10 +986,6 @@ const styles = StyleSheet.create({
     color: '#117579',
     letterSpacing: 0.8,
     textTransform: 'uppercase',
-  },
-  attribution: {
-    fontSize: 11,
-    lineHeight: 15,
   },
   resultBanner: {
     ...Depth.surface,

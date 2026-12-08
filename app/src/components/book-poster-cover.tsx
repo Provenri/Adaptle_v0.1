@@ -13,6 +13,7 @@ export function BookPosterCover({
   fallbackVariant = 'default',
   actionBandAttached = false,
   bookCoverUrl,
+  bookCoverPublisher,
   showBookCover: controlledBookCover,
   interactive = true,
   showFlipHint = true,
@@ -24,6 +25,7 @@ export function BookPosterCover({
   fallbackVariant?: 'default' | 'compact' | 'question';
   actionBandAttached?: boolean;
   bookCoverUrl?: string | null;
+  bookCoverPublisher?: string | null;
   showBookCover?: boolean;
   interactive?: boolean;
   showFlipHint?: boolean;
@@ -32,10 +34,11 @@ export function BookPosterCover({
   const [bookCoverFailed, setBookCoverFailed] = useState(false);
   const [internalBookCover, setInternalBookCover] = useState(false);
   const [rotation] = useState(() => new Animated.Value(0));
+  const hasPoster = Boolean(moviePosterPath && !posterFailed);
+  const hasBookCover = Boolean(bookCoverUrl && !bookCoverFailed);
   const showBookCover =
-    Boolean(bookCoverUrl && !bookCoverFailed) &&
-    (controlledBookCover ?? internalBookCover);
-  const canFlip = Boolean(moviePosterPath && !posterFailed && bookCoverUrl && !bookCoverFailed);
+    hasBookCover && (!hasPoster || (controlledBookCover ?? internalBookCover));
+  const canFlip = hasPoster && hasBookCover;
 
   useEffect(() => {
     Animated.timing(rotation, {
@@ -53,7 +56,7 @@ export function BookPosterCover({
   const unavailableText = movieTitle
     ? 'Screen poster unavailable'
     : 'No screen adaptation available';
-  if (moviePosterPath && !posterFailed) {
+  if (hasPoster || hasBookCover) {
     const content = (
       <View style={[styles.coverColumn, { width }]}>
       <View
@@ -63,7 +66,7 @@ export function BookPosterCover({
           actionBandAttached && styles.actionBandAttached,
           { width },
         ]}>
-        <Animated.View
+        {hasPoster ? <Animated.View
           accessibilityElementsHidden={showBookCover}
           importantForAccessibility={showBookCover ? 'no-hide-descendants' : 'auto'}
           style={[
@@ -87,8 +90,8 @@ export function BookPosterCover({
             source={{ uri: `https://image.tmdb.org/t/p/w342${moviePosterPath}` }}
             style={[styles.image, actionBandAttached && styles.imageActionBandAttached]}
           />
-        </Animated.View>
-        {canFlip ? (
+        </Animated.View> : null}
+        {hasBookCover ? (
           <Animated.View
             accessibilityElementsHidden={!showBookCover}
             importantForAccessibility={showBookCover ? 'auto' : 'no-hide-descendants'}
@@ -120,6 +123,19 @@ export function BookPosterCover({
           </Animated.View>
         ) : null}
       </View>
+        {showFlipHint && (hasPoster || hasBookCover) ? (
+          <ThemedText
+            numberOfLines={1}
+            type="small"
+            style={[
+              styles.attribution,
+              fallbackVariant === 'compact' && styles.compactAttribution,
+            ]}>
+            {showBookCover
+              ? `Cover: ${bookCoverPublisher ?? 'publisher unavailable'}`
+              : 'Artwork: TMDB'}
+          </ThemedText>
+        ) : null}
         {canFlip && showFlipHint ? (
           <ThemedText
             type="small"
@@ -223,9 +239,17 @@ const styles = StyleSheet.create({
     color: '#60646C',
     fontSize: 10,
     lineHeight: 13,
+    paddingTop: 1,
+    textAlign: 'center',
+  },
+  attribution: {
+    color: '#60646C',
+    fontSize: 9,
+    lineHeight: 12,
     paddingTop: 4,
     textAlign: 'center',
   },
+  compactAttribution: { fontSize: 8, lineHeight: 10 },
   compactFlipHint: { fontSize: 9, lineHeight: 11 },
   pressed: { opacity: 0.72 },
 });

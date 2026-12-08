@@ -55,7 +55,8 @@ export type LibraryBook = {
   publicationYear?: number;
   genre: string | null;
   coverTheme: CoverTheme;
-  googleBooksCoverUrl?: string | null;
+  bookCoverUrl?: string | null;
+  bookCoverPublisher?: string | null;
   recommendation?: Recommendation | null;
   savedAt?: number;
   tmdbId?: number;
@@ -84,9 +85,11 @@ export type BookCandidate = Omit<
   | 'movieYear'
   | 'tmdbId'
   | 'moviePosterPath'
-  | 'googleBooksCoverUrl'
+  | 'bookCoverUrl'
+  | 'bookCoverPublisher'
 > & {
-  googleBooksCoverUrl?: string | null;
+  bookCoverUrl?: string | null;
+  bookCoverPublisher?: string | null;
   hasAdaptation?: boolean;
   tmdbId?: number;
   movieTitle?: string;

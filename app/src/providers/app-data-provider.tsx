@@ -93,9 +93,15 @@ type ScoresContextValue = {
 const LibraryContext = createContext<LibraryContextValue | null>(null);
 const ScoresContext = createContext<ScoresContextValue | null>(null);
 
-export function removeLegacyBookStatus(book: LibraryBook & { status?: unknown }): LibraryBook {
+export function removeLegacyBookStatus(
+  book: LibraryBook & { status?: unknown; googleBooksCoverUrl?: string | null }
+): LibraryBook {
   const cleaned = { ...book };
+  if (book.bookCoverUrl !== undefined || book.googleBooksCoverUrl !== undefined) {
+    cleaned.bookCoverUrl = book.bookCoverUrl ?? book.googleBooksCoverUrl ?? null;
+  }
   delete cleaned.status;
+  delete cleaned.googleBooksCoverUrl;
   return cleaned;
 }
 
@@ -649,7 +655,8 @@ export function mergeRemoteLibrary(remote: LibraryBook[], local: LibraryBook[]):
       publicationYear: remoteBook.publicationYear ?? localBook.publicationYear,
       tmdbId: remoteBook.tmdbId ?? localBook.tmdbId,
       moviePosterPath: remoteBook.moviePosterPath ?? localBook.moviePosterPath,
-      googleBooksCoverUrl: remoteBook.googleBooksCoverUrl,
+      bookCoverUrl: remoteBook.bookCoverUrl,
+      bookCoverPublisher: remoteBook.bookCoverPublisher,
       movieTitle: remoteBook.movieTitle ?? localBook.movieTitle,
       movieYear: remoteBook.movieYear ?? localBook.movieYear,
       director: remoteBook.director ?? localBook.director,
@@ -776,8 +783,16 @@ export function overlayPendingLibraryMutations(remote: LibraryBook[]): LibraryBo
           typeof payload.publicationYear === 'number' ? payload.publicationYear : undefined,
         genre: typeof payload.genre === 'string' ? payload.genre : null,
         coverTheme: payload.coverTheme as LibraryBook['coverTheme'],
-        googleBooksCoverUrl:
-          typeof payload.googleBooksCoverUrl === 'string' ? payload.googleBooksCoverUrl : null,
+        bookCoverUrl:
+          typeof payload.bookCoverUrl === 'string'
+            ? payload.bookCoverUrl
+            : typeof payload.googleBooksCoverUrl === 'string'
+              ? payload.googleBooksCoverUrl
+              : null,
+        bookCoverPublisher:
+          typeof payload.bookCoverPublisher === 'string'
+            ? payload.bookCoverPublisher
+            : undefined,
         savedAt: mutation.createdAt,
         tmdbId: typeof payload.tmdbId === 'number' ? payload.tmdbId : undefined,
         moviePosterPath:

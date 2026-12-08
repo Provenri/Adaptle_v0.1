@@ -13,6 +13,8 @@ export type CatalogRow = {
   publication_year: number | null;
   genre: string | null;
   cover_theme: CoverTheme;
+  book_cover_url?: string | null;
+  book_cover_publisher?: string | null;
   google_books_cover_url?: string | null;
   tmdb_id: number | null;
   movie_title: string | null;
@@ -50,7 +52,8 @@ export type DailyRoundDetails = {
   publicationYear: number | null;
   genre: string | null;
   coverTheme: CoverTheme;
-  googleBooksCoverUrl?: string | null;
+  bookCoverUrl?: string | null;
+  bookCoverPublisher?: string | null;
   settingHint: string;
   characterHint: string;
   storyPremise: string;
@@ -83,7 +86,8 @@ export type BonusItem = {
   coverTheme: CoverTheme;
   movieTitle: string | null;
   moviePosterPath: string | null;
-  googleBooksCoverUrl?: string | null;
+  bookCoverUrl?: string | null;
+  bookCoverPublisher?: string | null;
 };
 
 export type ProductionDailyPuzzle = {
@@ -126,7 +130,7 @@ export async function fetchAdaptationPractice(
 ): Promise<AdaptationPractice> {
   const requestSignal = signal ?? new AbortController().signal;
   const select =
-    'isbn13,book_title,author,genre,cover_theme,google_books_cover_url,publication_year,tmdb_id,movie_title,release_year,director,movie_poster_path,lead_characters,lead_actors,lead_profile_paths,lead_actor_genders,setting_hint,character_hint,story_premise,premise_short,premise_decoys,premise_keywords';
+    'isbn13,book_title,author,genre,cover_theme,book_cover_url,book_cover_publisher,google_books_cover_url,publication_year,tmdb_id,movie_title,release_year,director,movie_poster_path,lead_characters,lead_actors,lead_profile_paths,lead_actor_genders,setting_hint,character_hint,story_premise,premise_short,premise_decoys,premise_keywords';
   let target = resolvedTarget ? catalogRowFromCandidate(resolvedTarget) : null;
   let supabase = getSupabaseClient();
   if (!target) {
@@ -339,7 +343,8 @@ function toRoundDetails(book: CatalogRow): DailyRoundDetails {
     publicationYear: book.publication_year,
     genre: book.genre,
     coverTheme: book.cover_theme,
-    googleBooksCoverUrl: book.google_books_cover_url ?? null,
+    bookCoverUrl: book.book_cover_url ?? book.google_books_cover_url ?? null,
+    bookCoverPublisher: book.book_cover_publisher ?? null,
     settingHint: requireText(book.setting_hint, 'setting_hint'),
     characterHint: requireText(book.character_hint, 'character_hint'),
     storyPremise: optionalText(book.story_premise) ?? requirePremise(book.premise_short),
@@ -372,7 +377,8 @@ function toBonusItem(book: CatalogRow, pairMode: ThreadRow['pair_mode'], index: 
     coverTheme: book.cover_theme,
     movieTitle: book.movie_title,
     moviePosterPath: book.movie_poster_path,
-    googleBooksCoverUrl: book.google_books_cover_url ?? null,
+    bookCoverUrl: book.book_cover_url ?? book.google_books_cover_url ?? null,
+    bookCoverPublisher: book.book_cover_publisher ?? null,
   };
 }
 
@@ -384,7 +390,8 @@ function catalogRowFromCandidate(candidate: BookCandidate): CatalogRow {
     publication_year: candidate.publicationYear,
     genre: candidate.genre,
     cover_theme: candidate.coverTheme,
-    google_books_cover_url: candidate.googleBooksCoverUrl ?? null,
+    book_cover_url: candidate.bookCoverUrl ?? null,
+    book_cover_publisher: candidate.bookCoverPublisher ?? null,
     tmdb_id: candidate.tmdbId ?? null,
     movie_title: candidate.movieTitle ?? null,
     release_year: candidate.releaseYear ?? null,

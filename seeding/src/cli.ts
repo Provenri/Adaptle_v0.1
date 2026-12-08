@@ -21,6 +21,8 @@ import {
   uploadApprovedAdaptationComparisons,
 } from "./steps/adaptation-comparisons.js";
 import { backfillGoogleBookCovers } from "./steps/backfill-google-book-covers.js";
+import { backfillBookCoverPublishers } from "./steps/backfill-google-book-covers.js";
+import { purgeIsbnDbCovers } from "./steps/purge-isbndb-covers.js";
 
 const USAGE = `Adaptle seeding pipeline
 
@@ -41,8 +43,12 @@ Steps:
                         (dry-run by default)
   backfill-third-cast   Add a premise-relevant third actor from later TMDB credits
                         (dry-run by default)
-  backfill-book-covers  Add Google Books zoom-3 covers to saved library catalogue rows
+  backfill-book-covers  Add validated ISBNdb or Google Books covers to catalogue rows
                         (dry-run by default)
+  purge-isbndb-covers   Remove ISBNdb-derived cover objects and catalogue URLs
+                        (dry-run by default; requires --apply)
+  backfill-cover-publishers
+                        Backfill publisher attribution from the selected cover edition
   reshuffle-schedule    Rebalance book dates while preserving bonus eligibility
   rebalance-threads     Move bonuses to prioritize prior book exposure
   backfill-premise-puzzles Generate tailored premise answers, two decoys + keyword hints; dry-run by default
@@ -64,6 +70,8 @@ Options:
   --apply               Apply verified metadata/imports
   --refresh-decoys      backfill-premise-puzzles: review and replace existing decoys
   --refresh-covers      backfill-book-covers: revalidate existing cover URLs
+  --refresh-isbndb-originals
+                        backfill-book-covers: replace ISBNdb covers with cached originals
   --retry-source-failures
                         generate-adaptation-comparisons: retry remembered source failures
   --isbn <isbn13>       Restrict metadata backfill to one ISBN-13
@@ -97,6 +105,7 @@ async function main() {
       "refresh-decoys": { type: "boolean", default: false },
       "refresh-covers": { type: "boolean", default: false },
       "isbndb-only": { type: "boolean", default: false },
+      "refresh-isbndb-originals": { type: "boolean", default: false },
       "retry-source-failures": { type: "boolean", default: false },
       isbn: { type: "string" },
       isbns: { type: "string" },
@@ -205,6 +214,21 @@ async function main() {
         catalogue: values.catalogue,
         refresh: values["refresh-covers"],
         isbnDbOnly: values["isbndb-only"],
+        refreshIsbnDbOriginals: values["refresh-isbndb-originals"],
+      });
+      break;
+    case "purge-isbndb-covers":
+      await purgeIsbnDbCovers({
+        apply: values.apply,
+        limit,
+        isbn13: values.isbn,
+      });
+      break;
+    case "backfill-cover-publishers":
+      await backfillBookCoverPublishers({
+        apply: values.apply,
+        limit,
+        isbn13: values.isbn,
       });
       break;
     case "reshuffle-schedule":

@@ -165,7 +165,11 @@ export function CompactBookCard({
   > &
     Pick<
       Partial<LibraryBook>,
-      'isbn13' | 'storyPremise' | 'adaptationComparison' | 'googleBooksCoverUrl'
+      | 'isbn13'
+      | 'storyPremise'
+      | 'adaptationComparison'
+      | 'bookCoverUrl'
+      | 'bookCoverPublisher'
     >;
   onRecommend?: () => void;
   recommendationHint?: string;
@@ -299,27 +303,27 @@ export function CompactBookCard({
         ]}>
         <Pressable
           accessibilityLabel={
-            book.moviePosterPath && book.googleBooksCoverUrl
+            book.moviePosterPath && book.bookCoverUrl
               ? `${showBookCover ? 'Show movie poster' : 'Show book cover'} for ${book.title}`
               : book.title
           }
           accessibilityHint={
             onSummaryLongPress
               ? 'Long press and drag to reorder this card'
-              : book.moviePosterPath && book.googleBooksCoverUrl
+              : book.moviePosterPath && book.bookCoverUrl
                 ? 'Tap to rotate between the movie poster and book cover'
                 : undefined
           }
             accessibilityRole="button"
             accessibilityState={{
               disabled:
-                !onSummaryLongPress && (!book.moviePosterPath || !book.googleBooksCoverUrl),
+                !onSummaryLongPress && (!book.moviePosterPath || !book.bookCoverUrl),
             }}
-            disabled={!onSummaryLongPress && (!book.moviePosterPath || !book.googleBooksCoverUrl)}
+            disabled={!onSummaryLongPress && (!book.moviePosterPath || !book.bookCoverUrl)}
           onPress={() => {
             if (onSummaryPress?.() === false) return;
             setActionMenuOpen(false);
-              if (book.moviePosterPath && book.googleBooksCoverUrl) {
+              if (book.moviePosterPath && book.bookCoverUrl) {
                 void Haptics.selectionAsync().catch((error) =>
                   console.warn('Unable to provide cover rotation haptic feedback', error)
                 );
@@ -337,7 +341,8 @@ export function CompactBookCard({
               title={book.title}
               moviePosterPath={book.moviePosterPath}
               movieTitle={book.movieTitle}
-              bookCoverUrl={book.googleBooksCoverUrl}
+              bookCoverUrl={book.bookCoverUrl}
+              bookCoverPublisher={book.bookCoverPublisher}
               showBookCover={showBookCover}
               interactive={false}
               width="100%"
@@ -348,7 +353,8 @@ export function CompactBookCard({
             <CompactWorkSummary
               title={book.title}
               moviePosterPath={book.moviePosterPath}
-              bookCoverUrl={book.googleBooksCoverUrl}
+              bookCoverUrl={book.bookCoverUrl}
+              bookCoverPublisher={book.bookCoverPublisher}
               movieTitle={book.movieTitle}
               movieYear={book.movieYear}
               showBookCover={showBookCover}

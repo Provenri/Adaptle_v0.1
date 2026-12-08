@@ -172,10 +172,12 @@ export function PrivacyPolicyContent({ onBack }: { onBack: () => void }) {
               .
             </PolicyText>
             <PolicyText>
-              <PolicyStrong>Google Books</PolicyStrong> provides book cover images for catalogue
-              ISBNs. The app loads these cover URLs directly from Google Books only when the
-              corresponding Adaptle card is visible. Google may receive standard connection
-              information such as your IP address when an image is requested.
+              <PolicyStrong>ISBNdb and Google Books</PolicyStrong> provide book-cover source
+              images for catalogue ISBNs. These providers are contacted by Adaptle&apos;s offline
+              backend, not by the app during card taps. Approved ISBNdb originals are optimized and
+              served from Adaptle&apos;s Supabase Storage; Google Books may remain the direct image
+              source when no approved stored copy exists. Loading those direct fallback images may
+              expose standard connection information such as your IP address to Google.
             </PolicyText>
             <PolicyText>
               <PolicyStrong>Anthropic</PolicyStrong> and, as a fallback,{' '}

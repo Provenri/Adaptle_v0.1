@@ -31,6 +31,36 @@ import { AppDataProvider, useLibraryData } from '@/providers/app-data-provider';
 import type { BookCandidate, LibraryBook } from '@/data/library-data';
 import { localStorage } from '@/lib/local-storage';
 import { currentPuzzleDate } from '@/lib/scores';
+import { filterFindCandidate } from '@/components/find-book-content';
+
+describe('Find filters', () => {
+  const candidate: BookCandidate = {
+    isbn13: '9780000000001',
+    title: 'Filtered book',
+    author: 'An Author',
+    genre: null,
+    coverTheme: 'literary_terracotta',
+    bookCoverUrl: 'https://example.invalid/cover.webp',
+    numberOfPages: null,
+    publicationYear: 2020,
+    subjects: [],
+    source: 'openlibrary_manual',
+  };
+  const saved: LibraryBook = {
+    isbn13: candidate.isbn13,
+    title: candidate.title,
+    author: candidate.author,
+    genre: null,
+    coverTheme: 'literary_terracotta',
+  };
+
+  it('combines cover and Library membership filters', () => {
+    expect(filterFindCandidate(candidate, [saved], 'yes', 'yes')).toBe(true);
+    expect(filterFindCandidate(candidate, [saved], 'no', 'yes')).toBe(false);
+    expect(filterFindCandidate(candidate, [], 'yes', 'no')).toBe(true);
+    expect(filterFindCandidate(candidate, [], 'any', 'yes')).toBe(false);
+  });
+});
 
 const mockReplace = jest.fn();
 const mockBack = jest.fn();

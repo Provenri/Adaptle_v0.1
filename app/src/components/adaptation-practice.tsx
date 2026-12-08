@@ -14,6 +14,7 @@ import { getRoundPotential } from '@/lib/game-engine';
 import { sharePracticeChallenge } from '@/lib/practice-sharing';
 import { useScores } from '@/providers/app-data-provider';
 import { CompletionAction } from './completion-action';
+import { ArtworkAttribution } from './artwork-attribution';
 import type { BookCandidate, Recommendation } from '@/data/library-data';
 
 export function AdaptationPractice({
@@ -164,6 +165,7 @@ export function AdaptationPractice({
           onPress={onClose}
         />
       </View>
+      <ArtworkAttribution publisher={details.bookCoverPublisher} />
       {shareError ? (
         <ThemedText accessibilityRole="alert" type="small" style={styles.wrong}>
           {shareError}

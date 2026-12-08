@@ -1,9 +1,11 @@
 import * as Haptics from 'expo-haptics';
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
+import Constants from 'expo-constants';
 import {
   ActivityIndicator,
   Animated,
+  Modal,
   PanResponder,
   Pressable,
   ScrollView,
@@ -24,6 +26,7 @@ import {
   type LibraryBook,
 } from '@/data/library-data';
 import {
+  browseBookCatalog,
   fetchPopularBooks,
   getSurpriseBook,
   searchBookCatalog,
@@ -54,22 +57,53 @@ export function FindAdaptationContent({
   const [isSurprising, setIsSurprising] = useState(false);
   const [popularWindow, setPopularWindow] = useState<'all' | 'week'>('all');
   const [surpriseError, setSurpriseError] = useState<string | null>(null);
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const [coverFilter, setCoverFilter] = useState<FilterChoice>('any');
+  const [libraryFilter, setLibraryFilter] = useState<FilterChoice>('any');
+  const [draftCoverFilter, setDraftCoverFilter] = useState<FilterChoice>('any');
+  const [draftLibraryFilter, setDraftLibraryFilter] = useState<FilterChoice>('any');
   const searchQuery = useQuery({
     queryKey: ['catalogue-search', submittedQuery],
     queryFn: ({ signal }) => searchBookCatalog(submittedQuery, signal),
     enabled: submittedQuery.length >= 2,
     staleTime: 5 * 60 * 1000,
   });
-  const bestSearchMatch = findBestBookSearchMatch(searchQuery.data ?? [], submittedQuery);
+  const matchesFilters = (candidate: BookCandidate) =>
+    filterFindCandidate(candidate, books, coverFilter, libraryFilter);
+  const bestSearchMatch = findBestBookSearchMatch(
+    (searchQuery.data ?? []).filter(matchesFilters),
+    submittedQuery
+  );
   const results = (
     transientResult ? [transientResult] : bestSearchMatch ? [bestSearchMatch] : []
-  ).filter((candidate) => !dismissedResults.has(candidate.isbn13));
+  ).filter(
+    (candidate) => !dismissedResults.has(candidate.isbn13) && matchesFilters(candidate)
+  );
   const popularQuery = useQuery({
     queryKey: ['popular-adaptations', popularWindow],
     queryFn: ({ signal }) => fetchPopularBooks(popularWindow === 'week' ? 7 : null, signal),
     staleTime: 15 * 60 * 1000,
   });
-  const popularBooks = popularQuery.data ?? [];
+  const popularBooks = (popularQuery.data ?? []).filter(matchesFilters);
+  const activeFilterCount =
+    Number(coverFilter !== 'any') + Number(libraryFilter !== 'any');
+  const showDevelopmentFilters =
+    Constants.expoConfig?.extra?.appVariant === 'development';
+  const showingBrowseResults =
+    showDevelopmentFilters &&
+    activeFilterCount > 0 &&
+    submittedQuery.length < 2 &&
+    !transientResult;
+  const browseQuery = useQuery({
+    queryKey: ['catalogue-browse-filtered'],
+    queryFn: ({ signal }) => browseBookCatalog(signal),
+    enabled: showingBrowseResults,
+    staleTime: 5 * 60 * 1000,
+  });
+  const browseResults = (browseQuery.data ?? []).filter(matchesFilters);
+  const visibleResults = showingBrowseResults
+    ? browseResults
+    : results;
   const popularTitle = popularBooks.some((book) => book.rankingSource === 'organic')
     ? 'Popular on Adaptle'
     : 'Recommended to get started';
@@ -118,6 +152,12 @@ export function FindAdaptationContent({
     } finally {
       setIsSurprising(false);
     }
+  };
+
+  const openFilters = () => {
+    setDraftCoverFilter(coverFilter);
+    setDraftLibraryFilter(libraryFilter);
+    setFiltersOpen(true);
   };
 
   return (
@@ -185,6 +225,25 @@ export function FindAdaptationContent({
                 <Path d="m16 16 5 5" stroke="#173E32" strokeWidth={2} strokeLinecap="round" />
               </Svg>
             </Pressable>
+            {showDevelopmentFilters ? <Pressable
+              accessibilityLabel="Filter adaptations"
+              accessibilityRole="button"
+              accessibilityState={{ expanded: filtersOpen }}
+              onPress={openFilters}
+              style={({ pressed }) => [
+                styles.searchButton,
+                activeFilterCount > 0 && styles.findFilterActive,
+                pressed && styles.pressed,
+              ]}>
+              <FilterIcon active={activeFilterCount > 0} />
+              {activeFilterCount > 0 ? (
+                <View style={styles.findFilterBadge}>
+                  <ThemedText type="smallBold" style={styles.findFilterBadgeText}>
+                    {activeFilterCount}
+                  </ThemedText>
+                </View>
+              ) : null}
+            </Pressable> : null}
           </View>
           {surpriseError ? (
             <ThemedText accessibilityRole="alert" type="small" style={styles.errorText}>
@@ -192,7 +251,7 @@ export function FindAdaptationContent({
             </ThemedText>
           ) : null}
           <LibrarySyncNotice />
-          {searchQuery.isFetching ? (
+          {searchQuery.isFetching || (showingBrowseResults && browseQuery.isFetching) ? (
             <View style={styles.loadingRow}>
               <ActivityIndicator color="#117579" size="small" />
               <ThemedText type="small" themeColor="textSecondary">
@@ -200,14 +259,19 @@ export function FindAdaptationContent({
               </ThemedText>
             </View>
           ) : null}
-          {searchQuery.isError ? (
+          {searchQuery.isError || (showingBrowseResults && browseQuery.isError) ? (
             <ThemedText accessibilityRole="alert" type="small" style={styles.errorText}>
-              {searchQuery.error instanceof Error
-                ? searchQuery.error.message
+              {(showingBrowseResults ? browseQuery.error : searchQuery.error) instanceof Error
+                ? ((showingBrowseResults ? browseQuery.error : searchQuery.error) as Error).message
                 : 'Book search failed.'}
             </ThemedText>
           ) : null}
           <View style={styles.results}>
+            {showingBrowseResults ? (
+              <ThemedText type="smallBold" style={styles.popularHeading}>
+                {browseResults.length} matching adaptations
+              </ThemedText>
+            ) : null}
             {!searchQuery.isFetching &&
             !searchQuery.isError &&
             submittedQuery.length >= 2 &&
@@ -216,7 +280,7 @@ export function FindAdaptationContent({
                 {"This item isn't in Adaptle yet"}
               </ThemedText>
             ) : null}
-            {results.map((candidate) => {
+            {visibleResults.map((candidate) => {
               const savedBook = findExistingLibraryMatch(books, candidate);
               const pendingUpdate =
                 Boolean(savedBook && pendingUpdateIsbns.includes(savedBook.isbn13)) ||
@@ -284,7 +348,7 @@ export function FindAdaptationContent({
               );
             })}
           </View>
-          <View style={styles.popularSection}>
+          {!showingBrowseResults ? <View style={styles.popularSection}>
             <View style={styles.popularHeadingRow}>
               <ThemedText type="default" style={styles.popularHeading}>
                 {popularTitle}
@@ -360,14 +424,137 @@ export function FindAdaptationContent({
                 })}
               </View>
             )}
-          </View>
+          </View> : null}
         </ScrollView>
       </SafeAreaView>
       <RecommendationDialog
         book={books.find((book) => book.isbn13 === recommendationIsbn)}
         onClose={() => setRecommendationIsbn(null)}
       />
+      {showDevelopmentFilters ? <Modal
+        animationType="fade"
+        transparent
+        visible={filtersOpen}
+        onRequestClose={() => setFiltersOpen(false)}>
+        <View style={styles.recommendationBackdrop}>
+          <View accessibilityViewIsModal style={styles.findFilterDialog}>
+            <ThemedText style={styles.recommendationTitle}>Filter adaptations</ThemedText>
+            <FindFilterOptions
+              label="Has book cover"
+              value={draftCoverFilter}
+              onChange={setDraftCoverFilter}
+            />
+            <FindFilterOptions
+              label="In my library"
+              value={draftLibraryFilter}
+              onChange={setDraftLibraryFilter}
+            />
+            <View style={styles.findFilterActions}>
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => {
+                  setDraftCoverFilter('any');
+                  setDraftLibraryFilter('any');
+                }}
+                style={styles.findFilterSecondaryAction}>
+                <ThemedText type="smallBold" style={styles.dialogSecondaryText}>
+                  Clear
+                </ThemedText>
+              </Pressable>
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => {
+                  setCoverFilter(draftCoverFilter);
+                  setLibraryFilter(draftLibraryFilter);
+                  setFiltersOpen(false);
+                }}
+                style={styles.findFilterPrimaryAction}>
+                <ThemedText type="smallBold" style={styles.lightText}>
+                  Apply
+                </ThemedText>
+              </Pressable>
+            </View>
+            <Pressable
+              accessibilityLabel="Close filters"
+              accessibilityRole="button"
+              onPress={() => setFiltersOpen(false)}
+              style={styles.dialogClose}>
+              <ThemedText style={styles.dialogSecondaryText}>Close</ThemedText>
+            </Pressable>
+          </View>
+        </View>
+      </Modal> : null}
     </ThemedView>
+  );
+}
+
+type FilterChoice = 'any' | 'yes' | 'no';
+
+export function filterFindCandidate(
+  candidate: BookCandidate,
+  libraryBooks: LibraryBook[],
+  cover: FilterChoice,
+  library: FilterChoice
+) {
+  const hasCover = Boolean(candidate.bookCoverUrl);
+  const inLibrary = Boolean(findExistingLibraryMatch(libraryBooks, candidate));
+  return (
+    (cover === 'any' || (cover === 'yes' ? hasCover : !hasCover)) &&
+    (library === 'any' || (library === 'yes' ? inLibrary : !inLibrary))
+  );
+}
+
+function FindFilterOptions({
+  label,
+  value,
+  onChange,
+}: {
+  label: string;
+  value: FilterChoice;
+  onChange: (value: FilterChoice) => void;
+}) {
+  return (
+    <View style={styles.findFilterGroup}>
+      <ThemedText type="smallBold">{label}</ThemedText>
+      <View style={styles.findFilterOptions}>
+        {(['any', 'yes', 'no'] as const).map((choice) => (
+          <Pressable
+            accessibilityLabel={`${label}: ${choice === 'any' ? 'Any' : choice}`}
+            accessibilityRole="button"
+            accessibilityState={{ selected: value === choice }}
+            key={choice}
+            onPress={() => onChange(choice)}
+            style={[
+              styles.findFilterOption,
+              value === choice && styles.findFilterOptionSelected,
+            ]}>
+            <ThemedText
+              type="smallBold"
+              style={
+                value === choice
+                  ? styles.findFilterOptionTextSelected
+                  : styles.findFilterOptionText
+              }>
+              {choice === 'any' ? 'Any' : choice === 'yes' ? 'Yes' : 'No'}
+            </ThemedText>
+          </Pressable>
+        ))}
+      </View>
+    </View>
+  );
+}
+
+function FilterIcon({ active }: { active: boolean }) {
+  return (
+    <Svg aria-hidden width={24} height={24} viewBox="0 0 24 24">
+      <Path
+        d="M4 6h16M7 12h10M10 18h4"
+        fill="none"
+        stroke={active ? '#FFFFFF' : '#173E32'}
+        strokeLinecap="round"
+        strokeWidth={2}
+      />
+    </Svg>
   );
 }
 
@@ -515,8 +702,9 @@ function DiscoveryCard({
         movieTitle: candidate.movieTitle ?? savedBook?.movieTitle,
         movieYear: candidate.releaseYear ?? savedBook?.movieYear,
         moviePosterPath: candidate.moviePosterPath ?? savedBook?.moviePosterPath,
-        googleBooksCoverUrl:
-          candidate.googleBooksCoverUrl ?? savedBook?.googleBooksCoverUrl,
+        bookCoverUrl: candidate.bookCoverUrl ?? savedBook?.bookCoverUrl,
+        bookCoverPublisher:
+          candidate.bookCoverPublisher ?? savedBook?.bookCoverPublisher,
         recommendation: savedBook?.recommendation,
       }}
       onRecommend={onRecommend}

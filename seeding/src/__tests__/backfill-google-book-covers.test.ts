@@ -4,6 +4,8 @@ import {
   googleBooksCoverAtZoom,
   googleBooksCoverCandidates,
   isQuotaError,
+  chunkIsbn13s,
+  reportableCover,
 } from "../steps/backfill-google-book-covers.js";
 
 describe("Google Books cover backfill", () => {
@@ -89,5 +91,29 @@ describe("Google Books cover backfill", () => {
       isQuotaError(new Error("HTTP 429 from https://www.googleapis.com/books/v1/volumes")),
     ).toBe(true);
     expect(isQuotaError(new Error("HTTP 500 from Google Books"))).toBe(false);
+  });
+
+  it("chunks ISBNdb exact lookups to the Basic plan bulk limit", () => {
+    const chunks = chunkIsbn13s(
+      Array.from({ length: 205 }, (_, index) =>
+        String(9780000000000 + index),
+      ),
+    );
+    expect(chunks.map((chunk) => chunk.length)).toEqual([100, 100, 5]);
+  });
+
+  it("removes downloaded bytes from dry-run reports", () => {
+    const report = reportableCover({
+      url: "https://example.invalid/cover.webp",
+      volumeId: null,
+      sourceIsbn13: "9780000000001",
+      variant: "image_original",
+      provider: "ISBNDB",
+      publisher: "Test Publisher",
+      width: 600,
+      height: 900,
+      imageBytes: new Uint8Array([1, 2, 3]),
+    });
+    expect(report).not.toHaveProperty("imageBytes");
   });
 });

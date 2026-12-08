@@ -136,9 +136,13 @@ export async function syncOfflineMutation(
           author: requiredString(mutation.payload.author, 'author'),
           genre: optionalString(mutation.payload.genre),
           cover_theme: requiredString(mutation.payload.coverTheme, 'coverTheme'),
-          google_books_cover_url:
-            typeof mutation.payload.googleBooksCoverUrl === 'string'
-              ? mutation.payload.googleBooksCoverUrl
+          book_cover_url:
+            typeof mutation.payload.bookCoverUrl === 'string'
+              ? mutation.payload.bookCoverUrl
+              : null,
+          book_cover_publisher:
+            typeof mutation.payload.bookCoverPublisher === 'string'
+              ? mutation.payload.bookCoverPublisher
               : null,
           metadata_source: optionalString(mutation.payload.source) ?? 'openlibrary_manual',
           publication_year:
@@ -423,7 +427,7 @@ export async function fetchUserLibrary(): Promise<LibraryBook[]> {
     supabase
       .from('user_library')
       .select(
-        'isbn13,saved_at,library_recommendations(recommendation),catalog_items(isbn13,book_title,author,genre,cover_theme,google_books_cover_url,publication_year,tmdb_id,movie_title,release_year,director,movie_poster_path,lead_actors,lead_characters,lead_profile_paths,lead_actor_genders,setting_hint,character_hint,story_premise,premise_short,premise_decoys,premise_keywords,adaptation_comparisons(archetype,badge_label,recommended_order,read_first_if,watch_first_if,one_line_verdict,content_version))'
+        'isbn13,saved_at,library_recommendations(recommendation),catalog_items(isbn13,book_title,author,genre,cover_theme,book_cover_url,book_cover_publisher,google_books_cover_url,publication_year,tmdb_id,movie_title,release_year,director,movie_poster_path,lead_actors,lead_characters,lead_profile_paths,lead_actor_genders,setting_hint,character_hint,story_premise,premise_short,premise_decoys,premise_keywords,adaptation_comparisons(archetype,badge_label,recommended_order,read_first_if,watch_first_if,one_line_verdict,content_version))'
       )
       .order('saved_at', { ascending: false })
       .order('isbn13', { ascending: false })
@@ -450,7 +454,8 @@ export async function fetchUserLibrary(): Promise<LibraryBook[]> {
       publicationYear: catalog.publication_year ?? undefined,
       genre: catalog.genre,
       coverTheme: catalog.cover_theme,
-      googleBooksCoverUrl: catalog.google_books_cover_url ?? null,
+      bookCoverUrl: catalog.book_cover_url ?? catalog.google_books_cover_url ?? null,
+      bookCoverPublisher: catalog.book_cover_publisher ?? null,
       recommendation: isRecommendation(recommendationRow?.recommendation)
         ? recommendationRow.recommendation
         : null,
@@ -548,6 +553,8 @@ type PopularBookRow = {
   publication_year: number | null;
   genre: string | null;
   cover_theme: BookCandidate['coverTheme'];
+  book_cover_url: string | null;
+  book_cover_publisher: string | null;
   google_books_cover_url: string | null;
   tmdb_id: number | null;
   movie_title: string | null;
@@ -591,7 +598,8 @@ export async function fetchPopularBooks(
       publicationYear: row.publication_year,
       genre: row.genre,
       coverTheme: row.cover_theme,
-      googleBooksCoverUrl: row.google_books_cover_url,
+      bookCoverUrl: row.book_cover_url ?? row.google_books_cover_url,
+      bookCoverPublisher: row.book_cover_publisher,
       numberOfPages: null,
       subjects: [],
       source: 'openlibrary_manual',
@@ -776,6 +784,13 @@ export async function searchBookCatalog(
     `?action=search&q=${encodeURIComponent(normalized)}`,
     signal
   );
+  return payload.items.filter(
+    (candidate) => candidate.inCatalog && hasPlayableAdaptation(candidate)
+  );
+}
+
+export async function browseBookCatalog(signal?: AbortSignal): Promise<BookCandidate[]> {
+  const payload = await invokeBookSearch('?action=browse', signal);
   return payload.items.filter(
     (candidate) => candidate.inCatalog && hasPlayableAdaptation(candidate)
   );

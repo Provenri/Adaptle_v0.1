@@ -6,7 +6,8 @@ import sharp from "sharp";
 const GOOGLE_BOOKS_BASE = "https://www.googleapis.com/books/v1/volumes";
 const ISBNDB_BASE = "https://api2.isbndb.com";
 const REQUEST_DELAY_MS = 250;
-const ISBNDB_REQUEST_DELAY_MS = 350;
+const ISBNDB_REQUEST_DELAY_MS = 1_050;
+const ISBNDB_BULK_SIZE = 100;
 const NEGATIVE_CACHE_MS = 30 * 24 * 60 * 60 * 1_000;
 const KNOWN_PLACEHOLDER_HASHES = new Set([
   "3efa8c43e5b4348f303a528c81adf435f0111ea752fe9f0f6241478b60987fa6",
@@ -17,6 +18,8 @@ type CatalogBook = {
   isbn13: string;
   book_title: string;
   author: string;
+  book_cover_url?: string | null;
+  book_cover_storage_path?: string | null;
   google_books_cover_url?: string | null;
   google_books_cover_checked_at?: string | null;
   book_cover_provider?: "GOOGLE_BOOKS" | "ISBNDB" | null;
@@ -36,6 +39,7 @@ type GoogleBooksItem = {
   volumeInfo?: {
     title?: string;
     authors?: string[];
+    publisher?: string;
     industryIdentifiers?: { type?: string; identifier?: string }[];
     imageLinks?: GoogleBooksImageLinks;
   };
@@ -58,28 +62,31 @@ export type ResolvedGoogleCover = {
   width: number;
   height: number;
   provider: "GOOGLE_BOOKS";
+  publisher: string | null;
 };
 
 type ResolvedCover = Omit<ResolvedGoogleCover, "provider"> & {
   provider: "GOOGLE_BOOKS" | "ISBNDB";
-};
-
-type IsbnDbResponse = {
-  book?: {
-    isbn13?: string;
-    title?: string;
-    authors?: string[];
-    image?: string;
-  };
+  storagePath?: string;
+  contentHash?: string;
+  byteSize?: number;
+  imageBytes?: Uint8Array;
 };
 
 type IsbnDbSearchResponse = {
-  books?: {
-    isbn13?: string;
-    title?: string;
-    authors?: string[];
-    image?: string;
-  }[];
+  books?: IsbnDbBook[];
+};
+
+type IsbnDbBook = {
+  isbn13?: string;
+  title?: string;
+  authors?: string[];
+  image_original?: string;
+  publisher?: string;
+};
+
+type IsbnDbBulkResponse = {
+  data?: IsbnDbBook[];
 };
 
 export function googleBooksCoverAtZoom(
@@ -105,6 +112,12 @@ export function googleBooksCoverAtZoom(
   url.protocol = "https:";
   url.searchParams.set("zoom", String(zoom));
   return url.toString();
+}
+
+function normalizeAttribution(value: string | undefined): string | null {
+  const normalized = value?.replace(/\s+/g, " ").trim();
+  if (!normalized || /^(not avail|not available|unknown)$/i.test(normalized)) return null;
+  return normalized;
 }
 
 export function googleBooksCoverCandidates(item: GoogleBooksItem): {
@@ -161,6 +174,7 @@ export async function backfillGoogleBookCovers(options: {
   catalogue?: boolean;
   refresh?: boolean;
   isbnDbOnly?: boolean;
+  refreshIsbnDbOriginals?: boolean;
 }): Promise<void> {
   const baseUrl = requireEnv("SUPABASE_URL").replace(/\/$/, "");
   const serviceKey = requireEnv("SUPABASE_SERVICE_ROLE_KEY");
@@ -171,27 +185,54 @@ export async function backfillGoogleBookCovers(options: {
     ? await readCatalogueRows(baseUrl, serviceKey, {
         isbn13: options.isbn13,
         limit,
-        refresh: options.refresh || options.isbnDbOnly,
+        refresh:
+          options.refresh ||
+          options.isbnDbOnly ||
+          options.refreshIsbnDbOriginals,
         onlyMissing: options.isbnDbOnly,
+        provider: options.refreshIsbnDbOriginals ? "ISBNDB" : undefined,
       })
     : options.catalogue
       ? await readCatalogueRows(baseUrl, serviceKey, {
           limit,
-          refresh: options.refresh || options.isbnDbOnly,
+          refresh:
+            options.refresh ||
+            options.isbnDbOnly ||
+            options.refreshIsbnDbOriginals,
           onlyMissing: options.isbnDbOnly,
+          provider: options.refreshIsbnDbOriginals ? "ISBNDB" : undefined,
         })
       : await readLibraryRows(
           baseUrl,
           serviceKey,
           limit,
-          options.refresh || options.isbnDbOnly,
+          options.refresh ||
+            options.isbnDbOnly ||
+            options.refreshIsbnDbOriginals,
           options.isbnDbOnly,
+          options.refreshIsbnDbOriginals ? "ISBNDB" : undefined,
         );
   const rows = options.isbnDbOnly
-    ? candidateRows.filter((row) => !row.google_books_cover_url)
+    ? candidateRows.filter((row) => !(row.book_cover_url ?? row.google_books_cover_url))
     : candidateRows;
   const overrides = await readCoverOverrides(baseUrl, serviceKey);
   let googleQuotaLimited = false;
+  let isbnDbQuotaLimited = false;
+  const isbnDbExactBooks = new Map<string, IsbnDbBook>();
+  if (rows.length > 0) {
+    try {
+      const books = await bulkLookupIsbnDbBooks(
+        rows.map((row) => row.isbn13),
+        isbnDbApiKey,
+      );
+      for (const book of books) {
+        if (book.isbn13) isbnDbExactBooks.set(book.isbn13, book);
+      }
+    } catch (error) {
+      if (isQuotaError(error)) isbnDbQuotaLimited = true;
+      else throw error;
+    }
+  }
 
   const report = {
     scope: options.isbn13 ? "isbn" : options.catalogue ? "catalogue" : "libraries",
@@ -207,13 +248,41 @@ export async function backfillGoogleBookCovers(options: {
   for (const row of rows) {
     try {
       let cover: ResolvedCover | null = null;
+      let googleChecked = false;
       const override = overrides.get(row.isbn13);
+      if (!isbnDbQuotaLimited) {
+        const exact = isbnDbExactBooks.get(row.isbn13);
+        try {
+          cover = exact
+            ? await resolveIsbnDbOriginal(
+                row.isbn13,
+                exact,
+                baseUrl,
+                null,
+                null,
+              )
+            : null;
+          if (!cover) {
+            cover = await searchIsbnDbOriginal(
+              row.isbn13,
+              row.book_title,
+              row.author,
+              isbnDbApiKey,
+              baseUrl,
+            );
+          }
+        } catch (error) {
+          if (isQuotaError(error)) isbnDbQuotaLimited = true;
+          else throw error;
+        }
+      }
       const googleLookupAllowed =
         !options.isbnDbOnly &&
         !googleQuotaLimited &&
         (options.refresh ||
           !isWithinNegativeCache(row.google_books_cover_checked_at));
-      if (googleLookupAllowed && override) {
+      if (!cover && googleLookupAllowed && override) {
+        googleChecked = true;
         try {
           const volume = await fetchJson<GoogleBooksItem>(
             `${GOOGLE_BOOKS_BASE}/${encodeURIComponent(override.volume_id)}?key=${encodeURIComponent(apiKey)}`,
@@ -230,7 +299,8 @@ export async function backfillGoogleBookCovers(options: {
           else throw error;
         }
       }
-      if (googleLookupAllowed && !googleQuotaLimited && !cover) {
+      if (!cover && googleLookupAllowed && !googleQuotaLimited) {
+        googleChecked = true;
         try {
           const query = new URLSearchParams({
             q: `isbn:${row.isbn13}`,
@@ -246,7 +316,8 @@ export async function backfillGoogleBookCovers(options: {
           else throw error;
         }
       }
-      if (googleLookupAllowed && !googleQuotaLimited && !cover) {
+      if (!cover && googleLookupAllowed && !googleQuotaLimited) {
+        googleChecked = true;
         try {
           const fallbackQuery = new URLSearchParams({
             q: `intitle:${row.book_title} inauthor:${row.author}`,
@@ -269,14 +340,6 @@ export async function backfillGoogleBookCovers(options: {
         }
       }
       if (!cover) {
-        cover = await resolveIsbnDbCover(
-          row.isbn13,
-          row.book_title,
-          row.author,
-          isbnDbApiKey,
-        );
-      }
-      if (!cover) {
         report.missing.push(row.isbn13);
         if (options.apply) {
           await patchCatalogCover(
@@ -284,26 +347,168 @@ export async function backfillGoogleBookCovers(options: {
             serviceKey,
             row.isbn13,
             null,
+            googleChecked,
           );
         }
         continue;
       }
-      report.prepared.push({ isbn13: row.isbn13, cover });
+      report.prepared.push({ isbn13: row.isbn13, cover: reportableCover(cover) });
       if (options.apply) {
-        await patchCatalogCover(baseUrl, serviceKey, row.isbn13, cover);
+        if (cover.provider === "ISBNDB") {
+          await uploadIsbnDbCover(baseUrl, serviceKey, cover);
+        }
+        await patchCatalogCover(
+          baseUrl,
+          serviceKey,
+          row.isbn13,
+          cover,
+          googleChecked,
+        );
+        if (
+          row.book_cover_storage_path &&
+          row.book_cover_storage_path !== cover.storagePath
+        ) {
+          await deleteSupabaseCover(
+            baseUrl,
+            serviceKey,
+            row.book_cover_storage_path,
+          );
+        }
         report.updated.push(row.isbn13);
       }
     } catch (error) {
       report.failed.push({
         isbn13: row.isbn13,
-        error: googleBooksError(error),
+        error: coverLookupError(error),
       });
     }
     await sleep(REQUEST_DELAY_MS);
   }
   report.quotaLimited = googleQuotaLimited;
+  if (isbnDbQuotaLimited) report.quotaLimited = true;
 
   console.log(JSON.stringify(report, null, 2));
+}
+
+export async function backfillBookCoverPublishers(options: {
+  apply: boolean;
+  limit?: number;
+  isbn13?: string;
+}): Promise<void> {
+  const baseUrl = requireEnv("SUPABASE_URL").replace(/\/$/, "");
+  const serviceKey = requireEnv("SUPABASE_SERVICE_ROLE_KEY");
+  const googleApiKey = requireEnv("GOOGLE_BOOKS_API_KEY");
+  const isbnDbApiKey = requireEnv("ISBNDB_API_KEY");
+  const limit = Math.min(options.limit ?? 5_000, 50_000);
+  const isbnFilter = options.isbn13
+    ? `&isbn13=eq.${encodeURIComponent(options.isbn13)}`
+    : "";
+  const rows =
+    (await fetchJson<{
+      isbn13: string;
+      book_cover_provider: "GOOGLE_BOOKS" | "ISBNDB" | null;
+      book_cover_storage_path: string | null;
+      google_books_volume_id: string | null;
+      google_books_source_isbn13: string | null;
+    }[]>(
+      `${baseUrl}/rest/v1/catalog_items?select=isbn13,book_cover_provider,book_cover_storage_path,google_books_volume_id,google_books_source_isbn13&book_cover_url=not.is.null&order=isbn13.asc&limit=${limit}${isbnFilter}`,
+      { headers: serviceHeaders(serviceKey) },
+    )) ?? [];
+  const isbnDbRows = rows
+    .map((row) => ({
+      row,
+      sourceIsbn: sourceIsbnFromStoragePath(row.book_cover_storage_path),
+    }))
+    .filter(
+      (entry): entry is typeof entry & { sourceIsbn: string } =>
+        entry.row.book_cover_provider === "ISBNDB" && Boolean(entry.sourceIsbn),
+    );
+  const publisherByIsbn = new Map<string, string>();
+  for (const chunk of chunkIsbn13s(
+    [...new Set(isbnDbRows.map((entry) => entry.sourceIsbn))],
+  )) {
+    const books = await fetchIsbnDb<IsbnDbBulkResponse>(
+      `${ISBNDB_BASE}/books`,
+      isbnDbApiKey,
+      { method: "POST", body: { isbns: chunk } },
+    );
+    for (const book of books?.data ?? []) {
+      const publisher = normalizeAttribution(book.publisher);
+      if (book.isbn13 && publisher) publisherByIsbn.set(book.isbn13, publisher);
+    }
+  }
+
+  const report = {
+    matched: rows.length,
+    prepared: [] as { isbn13: string; publisher: string }[],
+    missing: [] as string[],
+    updated: [] as string[],
+    failed: [] as { isbn13: string; error: string }[],
+    applied: options.apply,
+  };
+  for (const row of rows) {
+    try {
+      let publisher: string | null = null;
+      if (row.book_cover_provider === "ISBNDB") {
+        const sourceIsbn = sourceIsbnFromStoragePath(row.book_cover_storage_path);
+        publisher = sourceIsbn ? publisherByIsbn.get(sourceIsbn) ?? null : null;
+      } else if (
+        row.book_cover_provider === "GOOGLE_BOOKS" &&
+        row.google_books_volume_id
+      ) {
+        const volume = await fetchJson<GoogleBooksItem>(
+          `https://www.googleapis.com/books/v1/volumes/${encodeURIComponent(row.google_books_volume_id)}?key=${encodeURIComponent(googleApiKey)}`,
+          { retries: 0 },
+        );
+        publisher = normalizeAttribution(volume?.volumeInfo?.publisher);
+      }
+      if (!publisher) {
+        report.missing.push(row.isbn13);
+        if (options.apply) {
+          await fetchJson(
+            `${baseUrl}/rest/v1/catalog_items?isbn13=eq.${encodeURIComponent(row.isbn13)}`,
+            {
+              method: "PATCH",
+              headers: {
+                ...serviceHeaders(serviceKey),
+                "Content-Type": "application/json",
+                Prefer: "return=minimal",
+              },
+              body: { book_cover_publisher: null },
+            },
+          );
+        }
+        continue;
+      }
+      report.prepared.push({ isbn13: row.isbn13, publisher });
+      if (options.apply) {
+        await fetchJson(
+          `${baseUrl}/rest/v1/catalog_items?isbn13=eq.${encodeURIComponent(row.isbn13)}`,
+          {
+            method: "PATCH",
+            headers: {
+              ...serviceHeaders(serviceKey),
+              "Content-Type": "application/json",
+              Prefer: "return=minimal",
+            },
+            body: { book_cover_publisher: publisher },
+          },
+        );
+        report.updated.push(row.isbn13);
+      }
+    } catch (error) {
+      report.failed.push({
+        isbn13: row.isbn13,
+        error: coverLookupError(error),
+      });
+    }
+  }
+  console.log(JSON.stringify(report, null, 2));
+}
+
+function sourceIsbnFromStoragePath(path: string | null): string | null {
+  const match = path?.match(/\/([0-9]{13})-[0-9a-f]{16}\.webp$/);
+  return match?.[1] ?? null;
 }
 
 async function readCatalogueRows(
@@ -314,18 +519,21 @@ async function readCatalogueRows(
     isbn13?: string;
     refresh?: boolean;
     onlyMissing?: boolean;
+    provider?: "ISBNDB";
   },
 ): Promise<CatalogBook[]> {
   const filter = options.isbn13
     ? `&isbn13=eq.${encodeURIComponent(options.isbn13)}`
+    : options.provider
+      ? "&book_cover_provider=eq.ISBNDB"
     : options.onlyMissing
-      ? "&google_books_cover_url=is.null"
+      ? "&book_cover_url=is.null"
       : options.refresh
       ? ""
-      : "&google_books_cover_url=is.null";
+      : "&book_cover_url=is.null";
   const rows =
     (await fetchJson<CatalogBook[]>(
-      `${baseUrl}/rest/v1/catalog_items?select=isbn13,book_title,author,google_books_cover_url,google_books_cover_checked_at,book_cover_provider&order=isbn13.asc&limit=${options.limit}${filter}`,
+      `${baseUrl}/rest/v1/catalog_items?select=isbn13,book_title,author,book_cover_url,book_cover_storage_path,google_books_cover_url,google_books_cover_checked_at,book_cover_provider&order=created_at.desc,isbn13.asc&limit=${options.limit}${filter}`,
       { headers: serviceHeaders(serviceKey) },
     )) ?? [];
   return rows;
@@ -337,6 +545,7 @@ async function readLibraryRows(
   limit: number,
   refresh = false,
   onlyMissing = false,
+  provider?: "ISBNDB",
 ): Promise<CatalogBook[]> {
   const pageSize = 1_000;
   const byIsbn = new Map<string, CatalogBook>();
@@ -348,7 +557,7 @@ async function readLibraryRows(
           catalog_items: Omit<CatalogBook, "isbn13"> | Omit<CatalogBook, "isbn13">[] | null;
         }[]
       >(
-        `${baseUrl}/rest/v1/user_library?select=isbn13,catalog_items(book_title,author,google_books_cover_url,google_books_cover_checked_at,book_cover_provider)&order=isbn13.asc&limit=${pageSize}&offset=${offset}`,
+        `${baseUrl}/rest/v1/user_library?select=isbn13,catalog_items(book_title,author,book_cover_url,book_cover_storage_path,google_books_cover_url,google_books_cover_checked_at,book_cover_provider)&order=isbn13.asc&limit=${pageSize}&offset=${offset}`,
         { headers: serviceHeaders(serviceKey) },
       )) ?? [];
     for (const row of rows) {
@@ -357,8 +566,11 @@ async function readLibraryRows(
         : row.catalog_items;
       if (
         !catalog ||
-        (onlyMissing && catalog.google_books_cover_url) ||
-        (!refresh && catalog.google_books_cover_url)
+        (provider && catalog.book_cover_provider !== provider) ||
+        (onlyMissing &&
+          Boolean(catalog.book_cover_url ?? catalog.google_books_cover_url)) ||
+        (!refresh &&
+          Boolean(catalog.book_cover_url ?? catalog.google_books_cover_url))
       ) {
         continue;
       }
@@ -381,7 +593,36 @@ async function patchCatalogCover(
   serviceKey: string,
   isbn13: string,
   cover: ResolvedCover | null,
+  googleChecked: boolean,
 ): Promise<void> {
+  const body: Record<string, unknown> = {
+    book_cover_url: cover?.url ?? null,
+    book_cover_storage_path: cover?.storagePath ?? null,
+    book_cover_content_hash: cover?.contentHash ?? null,
+    book_cover_byte_size: cover?.byteSize ?? null,
+    book_cover_width: cover?.width ?? null,
+    book_cover_height: cover?.height ?? null,
+    book_cover_source_variant: cover?.variant ?? null,
+    book_cover_fetched_at: cover ? new Date().toISOString() : null,
+    google_books_cover_url:
+      cover?.provider === "GOOGLE_BOOKS" ? cover.url : null,
+    google_books_volume_id:
+      cover?.provider === "GOOGLE_BOOKS" ? cover.volumeId : null,
+    google_books_source_isbn13:
+      cover?.provider === "GOOGLE_BOOKS" ? cover.sourceIsbn13 : null,
+    google_books_cover_variant:
+      cover?.provider === "GOOGLE_BOOKS" ? cover.variant : null,
+    google_books_cover_width:
+      cover?.provider === "GOOGLE_BOOKS" ? cover.width : null,
+    google_books_cover_height:
+      cover?.provider === "GOOGLE_BOOKS" ? cover.height : null,
+    google_books_cover_validated_at:
+      cover?.provider === "GOOGLE_BOOKS" ? new Date().toISOString() : null,
+    book_cover_provider: cover?.provider ?? null,
+    book_cover_publisher: cover?.publisher ?? null,
+    book_cover_checked_at: new Date().toISOString(),
+  };
+  if (googleChecked) body.google_books_cover_checked_at = new Date().toISOString();
   await fetchJson(
     `${baseUrl}/rest/v1/catalog_items?isbn13=eq.${encodeURIComponent(isbn13)}`,
     {
@@ -391,38 +632,21 @@ async function patchCatalogCover(
         "Content-Type": "application/json",
         Prefer: "return=minimal",
       },
-      body: {
-        google_books_cover_url: cover?.url ?? null,
-        google_books_volume_id: cover?.volumeId ?? null,
-        google_books_source_isbn13: cover?.sourceIsbn13 ?? null,
-        google_books_cover_variant: cover?.variant ?? null,
-        google_books_cover_width: cover?.width ?? null,
-        google_books_cover_height: cover?.height ?? null,
-        google_books_cover_validated_at: cover ? new Date().toISOString() : null,
-        google_books_cover_checked_at: new Date().toISOString(),
-        book_cover_provider: cover?.provider ?? null,
-        book_cover_checked_at: new Date().toISOString(),
-      },
+      body,
     },
   );
 }
 
-async function resolveIsbnDbCover(
+async function searchIsbnDbOriginal(
   isbn13: string,
   title: string,
   author: string,
   apiKey: string,
+  baseUrl: string,
 ): Promise<ResolvedCover | null> {
-  const response = await fetchIsbnDb<IsbnDbResponse>(
-    `${ISBNDB_BASE}/book/${encodeURIComponent(isbn13)}`,
-    apiKey,
-  );
-  const exact = response?.book ? await usableIsbnDbCover(response.book) : null;
-  if (exact) return exact;
-
   const searchQuery = new URLSearchParams({
     page: "1",
-    pageSize: "20",
+    pageSize: "100",
     column: "title",
   });
   const search = await fetchIsbnDb<IsbnDbSearchResponse>(
@@ -439,43 +663,240 @@ async function resolveIsbnDbCover(
       continue;
     }
 
-    const cover = await usableIsbnDbCover(book);
+    const cover = await resolveIsbnDbOriginal(
+      isbn13,
+      book,
+      baseUrl,
+      title,
+      author,
+    );
     if (cover) return cover;
   }
   return null;
 }
 
 let lastIsbnDbRequestAt = 0;
+let isbnDbRetryAt = 0;
 
-async function fetchIsbnDb<T>(url: string, apiKey: string): Promise<T | null> {
-  const elapsed = Date.now() - lastIsbnDbRequestAt;
-  if (elapsed < ISBNDB_REQUEST_DELAY_MS) {
-    await sleep(ISBNDB_REQUEST_DELAY_MS - elapsed);
-  }
+async function fetchIsbnDb<T>(
+  url: string,
+  apiKey: string,
+  options: { method?: "GET" | "POST"; body?: unknown } = {},
+): Promise<T | null> {
+  const waitUntil = Math.max(
+    lastIsbnDbRequestAt + ISBNDB_REQUEST_DELAY_MS,
+    isbnDbRetryAt,
+  );
+  const elapsed = waitUntil - Date.now();
+  if (elapsed > 0) await sleep(elapsed);
   lastIsbnDbRequestAt = Date.now();
-  return fetchJson<T>(url, {
-    headers: { Authorization: apiKey },
-    retries: 0,
+  const response = await fetch(url, {
+    method: options.method ?? "GET",
+    headers: {
+      Authorization: apiKey,
+      Accept: "application/json",
+      ...(options.body !== undefined
+        ? { "Content-Type": "application/json" }
+        : {}),
+    },
+    body:
+      options.body === undefined ? undefined : JSON.stringify(options.body),
   });
+  if (!response.ok) {
+    throw new Error(`HTTP ${response.status} from ISBNdb`);
+  }
+  const waitSeconds = Number(
+    response.headers.get("ratelimit")?.match(/;t=(\d+)/)?.[1] ?? 0,
+  );
+  if (Number.isFinite(waitSeconds) && waitSeconds > 0) {
+    isbnDbRetryAt = Date.now() + waitSeconds * 1_000;
+  }
+  const text = await response.text();
+  return text ? (JSON.parse(text) as T) : null;
 }
 
-async function usableIsbnDbCover(
-  book: NonNullable<IsbnDbResponse["book"]>,
+async function bulkLookupIsbnDbBooks(
+  isbn13s: string[],
+  apiKey: string,
+): Promise<IsbnDbBook[]> {
+  const books: IsbnDbBook[] = [];
+  for (const isbns of chunkIsbn13s(isbn13s)) {
+    const response = await fetchIsbnDb<IsbnDbBulkResponse>(
+      `${ISBNDB_BASE}/books`,
+      apiKey,
+      { method: "POST", body: { isbns } },
+    );
+    books.push(...(response?.data ?? []));
+  }
+  return books;
+}
+
+export function chunkIsbn13s(isbn13s: string[]): string[][] {
+  const chunks: string[][] = [];
+  for (let offset = 0; offset < isbn13s.length; offset += ISBNDB_BULK_SIZE) {
+    chunks.push(isbn13s.slice(offset, offset + ISBNDB_BULK_SIZE));
+  }
+  return chunks;
+}
+
+async function resolveIsbnDbOriginal(
+  catalogueIsbn13: string,
+  book: IsbnDbBook,
+  baseUrl: string,
+  expectedTitle: string | null = null,
+  expectedAuthor: string | null = null,
 ): Promise<ResolvedCover | null> {
-  if (!book.image) return null;
-  const image = await validateUsableCoverImage(book.image);
+  if (
+    !book.image_original ||
+    (expectedTitle !== null &&
+      normalizeIdentity(book.title ?? "") !== normalizeIdentity(expectedTitle)) ||
+    (expectedAuthor !== null &&
+      !normalizeIdentity(book.authors?.join(" ") ?? "").includes(
+        normalizeIdentity(expectedAuthor),
+      ))
+  ) {
+    return null;
+  }
+  const image = await downloadAndOptimizeOriginal(book.image_original);
   if (!image) return null;
+  const sourceIsbn13 =
+    typeof book.isbn13 === "string" && /^\d{13}$/.test(book.isbn13)
+      ? book.isbn13
+      : catalogueIsbn13;
+  const storagePath =
+    `${catalogueIsbn13}/${sourceIsbn13}-${image.contentHash.slice(0, 16)}.webp`;
   return {
-    url: book.image,
+    url: `${baseUrl}/storage/v1/object/public/book-covers/${encodeObjectPath(storagePath)}`,
     volumeId: null,
-    sourceIsbn13:
-      typeof book.isbn13 === "string" && /^\d{13}$/.test(book.isbn13)
-        ? book.isbn13
-        : null,
-    variant: "image",
+    sourceIsbn13,
+    variant: "image_original",
     provider: "ISBNDB",
-    ...image,
+    publisher: normalizeAttribution(book.publisher),
+    width: image.width,
+    height: image.height,
+    storagePath,
+    contentHash: image.contentHash,
+    byteSize: image.byteSize,
+    imageBytes: image.bytes,
   };
+}
+
+async function downloadAndOptimizeOriginal(
+  signedUrl: string,
+): Promise<{
+  bytes: Uint8Array;
+  contentHash: string;
+  byteSize: number;
+  width: number;
+  height: number;
+} | null> {
+  try {
+    const response = await fetch(signedUrl, {
+      headers: { "User-Agent": "AdaptleSeeder/0.1" },
+    });
+    const contentType = response.headers.get("content-type");
+    if (!response.ok || !contentType?.startsWith("image/")) return null;
+    const bytes = new Uint8Array(await response.arrayBuffer());
+    if (bytes.byteLength > 10 * 1024 * 1024) return null;
+    const original = sharp(bytes);
+    const metadata = await original.metadata();
+    if (
+      !metadata.width ||
+      !metadata.height ||
+      metadata.width < 250 ||
+      metadata.height / metadata.width < 1.25 ||
+      metadata.height / metadata.width > 2.1
+    ) {
+      return null;
+    }
+    const stats = await original.resize(64, 96, { fit: "inside" }).stats();
+    const channels = stats.channels.slice(0, 3);
+    if (
+      channels.every((channel) => channel.mean >= 240) ||
+      channels.every((channel) => channel.stdev <= 28)
+    ) {
+      return null;
+    }
+    const optimized = await sharp(bytes)
+      .rotate()
+      .resize(600, 900, { fit: "inside", withoutEnlargement: true })
+      .webp({ quality: 82 })
+      .toBuffer();
+    const output = await sharp(optimized).metadata();
+    if (!output.width || !output.height || optimized.byteLength > 1024 * 1024) {
+      return null;
+    }
+    return {
+      bytes: optimized,
+      contentHash: createHash("sha256").update(optimized).digest("hex"),
+      byteSize: optimized.byteLength,
+      width: output.width,
+      height: output.height,
+    };
+  } catch {
+    return null;
+  }
+}
+
+function encodeObjectPath(path: string): string {
+  return path.split("/").map(encodeURIComponent).join("/");
+}
+
+export function reportableCover(cover: ResolvedCover): ResolvedCover {
+  const { imageBytes: _imageBytes, ...report } = cover;
+  return report;
+}
+
+async function uploadIsbnDbCover(
+  baseUrl: string,
+  serviceKey: string,
+  cover: ResolvedCover,
+): Promise<void> {
+  if (!cover.storagePath || !cover.imageBytes) {
+    throw new Error("Cached ISBNdb cover is missing upload data");
+  }
+  const existing = await fetch(cover.url, { method: "HEAD" });
+  if (existing.ok) return;
+  const response = await fetch(
+    `${baseUrl}/storage/v1/object/book-covers/${encodeObjectPath(cover.storagePath)}`,
+    {
+      method: "PUT",
+      headers: {
+        apikey: serviceKey,
+        Authorization: `Bearer ${serviceKey}`,
+        "Content-Type": "image/webp",
+        "x-upsert": "false",
+        "cache-control": "public, max-age=31536000, immutable",
+      },
+      body: cover.imageBytes,
+    },
+  );
+  if (!response.ok) {
+    const detail = await response.text().catch(() => "");
+    throw new Error(
+      `Supabase cover upload failed (${response.status}): ${detail.slice(0, 200)}`,
+    );
+  }
+}
+
+async function deleteSupabaseCover(
+  baseUrl: string,
+  serviceKey: string,
+  path: string,
+): Promise<void> {
+  const response = await fetch(
+    `${baseUrl}/storage/v1/object/book-covers/${encodeObjectPath(path)}`,
+    {
+      method: "DELETE",
+      headers: {
+        apikey: serviceKey,
+        Authorization: `Bearer ${serviceKey}`,
+      },
+    },
+  );
+  if (!response.ok && response.status !== 404) {
+    throw new Error(`Supabase cover cleanup failed (${response.status})`);
+  }
 }
 
 function normalizeIdentity(value: string): string {
@@ -517,6 +938,7 @@ async function firstUsableGoogleBooksCover(
         sourceIsbn13,
         variant: candidate.variant,
         provider: "GOOGLE_BOOKS",
+        publisher: normalizeAttribution(volumeInfo.publisher),
         ...image,
       };
     }
@@ -572,12 +994,16 @@ async function readCoverOverrides(
   return new Map(rows.map((row) => [row.isbn13, row]));
 }
 
-function googleBooksError(error: unknown): string {
+function coverLookupError(error: unknown): string {
   const message = error instanceof Error ? error.message : String(error);
   const status = message.match(/HTTP (\d{3})/)?.[1];
-  return status
-    ? `Google Books request failed (${status})`
-    : "Google Books request failed";
+  if (message.includes("ISBNdb")) {
+    return status ? `ISBNdb request failed (${status})` : "ISBNdb request failed";
+  }
+  if (message.includes("Google") || message.includes("googleapis")) {
+    return status ? `Google Books request failed (${status})` : "Google Books request failed";
+  }
+  return "Cover processing failed";
 }
 
 export function isQuotaError(error: unknown): boolean {

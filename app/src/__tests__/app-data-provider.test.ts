@@ -126,11 +126,11 @@ describe('library refresh merging', () => {
   it('clears a cached Google cover when the server removes it', () => {
     const localWithCover = {
       ...localBook,
-      googleBooksCoverUrl: 'https://books.google.com/stale.jpg',
+      bookCoverUrl: 'https://books.google.com/stale.jpg',
     };
-    const remoteWithoutCover = { ...localBook, googleBooksCoverUrl: null };
+    const remoteWithoutCover = { ...localBook, bookCoverUrl: null };
 
-    expect(mergeRemoteLibrary([remoteWithoutCover], [localWithCover])[0].googleBooksCoverUrl).toBe(
+    expect(mergeRemoteLibrary([remoteWithoutCover], [localWithCover])[0].bookCoverUrl).toBe(
       null
     );
   });

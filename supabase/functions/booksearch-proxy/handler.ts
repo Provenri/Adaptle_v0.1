@@ -46,6 +46,17 @@ export function createBookSearchHandler(service?: Service) {
         );
         url.searchParams.set('limit', '10');
         items = await readItems(url);
+      } else if (action === 'browse') {
+        items = [];
+        const pageSize = 500;
+        for (let offset = 0; offset < 10_000; offset += pageSize) {
+          const url = catalogUrl();
+          url.searchParams.set('limit', String(pageSize));
+          url.searchParams.set('offset', String(offset));
+          const page = await readItems(url);
+          items.push(...page);
+          if (page.length < pageSize) break;
+        }
       } else if (action === 'random') {
         const url = catalogUrl();
         url.searchParams.set('select', 'isbn13');
@@ -85,7 +96,7 @@ export function createBookSearchHandler(service?: Service) {
           items = await readItems(url);
         }
       } else {
-        return errorResponse('action must be search, random, or resolve-adaptation', 400);
+        return errorResponse('action must be browse, search, random, or resolve-adaptation', 400);
       }
       return jsonResponse({ items });
     } catch (error) {

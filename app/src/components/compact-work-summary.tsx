@@ -22,6 +22,7 @@ export function CompactWorkSummary({
   movieYear,
   moviePosterPath,
   bookCoverUrl,
+  bookCoverPublisher,
   showBookCover,
   facts,
   variant = 'compact',
@@ -31,6 +32,7 @@ export function CompactWorkSummary({
   movieYear?: number | null;
   moviePosterPath?: string | null;
   bookCoverUrl?: string | null;
+  bookCoverPublisher?: string | null;
   facts?: {
     author: string;
     publicationYear: number | null;
@@ -77,6 +79,7 @@ export function CompactWorkSummary({
           title={title}
           moviePosterPath={moviePosterPath}
           bookCoverUrl={bookCoverUrl}
+          bookCoverPublisher={bookCoverPublisher}
           showBookCover={showBookCover}
           movieTitle={movieTitle}
           width={120}
@@ -122,6 +125,7 @@ export function CompactWorkSummary({
         title={title}
         moviePosterPath={moviePosterPath}
         bookCoverUrl={bookCoverUrl}
+        bookCoverPublisher={bookCoverPublisher}
         showBookCover={showBookCover}
         interactive={false}
         movieTitle={movieTitle}
