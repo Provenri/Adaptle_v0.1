@@ -13,7 +13,7 @@ import {
   fullAppDeepLink,
   normalizeIsbn13,
   practiceDeepLink,
-  practiceWebUrl,
+  shareablePracticeUrl,
 } from '@/lib/practice-sharing';
 
 export default function SharedPracticeScreen() {
@@ -23,6 +23,7 @@ export default function SharedPracticeScreen() {
     title?: string;
     author?: string;
     tmdbId?: string;
+    app?: string;
   }>();
   const isbn13 = normalizeIsbn13(typeof params.isbn === 'string' ? params.isbn : '');
   const title = typeof params.title === 'string' ? params.title : '';
@@ -33,6 +34,15 @@ export default function SharedPracticeScreen() {
       : undefined;
   const [closed, setClosed] = useState(false);
   const [openAppError, setOpenAppError] = useState<string | null>(null);
+  const sharedApp =
+    params.app === 'development' || params.app === 'preview' ? params.app : undefined;
+  const targetScheme =
+    sharedApp === 'development'
+      ? 'adaptle-dev'
+      : sharedApp === 'preview'
+        ? 'adaptle-preview'
+        : undefined;
+  const requiresMatchingApp = Platform.OS === 'web' && Boolean(targetScheme);
 
   const close = () => {
     if (Platform.OS !== 'web' && router.canGoBack()) {
@@ -68,9 +78,10 @@ export default function SharedPracticeScreen() {
   };
   const shareAgain = async () => {
     if (!isbn13) return;
+    const url = shareablePracticeUrl(isbn13, title, author, tmdbId);
     await Share.share({
-      message: `Can you identify the one-line premise for ${title || 'this book-to-screen story'}? Play: ${practiceWebUrl(isbn13, title, author, tmdbId)}`,
-      url: practiceWebUrl(isbn13, title, author, tmdbId),
+      message: `Can you identify the one-line premise for ${title || 'this book-to-screen story'}? Play: ${url}`,
+      url,
       title: `Play ${title || 'Adaptle'}`,
     });
   };
@@ -160,22 +171,35 @@ export default function SharedPracticeScreen() {
                 <Pressable
                   accessibilityRole="button"
                   onPress={() =>
-                    void Linking.openURL(practiceDeepLink(isbn13, title, author, tmdbId))
+                    void Linking.openURL(
+                      practiceDeepLink(isbn13, title, author, tmdbId, targetScheme)
+                    )
                   }
                   style={styles.openAppButton}>
                   <ThemedText type="smallBold" style={styles.openAppText}>
-                    Open in Adaptle app
+                    Open in {sharedApp === 'development'
+                      ? 'Adaptle Dev'
+                      : sharedApp === 'preview'
+                        ? 'Adaptle Preview'
+                        : 'Adaptle app'}
                   </ThemedText>
                 </Pressable>
               ) : null}
-              <AdaptationPractice
-                author={author}
-                isbn13={isbn13}
-                onClose={close}
-                title={title}
-                tmdbId={tmdbId}
-                embedded
-              />
+              {requiresMatchingApp ? (
+                <ThemedText type="small" themeColor="textSecondary" style={styles.description}>
+                  This challenge uses the same staging catalogue as your {sharedApp} app. Open it in
+                  {sharedApp === 'development' ? ' Adaptle Dev' : ' Adaptle Preview'} to play.
+                </ThemedText>
+              ) : (
+                <AdaptationPractice
+                  author={author}
+                  isbn13={isbn13}
+                  onClose={close}
+                  title={title}
+                  tmdbId={tmdbId}
+                  embedded
+                />
+              )}
             </ScrollView>
           ) : (
             <View style={styles.invalid}>

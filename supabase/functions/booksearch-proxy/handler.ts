@@ -18,8 +18,9 @@ export function createBookSearchHandler(service?: Service) {
       const serviceKey = service?.serviceKey ?? Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
       if (!supabaseUrl || !serviceKey) throw new Error('Supabase is not configured');
       const headers = { apikey: serviceKey, Authorization: bearer };
-      const catalogUrl = () => {
-        const url = new URL(`${supabaseUrl}/rest/v1/discoverable_adaptations`);
+      const catalogUrl = (findScope = true) => {
+        const view = findScope ? 'find_catalogue_adaptations' : 'discoverable_adaptations';
+        const url = new URL(`${supabaseUrl}/rest/v1/${view}`);
         url.searchParams.set('select', '*');
         url.searchParams.set('order', 'book_title.asc,isbn13.asc');
         return url;

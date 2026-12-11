@@ -96,6 +96,12 @@ export const styles = StyleSheet.create({
     marginBottom: Spacing.two,
     marginTop: Spacing.one,
   },
+  libraryArtworkHelper: {
+    fontSize: 12,
+    lineHeight: 16,
+    marginBottom: Spacing.two,
+    textAlign: 'center',
+  },
   popularSection: { gap: Spacing.two },
   popularHeadingRow: {
     alignItems: 'center',
@@ -223,6 +229,19 @@ export const styles = StyleSheet.create({
     color: '#17221D',
     textAlign: 'center',
   },
+  libraryArtworkPreviewDetails: {
+    alignItems: 'center',
+    gap: 2,
+  },
+  libraryArtworkPreviewMedium: {
+    color: '#A84732',
+    letterSpacing: 0.6,
+    textAlign: 'center',
+  },
+  libraryArtworkPreviewMetadata: {
+    color: '#65736B',
+    textAlign: 'center',
+  },
   libraryPlay: {
     alignItems: 'center',
     justifyContent: 'center',
@@ -236,6 +255,7 @@ export const styles = StyleSheet.create({
     justifyContent: 'center',
     width: 44,
   },
+  findPremiseActionSpacing: { marginRight: -Spacing.two },
   libraryActionMenu: {
     ...Depth.floating,
     backgroundColor: '#FFFFFF',
@@ -478,6 +498,7 @@ export const styles = StyleSheet.create({
     alignItems: 'center',
     minHeight: 20,
   },
+  findNoticeText: { fontSize: 12, lineHeight: 16 },
   errorText: { color: '#A84732', textAlign: 'center' },
   lightText: { color: '#FFFFFF' },
   pressed: { opacity: 0.65 },

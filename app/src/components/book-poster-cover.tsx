@@ -35,12 +35,12 @@ export function BookPosterCover({
   const [posterFailed, setPosterFailed] = useState(false);
   const [bookCoverFailed, setBookCoverFailed] = useState(false);
   const [internalBookCover, setInternalBookCover] = useState(false);
-  const [rotation] = useState(() => new Animated.Value(0));
   const hasPoster = Boolean(moviePosterPath && !posterFailed);
   const hasBookCover = Boolean(bookCoverUrl && !bookCoverFailed);
   const showBookCover =
     hasBookCover && (!hasPoster || (controlledBookCover ?? internalBookCover));
   const canFlip = hasPoster && hasBookCover;
+  const [rotation] = useState(() => new Animated.Value(showBookCover ? 1 : 0));
 
   useEffect(() => {
     Animated.timing(rotation, {
@@ -125,7 +125,8 @@ export function BookPosterCover({
           </Animated.View>
         ) : null}
       </View>
-        {(showAttribution ?? showFlipHint) && (hasPoster || hasBookCover) ? (
+        {showAttribution &&
+        (showBookCover ? Boolean(bookCoverPublisher?.trim()) : hasPoster) ? (
           <ThemedText
             numberOfLines={1}
             type="small"
@@ -134,8 +135,8 @@ export function BookPosterCover({
               fallbackVariant === 'compact' && styles.compactAttribution,
             ]}>
             {showBookCover
-              ? `Cover: ${bookCoverPublisher ?? 'publisher unavailable'}`
-              : 'Artwork: TMDB'}
+              ? `Publisher: ${bookCoverPublisher!.trim()}`
+              : 'Source: TMDB'}
           </ThemedText>
         ) : null}
         {canFlip && showFlipHint ? (

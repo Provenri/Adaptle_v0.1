@@ -220,6 +220,7 @@ export async function backfillGoogleBookCovers(options: {
   libraries?: boolean;
   catalogue?: boolean;
   refresh?: boolean;
+  recentRelease?: boolean;
   isbnDbOnly?: boolean;
   refreshIsbnDbOriginals?: boolean;
   coverAuditClient?: LlmJsonClient;
@@ -234,6 +235,14 @@ export async function backfillGoogleBookCovers(options: {
   }
   if (options.targetCovers !== undefined && !options.apply) {
     throw new Error("--target-covers requires --apply");
+  }
+  if (
+    options.recentRelease &&
+    (!options.catalogue || options.refresh || options.refreshIsbnDbOriginals)
+  ) {
+    throw new Error(
+      "--recent-release requires --catalogue and cannot be combined with cover refresh",
+    );
   }
   const baseUrl = requireEnv("SUPABASE_URL").replace(/\/$/, "");
   const serviceKey = requireEnv("SUPABASE_SERVICE_ROLE_KEY");
@@ -250,6 +259,7 @@ export async function backfillGoogleBookCovers(options: {
           options.refreshIsbnDbOriginals,
         onlyMissing: options.isbnDbOnly,
         provider: options.refreshIsbnDbOriginals ? "ISBNDB" : undefined,
+        recentRelease: options.recentRelease,
       })
     : options.catalogue
       ? await readCatalogueRows(baseUrl, serviceKey, {
@@ -260,6 +270,7 @@ export async function backfillGoogleBookCovers(options: {
             options.refreshIsbnDbOriginals,
           onlyMissing: options.isbnDbOnly,
           provider: options.refreshIsbnDbOriginals ? "ISBNDB" : undefined,
+          recentRelease: options.recentRelease,
         })
       : await readLibraryRows(
           baseUrl,
@@ -826,23 +837,40 @@ async function readCatalogueRows(
     refresh?: boolean;
     onlyMissing?: boolean;
     provider?: "ISBNDB";
+    recentRelease?: boolean;
   },
 ): Promise<CatalogBook[]> {
+  const selection = catalogueCoverSelection(options);
+  const rows =
+    (await fetchJson<CatalogBook[]>(
+      `${baseUrl}/rest/v1/catalog_items?select=isbn13,book_title,author,book_cover_url,book_cover_storage_path,google_books_cover_url,google_books_cover_checked_at,book_cover_provider&${selection.order}&limit=${options.limit}${selection.filter}`,
+      { headers: serviceHeaders(serviceKey) },
+    )) ?? [];
+  return rows;
+}
+
+export function catalogueCoverSelection(options: {
+  isbn13?: string;
+  refresh?: boolean;
+  onlyMissing?: boolean;
+  provider?: "ISBNDB";
+  recentRelease?: boolean;
+}): { filter: string; order: string } {
   const filter = options.isbn13
     ? `&isbn13=eq.${encodeURIComponent(options.isbn13)}`
     : options.provider
       ? "&book_cover_provider=eq.ISBNDB"
+    : options.recentRelease
+      ? "&and=(book_cover_url.is.null,google_books_cover_url.is.null)"
     : options.onlyMissing
       ? "&book_cover_url=is.null"
       : options.refresh
       ? ""
       : "&book_cover_url=is.null";
-  const rows =
-    (await fetchJson<CatalogBook[]>(
-      `${baseUrl}/rest/v1/catalog_items?select=isbn13,book_title,author,book_cover_url,book_cover_storage_path,google_books_cover_url,google_books_cover_checked_at,book_cover_provider&order=created_at.desc,isbn13.asc&limit=${options.limit}${filter}`,
-      { headers: serviceHeaders(serviceKey) },
-    )) ?? [];
-  return rows;
+  const order = options.recentRelease
+    ? "order=release_year.desc.nullslast,created_at.desc,isbn13.asc"
+    : "order=created_at.desc,isbn13.asc";
+  return { filter, order };
 }
 
 async function readLibraryRows(

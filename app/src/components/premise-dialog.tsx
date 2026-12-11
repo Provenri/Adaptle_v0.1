@@ -5,6 +5,7 @@ import Svg, { Path } from 'react-native-svg';
 import { Colors, Depth, Spacing } from '@/constants/theme';
 import type { AdaptationComparison } from '@/data/library-data';
 import { fetchCatalogAdaptationPreview, fetchCatalogStoryPremise } from '@/lib/supabase';
+import { BookPosterCover } from './book-poster-cover';
 import { StoryPremise } from './story-premise';
 import { ThemedText } from './themed-text';
 
@@ -77,6 +78,8 @@ export function PremiseDialog({
 export function AdaptationComparisonDialog({
   title,
   movieTitle,
+  moviePosterPath,
+  bookCoverUrl,
   isbn13,
   comparison,
   visible,
@@ -84,6 +87,8 @@ export function AdaptationComparisonDialog({
 }: {
   title: string;
   movieTitle?: string;
+  moviePosterPath?: string | null;
+  bookCoverUrl?: string | null;
   isbn13?: string;
   comparison?: AdaptationComparison;
   visible: boolean;
@@ -125,7 +130,21 @@ export function AdaptationComparisonDialog({
                         Read first if…
                       </ThemedText>
                     </View>
-                    <ThemedText type="small">{resolvedComparison.readFirstIf}</ThemedText>
+                    <View style={styles.reasonContent}>
+                      {bookCoverUrl ? (
+                        <BookPosterCover
+                          title={title}
+                          bookCoverUrl={bookCoverUrl}
+                          showBookCover
+                          interactive={false}
+                          showFlipHint={false}
+                          width={48}
+                        />
+                      ) : null}
+                      <ThemedText type="small" style={styles.reasonCopy}>
+                        {resolvedComparison.readFirstIf}
+                      </ThemedText>
+                    </View>
                   </View>
                   <View accessibilityLabel="When to watch first" style={styles.reasonMovie}>
                     <View style={styles.comparisonLabelRow}>
@@ -134,7 +153,21 @@ export function AdaptationComparisonDialog({
                         Watch first if…
                       </ThemedText>
                     </View>
-                    <ThemedText type="small">{resolvedComparison.watchFirstIf}</ThemedText>
+                    <View style={styles.reasonContent}>
+                      {moviePosterPath ? (
+                        <BookPosterCover
+                          title={title}
+                          movieTitle={movieTitle}
+                          moviePosterPath={moviePosterPath}
+                          interactive={false}
+                          showFlipHint={false}
+                          width={48}
+                        />
+                      ) : null}
+                      <ThemedText type="small" style={styles.reasonCopy}>
+                        {resolvedComparison.watchFirstIf}
+                      </ThemedText>
+                    </View>
                   </View>
                 </View>
                 <View style={styles.verdict}>
@@ -277,6 +310,8 @@ const styles = StyleSheet.create({
     padding: Spacing.three,
   },
   reasonLabel: { color: '#173E32' },
+  reasonContent: { alignItems: 'flex-start', flexDirection: 'row', gap: Spacing.two },
+  reasonCopy: { flex: 1 },
   verdict: {
     borderColor: '#D9DFDB',
     borderRadius: 14,

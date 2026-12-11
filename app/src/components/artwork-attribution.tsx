@@ -11,7 +11,7 @@ export function ArtworkAttribution({
     <View style={styles.attribution}>
       {publisher?.trim() ? (
         <ThemedText type="small" themeColor="textSecondary" style={styles.text}>
-          Book cover: {publisher.trim()}
+          Book publisher: {publisher.trim()}
         </ThemedText>
       ) : null}
       <ThemedText type="small" themeColor="textSecondary" style={styles.text}>

@@ -74,6 +74,7 @@ export type LibraryBook = {
   premiseShort?: string;
   premiseDecoys?: string[];
   premiseKeywords?: string[];
+  premiseAvailable?: boolean;
   adaptationComparison?: AdaptationComparison;
 };
 

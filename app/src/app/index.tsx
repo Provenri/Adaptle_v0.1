@@ -580,12 +580,11 @@ function BonusView({
       <View style={styles.bonusBooks}>
         {items.map((book, index) => (
           <View key={book.title} style={styles.bonusBook}>
-            {book.kind === 'movie' && book.moviePosterPath ? (
+            {book.bookCoverUrl ? (
               <BookPosterCover
                 bookCoverUrl={book.bookCoverUrl}
                 bookCoverPublisher={book.bookCoverPublisher}
-                moviePosterPath={book.moviePosterPath}
-                movieTitle={book.movieTitle}
+                showFlipHint={false}
                 title={book.title}
                 width="100%"
               />

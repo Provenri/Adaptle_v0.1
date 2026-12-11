@@ -29,6 +29,7 @@ export interface BookCandidate {
   premiseShort?: string;
   premiseDecoys?: string[];
   premiseKeywords?: string[];
+  premiseAvailable?: boolean;
 }
 
 export function catalogRowToCandidate(row: Record<string, unknown>): BookCandidate {
@@ -80,6 +81,8 @@ export function catalogRowToCandidate(row: Record<string, unknown>): BookCandida
     premiseShort: typeof row.premise_short === 'string' ? row.premise_short : undefined,
     premiseDecoys: strings(row.premise_decoys),
     premiseKeywords: strings(row.premise_keywords),
+    premiseAvailable:
+      typeof row.premise_available === 'boolean' ? row.premise_available : true,
   };
 }
 

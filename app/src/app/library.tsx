@@ -202,6 +202,13 @@ export default function LibraryScreen() {
                 ))}
               </View>
 
+              <ThemedText
+                type="small"
+                themeColor="textSecondary"
+                style={styles.libraryArtworkHelper}>
+                Tap a card to flip the artwork. Long-press to enlarge.
+              </ThemedText>
+
               {searchOpen ? (
                 <View style={styles.shelfSearchRow}>
                   <TextInput

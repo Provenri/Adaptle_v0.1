@@ -25,11 +25,11 @@ async function withFetch(fetcher: typeof fetch, run: () => Promise<void>) {
   }
 }
 
-Deno.test('search matches book, author and film only within the RLS-protected catalogue view', async () => {
+Deno.test('search matches book, author and film within the all-catalogue Find view', async () => {
   await withFetch((input, init) => {
     const url = new URL(input.toString());
     assertEquals(url.origin, service.supabaseUrl);
-    assertEquals(url.pathname, '/rest/v1/discoverable_adaptations');
+    assertEquals(url.pathname, '/rest/v1/find_catalogue_adaptations');
     assertEquals(new Headers(init?.headers).get('Authorization'), 'Bearer test-user');
     assertEquals(
       url.searchParams.get('or'),
@@ -52,7 +52,7 @@ Deno.test('a catalogue miss stays empty and never calls external sources or gene
   let calls = 0;
   await withFetch((input) => {
     calls++;
-    assertEquals(new URL(input.toString()).pathname, '/rest/v1/discoverable_adaptations');
+    assertEquals(new URL(input.toString()).pathname, '/rest/v1/find_catalogue_adaptations');
     return Promise.resolve(Response.json([]));
   }, async () => {
     const response = await createBookSearchHandler(service)(request('action=search&q=Unknown'));
@@ -61,13 +61,15 @@ Deno.test('a catalogue miss stays empty and never calls external sources or gene
   });
 });
 
-Deno.test('Surprise selects only from the same visible catalogue and handles an empty catalogue', async () => {
+Deno.test('Surprise selects from the full catalogue, including future rows, and handles an empty set', async () => {
   for (const count of [0, 3]) {
     let calls = 0;
     await withFetch((input, init) => {
       calls++;
       const url = new URL(input.toString());
-      assertEquals(url.pathname, '/rest/v1/discoverable_adaptations');
+      assertEquals(url.pathname, '/rest/v1/find_catalogue_adaptations');
+      assertEquals(url.searchParams.get('premise_available'), null);
+      assertEquals(url.searchParams.get('story_premise'), null);
       if (calls === 1) {
         assertEquals(new Headers(init?.headers).get('Prefer'), 'count=exact');
         return Promise.resolve(Response.json([], { headers: { 'content-range': `*/${count}` } }));
@@ -87,7 +89,7 @@ Deno.test('shared practice resolution retains ISBN and title/author catalogue lo
   let calls = 0;
   await withFetch((input) => {
     const url = new URL(input.toString());
-    assertEquals(url.pathname, '/rest/v1/discoverable_adaptations');
+    assertEquals(url.pathname, '/rest/v1/find_catalogue_adaptations');
     calls++;
     if (calls === 1) {
       assertEquals(url.searchParams.get('isbn13'), 'eq.9780000000002');

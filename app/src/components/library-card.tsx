@@ -156,9 +156,9 @@ export function CompactBookCard({
   onSummaryPressOut,
   leadingAction,
   premiseAvailable,
+  directPremiseAction = false,
   layout = 'list',
   listOverflow = false,
-  showActionMenu = false,
   listMenuOpen = false,
   onListMenuOpenChange,
   enableArtworkPreview = false,
@@ -170,10 +170,13 @@ export function CompactBookCard({
     Pick<
       Partial<LibraryBook>,
       | 'isbn13'
+      | 'author'
+      | 'publicationYear'
       | 'storyPremise'
       | 'adaptationComparison'
       | 'bookCoverUrl'
       | 'bookCoverPublisher'
+      | 'director'
     >;
   onRecommend?: () => void;
   recommendationHint?: string;
@@ -183,9 +186,9 @@ export function CompactBookCard({
   onSummaryPressOut?: React.ComponentProps<typeof Pressable>['onPressOut'];
   leadingAction?: React.ReactNode;
   premiseAvailable?: boolean;
+  directPremiseAction?: boolean;
   layout?: 'list' | 'grid';
   listOverflow?: boolean;
-  showActionMenu?: boolean;
   listMenuOpen?: boolean;
   onListMenuOpenChange?: (open: boolean) => void;
   enableArtworkPreview?: boolean;
@@ -201,6 +204,9 @@ export function CompactBookCard({
   const canViewComparison =
     Boolean(book.adaptationComparison) || Boolean(premiseAvailable);
   const canPreviewArtwork = Boolean(book.moviePosterPath || book.bookCoverUrl);
+  const previewShowsBook = Boolean(
+    book.bookCoverUrl && (showBookCover || !book.moviePosterPath)
+  );
   const actionIconColor = book.recommendation
     ? recommendationColors[book.recommendation]
     : '#858783';
@@ -235,7 +241,7 @@ export function CompactBookCard({
     });
     menuButtonRef.current?.measureInWindow((x, y, width, height) => {
       const menuWidth = 176;
-      const menuHeight = showActionMenu ? 52 : 140;
+      const menuHeight = 140;
       setMenuAnchor({
         left: Math.max(Spacing.three, Math.min(window.width - menuWidth - Spacing.three, x + width - menuWidth)),
         top:
@@ -280,16 +286,12 @@ export function CompactBookCard({
     </Pressable>
   );
   const moreButton =
-    layout === 'grid' || listOverflow || showActionMenu ? (
+    !directPremiseAction && (layout === 'grid' || listOverflow) ? (
       <Pressable
         ref={menuButtonRef}
         accessibilityRole="button"
         accessibilityLabel={`More actions for ${book.title}`}
-        accessibilityHint={
-          showActionMenu
-            ? 'Open premise action'
-            : 'Open Premise, Play, and Which first? actions'
-        }
+        accessibilityHint="Open Premise, Play, and Which first? actions"
         accessibilityState={{ expanded: actionMenuOpen }}
         hitSlop={layout === 'grid' ? 8 : 4}
         onPress={() => {
@@ -306,6 +308,22 @@ export function CompactBookCard({
         <LibraryIcon name="more" color="#173E32" size={22} />
       </Pressable>
     ) : null;
+  const premiseButton = directPremiseAction ? (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`Premise for ${book.title}`}
+      accessibilityState={{ disabled: !canViewPremise }}
+      disabled={!canViewPremise}
+      onPress={openPremise}
+      style={({ pressed }) => [
+        styles.libraryMore,
+        styles.findPremiseActionSpacing,
+        !canViewPremise && styles.disabledControl,
+        pressed && canViewPremise && styles.pressed,
+      ]}>
+      <LibraryIcon name="book" color="#173E32" size={22} />
+    </Pressable>
+  ) : null;
   return (
     <>
       <View
@@ -398,12 +416,12 @@ export function CompactBookCard({
           <View
             testID={`library-grid-action-band-${book.isbn13 ?? book.title}`}
             style={styles.libraryGridActionBand}>
-            {recommendationButton}
-            {moreButton}
+            {directPremiseAction ? premiseButton : recommendationButton}
+            {directPremiseAction ? leadingAction : premiseButton ?? moreButton}
           </View>
         ) : (
           <View style={styles.libraryCardActions}>
-          {!listOverflow ? (
+          {directPremiseAction ? premiseButton : !listOverflow ? (
             leadingAction ?? (
             <Pressable
               accessibilityRole="button"
@@ -428,11 +446,12 @@ export function CompactBookCard({
             </Pressable>
             )
           ) : null}
-          {recommendationButton}
-          {moreButton}
+          {directPremiseAction ? leadingAction : recommendationButton}
+          {!directPremiseAction ? premiseButton ?? moreButton : null}
           </View>
         )}
-        {(layout === 'grid' || listOverflow || showActionMenu) &&
+        {!directPremiseAction &&
+        (layout === 'grid' || listOverflow) &&
         actionMenuOpen &&
         menuAnchor ? (
           <Modal
@@ -460,7 +479,6 @@ export function CompactBookCard({
               }}
               style={({ pressed }) => [
                 styles.libraryActionMenuRow,
-                showActionMenu && styles.libraryActionMenuLastRow,
                 !canViewPremise && styles.disabledControl,
                 pressed && styles.pressed,
               ]}>
@@ -469,7 +487,7 @@ export function CompactBookCard({
                 Premise
               </ThemedText>
             </Pressable>
-            {!showActionMenu ? <Pressable
+            <Pressable
               accessibilityRole="button"
               accessibilityLabel={`Play ${book.title}`}
               accessibilityState={{ disabled: !onPractice }}
@@ -490,8 +508,8 @@ export function CompactBookCard({
               <ThemedText type="smallBold" style={styles.libraryActionMenuText}>
                 Play
               </ThemedText>
-            </Pressable> : null}
-            {!showActionMenu ? <Pressable
+            </Pressable>
+            <Pressable
               accessibilityRole="button"
               accessibilityLabel={`Which first? ${book.title}`}
               accessibilityState={{ disabled: !canViewComparison }}
@@ -510,7 +528,7 @@ export function CompactBookCard({
               <ThemedText type="smallBold" style={styles.libraryActionMenuText}>
                 Which first?
               </ThemedText>
-            </Pressable> : null}
+            </Pressable>
               </View>
             </View>
           </Modal>
@@ -529,6 +547,8 @@ export function CompactBookCard({
         <AdaptationComparisonDialog
           title={book.title}
           movieTitle={book.movieTitle}
+          moviePosterPath={book.moviePosterPath}
+          bookCoverUrl={book.bookCoverUrl}
           isbn13={book.isbn13}
           comparison={book.adaptationComparison}
           visible
@@ -562,9 +582,25 @@ export function CompactBookCard({
               showAttribution
               width={240}
             />
-            <ThemedText type="smallBold" style={styles.libraryArtworkPreviewTitle}>
-              {book.title}
-            </ThemedText>
+            <View style={styles.libraryArtworkPreviewDetails}>
+              <ThemedText type="smallBold" style={styles.libraryArtworkPreviewMedium}>
+                {previewShowsBook ? 'Book' : 'Movie'}
+              </ThemedText>
+              <ThemedText type="smallBold" style={styles.libraryArtworkPreviewTitle}>
+                {previewShowsBook ? book.title : book.movieTitle ?? book.title}
+              </ThemedText>
+              {previewShowsBook ? (
+                book.author || book.publicationYear ? (
+                  <ThemedText type="small" style={styles.libraryArtworkPreviewMetadata}>
+                    {[book.author, book.publicationYear].filter(Boolean).join(' · ')}
+                  </ThemedText>
+                ) : null
+              ) : book.director || book.movieYear ? (
+                <ThemedText type="small" style={styles.libraryArtworkPreviewMetadata}>
+                  {[book.director, book.movieYear].filter(Boolean).join(' · ')}
+                </ThemedText>
+              ) : null}
+            </View>
             <Pressable
               accessibilityLabel={`Close enlarged artwork for ${book.title}`}
               accessibilityRole="button"
@@ -611,6 +647,7 @@ function LibraryIcon({
         />
       ) : name === 'book' ? (
         <Path
+          testID="premise-book-icon"
           d="M3.5 5.5c3-1.2 5.8-.7 8.5 1.5v13c-2.7-2.2-5.5-2.7-8.5-1.5ZM20.5 5.5c-3-1.2-5.8-.7-8.5 1.5v13c2.7-2.2 5.5-2.7 8.5-1.5Z"
           fill="none"
           stroke={color}

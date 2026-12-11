@@ -5,6 +5,7 @@ import {
   normalizeIsbn13,
   practiceDeepLink,
   practiceWebUrl,
+  shareablePracticeUrl,
 } from '@/lib/practice-sharing';
 
 describe('practice sharing', () => {
@@ -35,10 +36,44 @@ describe('practice sharing', () => {
       movieTitle: 'Blade Runner',
       tmdbId: 78,
     });
+
     expect(text).toContain('Can you identify the one-line premise');
     expect(text).toContain('https://adaptle.app/practice?isbn=9780345404473');
     expect(text).not.toContain('humanity');
     expect(text).not.toContain('engineered fugitives');
+  });
+
+  it('uses matching custom-scheme links for development and preview builds', () => {
+    expect(
+      shareablePracticeUrl(
+        '9780345404473',
+        'Do Androids Dream of Electric Sheep?',
+        'Philip K. Dick',
+        78,
+        'adaptle-dev',
+        'https://staging.supabase.co'
+      )
+    ).toContain('https://staging.supabase.co/functions/v1/practice-link?');
+    expect(
+      shareablePracticeUrl(
+        '9780345404473',
+        'Do Androids Dream of Electric Sheep?',
+        'Philip K. Dick',
+        78,
+        'adaptle-dev',
+        'https://staging.supabase.co'
+      )
+    ).toContain('app=development');
+    expect(
+      shareablePracticeUrl(
+        '9780345404473',
+        'Do Androids Dream of Electric Sheep?',
+        'Philip K. Dick',
+        78,
+        'adaptle-preview',
+        'https://staging.supabase.co'
+      )
+    ).toContain('app=preview');
   });
 
   it('normalizes ISBN-13 separators and rejects other identifiers', () => {

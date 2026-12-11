@@ -11,6 +11,7 @@ import {
   googleBooksCoverCandidates,
   isQuotaError,
   chunkIsbn13s,
+  catalogueCoverSelection,
   reportableCover,
 } from "../steps/backfill-google-book-covers.js";
 
@@ -113,6 +114,15 @@ describe("Google Books cover backfill", () => {
       ),
     );
     expect(chunks.map((chunk) => chunk.length)).toEqual([100, 100, 5]);
+  });
+
+  it("orders recent-release cover candidates after excluding existing URLs", () => {
+    expect(catalogueCoverSelection({ recentRelease: true })).toEqual({
+      filter:
+        "&and=(book_cover_url.is.null,google_books_cover_url.is.null)",
+      order:
+        "order=release_year.desc.nullslast,created_at.desc,isbn13.asc",
+    });
   });
 
   it("removes downloaded bytes from dry-run reports", () => {
@@ -317,6 +327,16 @@ describe("Google Books cover backfill", () => {
         targetCovers: 1,
       }),
     ).rejects.toThrow(/requires --apply/);
+  });
+
+  it("requires catalogue scope for recent-release cover selection", async () => {
+    await expect(
+      backfillGoogleBookCovers({
+        apply: true,
+        recentRelease: true,
+        targetCovers: 1,
+      }),
+    ).rejects.toThrow(/requires --catalogue/);
   });
 
   it("does not count rejected candidates toward the applied target", async () => {

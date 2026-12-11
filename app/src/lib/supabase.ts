@@ -708,7 +708,7 @@ export async function fetchCatalogStoryPremise(
   if (!supabase) throw new Error('Supabase is not configured');
   await initializeAnonymousSession();
   const { data, error } = await supabase
-    .from('catalog_items')
+    .from('find_catalogue_adaptations')
     .select('story_premise')
     .eq('isbn13', isbn13)
     .abortSignal(signal)
@@ -751,7 +751,7 @@ export async function fetchCatalogAdaptationPreview(
   await initializeAnonymousSession();
   const [catalogResult, comparisonResult] = await Promise.all([
     supabase
-      .from('catalog_items')
+      .from('find_catalogue_adaptations')
       .select('story_premise')
       .eq('isbn13', isbn13)
       .abortSignal(signal)
@@ -785,14 +785,18 @@ export async function searchBookCatalog(
     signal
   );
   return payload.items.filter(
-    (candidate) => candidate.inCatalog && hasPlayableAdaptation(candidate)
+    (candidate) =>
+      candidate.inCatalog &&
+      (candidate.hasAdaptation ?? Boolean(candidate.tmdbId && candidate.movieTitle))
   );
 }
 
 export async function browseBookCatalog(signal?: AbortSignal): Promise<BookCandidate[]> {
   const payload = await invokeBookSearch('?action=browse', signal);
   return payload.items.filter(
-    (candidate) => candidate.inCatalog && hasPlayableAdaptation(candidate)
+    (candidate) =>
+      candidate.inCatalog &&
+      (candidate.hasAdaptation ?? Boolean(candidate.tmdbId && candidate.movieTitle))
   );
 }
 

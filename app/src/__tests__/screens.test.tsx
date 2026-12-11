@@ -18,6 +18,7 @@ import PrivacyPolicyScreen from '@/app/privacy';
 import ContactScreen from '@/app/contact';
 import ImpressumScreen, { ImpressumContent } from '@/app/impressum';
 import ProfileScreen from '@/app/profile';
+import { AttributionsContent } from '@/app/attributions';
 import SharedPracticeScreen from '@/app/practice';
 import { CompactBookCard } from '@/components/library-card';
 import { AdaptationPractice } from '@/components/adaptation-practice';
@@ -285,6 +286,8 @@ async function renderScreen(element: ReactElement) {
         coverTheme: firstBonus.coverTheme,
         movieTitle: firstBonus.movieTitle,
         moviePosterPath: firstBonus.moviePosterPath,
+        bookCoverUrl: firstBonus.bookCoverUrl,
+        bookCoverPublisher: firstBonus.bookCoverPublisher,
       },
       {
         isbn13: '9780000000002',
@@ -295,6 +298,8 @@ async function renderScreen(element: ReactElement) {
         coverTheme: secondBonus.coverTheme,
         movieTitle: secondBonus.movieTitle,
         moviePosterPath: secondBonus.moviePosterPath,
+        bookCoverUrl: secondBonus.bookCoverUrl,
+        bookCoverPublisher: secondBonus.bookCoverPublisher,
       },
     ],
     pairMode: 'BOOK_PAIR',
@@ -450,13 +455,17 @@ describe('tab screens', () => {
     await fireEvent.press(screen.getByRole('button', { name: 'Start bonus round' }));
     expect(screen.getByText('Common Thread')).toBeTruthy();
     const bonusCover = `${bonusBooks[0].title}, by ${bonusBooks[0].author}, ${bonusBooks[0].genre}`;
-    expect(screen.getByLabelText(bonusCover)).toBeTruthy();
+    expect(screen.queryByLabelText(bonusCover)).toBeNull();
+    expect(screen.getByLabelText('Dune book cover')).toBeTruthy();
+    expect(screen.getByLabelText('The Martian book cover')).toBeTruthy();
+    expect(screen.queryByText('Cover: Ace Books')).toBeNull();
+    expect(screen.queryByText('Cover: Crown')).toBeNull();
 
     await fireEvent.press(
       screen.getByLabelText('Bonus answer A: The Setting — Hostile other worlds')
     );
     expect(screen.getByText('What do these two works have in common?')).toBeTruthy();
-    expect(screen.getByLabelText(bonusCover)).toBeTruthy();
+    expect(screen.getByLabelText('Dune book cover')).toBeTruthy();
     expect(screen.getByText('Common thread found!')).toBeTruthy();
     expect(screen.queryByLabelText(/Bonus answer [ABC]:/)).toBeNull();
     await fireEvent.press(screen.getByRole('button', { name: 'See daily score' }));
@@ -727,14 +736,46 @@ describe('tab screens', () => {
       await fireEvent.press(screen.getByRole('button', { name: 'Surprise me' }));
     }
     await fireEvent.press(
-      await screen.findByRole('button', { name: 'More actions for Preview Book' })
+      await screen.findByRole('button', { name: 'Premise for Preview Book' })
     );
-    await fireEvent.press(screen.getByRole('button', { name: 'Premise for Preview Book' }));
-    expect(Haptics.selectionAsync).toHaveBeenCalledTimes(2);
+    expect(Haptics.selectionAsync).toHaveBeenCalledTimes(1);
     expect(
       screen.getByRole('button', { name: `Story premise: ${candidate.storyPremise}` })
     ).toBeTruthy();
     expect(screen.queryByText('Which would you recommend?')).toBeNull();
+    await fireEvent.press(screen.getByRole('button', { name: 'Close premise' }));
+  });
+
+  it('shows the premise for a future-scheduled Surprise result', async () => {
+    jest.mocked(supabaseModule.getSurpriseBook).mockResolvedValueOnce({
+      isbn13: '9780000000089',
+      title: 'Future Preview Book',
+      author: 'An Author',
+      genre: null,
+      coverTheme: 'scifi_teal',
+      numberOfPages: null,
+      publicationYear: null,
+      subjects: [],
+      source: 'openlibrary_manual',
+      inCatalog: true,
+      premiseAvailable: true,
+      storyPremise:
+        'A traveller crosses into a future world where every choice changes the return journey.',
+    });
+    const screen = await renderScreen(<FindScreen />);
+
+    await fireEvent.press(screen.getByRole('button', { name: 'Surprise me' }));
+    const premise = await screen.findByRole('button', {
+      name: 'Premise for Future Preview Book',
+    });
+    expect(premise.props.accessibilityState.disabled).toBe(false);
+
+    await fireEvent.press(premise);
+    expect(
+      screen.getByRole('button', {
+        name: 'Story premise: A traveller crosses into a future world where every choice changes the return journey.',
+      })
+    ).toBeTruthy();
     await fireEvent.press(screen.getByRole('button', { name: 'Close premise' }));
   });
 
@@ -822,7 +863,45 @@ describe('tab screens', () => {
     expect(screen.getByText('Practice total points')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Contact' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Privacy Policy' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Attributions' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Impressum' })).toBeTruthy();
+    const linkOrder = screen
+      .getAllByRole('button')
+      .map((button) => button.props.accessibilityLabel)
+      .filter((label) =>
+        ['Contact', 'Privacy Policy', 'Attributions', 'Impressum'].includes(label)
+      );
+    expect(linkOrder).toEqual(['Contact', 'Privacy Policy', 'Attributions', 'Impressum']);
+  });
+
+  it('shows accessible API attributions and provider links on the shared page', async () => {
+    const openUrl = jest.spyOn(Linking, 'openURL').mockResolvedValue(undefined);
+    const onBack = jest.fn();
+    const screen = await render(<AttributionsContent onBack={onBack} />);
+
+    expect(screen.getByText('Attributions')).toBeTruthy();
+    expect(screen.getByLabelText('Official The Movie Database logo')).toBeTruthy();
+    expect(
+      screen.getByText('This product uses the TMDB API but is not endorsed or certified by TMDB.')
+    ).toBeTruthy();
+    expect(screen.getByText('ISBNdb')).toBeTruthy();
+    expect(screen.getByLabelText('Powered by Google')).toBeTruthy();
+
+    const links = [
+      ['Visit The Movie Database (TMDB)', 'https://www.themoviedb.org/'],
+      ['Visit ISBNdb', 'https://isbndb.com/'],
+      ['Visit Google Books', 'https://books.google.com/'],
+    ] as const;
+    for (const [label, url] of links) {
+      const link = screen.getByRole('link', { name: label });
+      expect(StyleSheet.flatten(link.props.style).minHeight).toBeGreaterThanOrEqual(44);
+      await fireEvent.press(link);
+      expect(openUrl).toHaveBeenCalledWith(url);
+    }
+
+    await fireEvent.press(screen.getByRole('button', { name: 'Back to Profile' }));
+    expect(onBack).toHaveBeenCalledTimes(1);
+    openUrl.mockRestore();
   });
 
   it('allows the guest alias to be changed locally', async () => {
@@ -978,7 +1057,7 @@ describe('tab screens', () => {
     jest.mocked(supabaseModule.restoreLibraryBookForPractice).mockClear();
   });
 
-  it('limits Find result menus to Premise', async () => {
+  it('opens a Find result premise directly from the open-book icon', async () => {
     const screen = await renderScreen(<FindScreen />);
     await fireEvent.changeText(
       screen.getByLabelText('Search book catalog'),
@@ -988,14 +1067,20 @@ describe('tab screens', () => {
       screen.getByLabelText('Search book catalog'),
       'submitEditing'
     );
-    await fireEvent.press(
-      await screen.findByRole('button', {
-        name: 'More actions for Project Hail Mary',
-      })
-    );
-
+    const premise = await screen.findByRole('button', {
+      name: 'Premise for Project Hail Mary',
+    });
     expect(
-      screen.getByRole('button', { name: 'Premise for Project Hail Mary' })
+      screen.queryByRole('button', { name: 'More actions for Project Hail Mary' })
+    ).toBeNull();
+    expect(
+      within(premise).getByTestId('premise-book-icon', { includeHiddenElements: true })
+    ).toBeTruthy();
+    await fireEvent.press(premise);
+    expect(
+      await screen.findByRole('button', {
+        name: /Story premise: A weary hunter/,
+      })
     ).toBeTruthy();
     expect(
       screen.queryByRole('button', { name: 'Play Project Hail Mary' })
@@ -1003,6 +1088,7 @@ describe('tab screens', () => {
     expect(
       screen.queryByRole('button', { name: 'Which first? Project Hail Mary' })
     ).toBeNull();
+    expect(Haptics.selectionAsync).toHaveBeenCalledTimes(1);
   });
 
   it('long-presses a Find card to enlarge the currently shown artwork', async () => {
@@ -1024,6 +1110,7 @@ describe('tab screens', () => {
         tmdbId: 123,
         movieTitle: 'Preview Movie',
         releaseYear: 2021,
+        director: 'Preview Director',
         moviePosterPath: '/preview-poster.jpg',
       },
     ]);
@@ -1039,15 +1126,32 @@ describe('tab screens', () => {
     const summary = await screen.findByRole('button', {
       name: 'Show book cover for Preview Book',
     });
+    expect(within(summary).queryByText('Artwork: TMDB')).toBeNull();
+    await fireEvent(summary, 'longPress');
+    const moviePreview = screen.getByTestId('artwork-preview-9780385547346');
+    expect(within(moviePreview).getByText('Source: TMDB')).toBeTruthy();
+    expect(within(moviePreview).getByText('Movie')).toBeTruthy();
+    expect(within(moviePreview).getByText('Preview Movie')).toBeTruthy();
+    expect(within(moviePreview).getByText('Preview Director · 2021')).toBeTruthy();
+    await fireEvent.press(
+      screen.getByRole('button', {
+        name: 'Close enlarged artwork for Preview Book',
+      })
+    );
+
     await fireEvent.press(summary);
     const showingCover = screen.getByRole('button', {
       name: 'Show movie poster for Preview Book',
     });
+    expect(within(showingCover).queryByText('Cover: Preview Press')).toBeNull();
     await fireEvent(showingCover, 'longPress');
 
     const preview = screen.getByTestId('artwork-preview-9780385547346');
     expect(within(preview).getByLabelText('Preview Book book cover')).toBeTruthy();
-    expect(within(preview).getByText('Cover: Preview Press')).toBeTruthy();
+    expect(within(preview).getByText('Publisher: Preview Press')).toBeTruthy();
+    expect(within(preview).getByText('Book')).toBeTruthy();
+    expect(within(preview).getByText('Preview Book')).toBeTruthy();
+    expect(within(preview).getByText('Preview Author · 2020')).toBeTruthy();
     await fireEvent.press(
       screen.getByRole('button', {
         name: 'Close enlarged artwork for Preview Book',
@@ -1107,11 +1211,7 @@ describe('tab screens', () => {
     const screen = await renderScreen(<FindScreen />);
     await fireEvent.changeText(screen.getByLabelText('Search book catalog'), 'Project Hail Mary');
     await fireEvent(screen.getByLabelText('Search book catalog'), 'submitEditing');
-    const recommendation = await screen.findByRole('button', {
-      name: 'Recommendation for Project Hail Mary: unrated',
-    });
-    expect(recommendation.props.accessibilityState.disabled).toBe(false);
-    expect(screen.getByText('Film: Project Hail Mary (2026)')).toBeTruthy();
+    expect(await screen.findByText('Film: Project Hail Mary (2026)')).toBeTruthy();
     expect(screen.queryByText('SOURCE BOOK')).toBeNull();
     const result = await screen.findByTestId('find-result-9780385547345');
     const swipeStyle = StyleSheet.flatten(screen.getByTestId('find-swipe-result').props.style);
@@ -1120,21 +1220,23 @@ describe('tab screens', () => {
     expect(swipeStyle.marginVertical).toBe(-swipeStyle.padding);
     expect(swipeStyle.overflow).toBe('hidden');
     const add = within(result).getByRole('button', { name: 'Add to library' });
-    const heart = within(result).getByRole('button', {
-      name: 'Recommendation for Project Hail Mary: unrated',
+    const premise = within(result).getByRole('button', {
+      name: 'Premise for Project Hail Mary',
     });
-    expect(add.parent).toBe(heart.parent);
-    expect(add.parent?.children.indexOf(add)).toBeLessThan(
-      add.parent?.children.indexOf(heart) ?? -1
+    expect(add.parent).toBe(premise.parent);
+    expect(add.parent?.children.indexOf(premise)).toBeLessThan(
+      add.parent?.children.indexOf(add) ?? -1
     );
     expect(StyleSheet.flatten(add.props.style)).toMatchObject({ width: 44, height: 44 });
+    expect(StyleSheet.flatten(premise.props.style).marginRight).toBeLessThan(0);
+    expect(
+      within(result).queryByRole('button', {
+        name: 'Recommendation for Project Hail Mary: unrated',
+      })
+    ).toBeNull();
     expect(within(result).queryByRole('button', { name: 'Practice Project Hail Mary' })).toBeNull();
-    await fireEvent.press(heart);
-    expect(within(result).getByText('Add to Library to recommend')).toBeTruthy();
-    expect(Haptics.selectionAsync).toHaveBeenCalledTimes(1);
     await fireEvent.press(add);
-    expect(Haptics.selectionAsync).toHaveBeenCalledTimes(2);
-    expect(within(result).queryByText('Add to Library to recommend')).toBeNull();
+    expect(Haptics.selectionAsync).toHaveBeenCalledTimes(1);
     expect(within(result).getByText('Added to Library')).toBeTruthy();
 
     expect(screen.getByLabelText('Search book catalog')).toBeTruthy();
@@ -1142,18 +1244,7 @@ describe('tab screens', () => {
       (await within(result).findByRole('button', { name: 'Added to library' })).props
         .accessibilityState.disabled
     ).toBe(true);
-    await fireEvent.press(
-      screen.getByRole('button', {
-        name: 'Recommendation for Project Hail Mary: unrated',
-      })
-    );
-    expect(Haptics.selectionAsync).toHaveBeenCalledTimes(3);
-    await fireEvent.press(screen.getByRole('button', { name: 'Recommend book' }));
-    expect(
-      screen.getByRole('button', {
-        name: 'Recommendation for Project Hail Mary: book',
-      })
-    ).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Recommend book' })).toBeNull();
     expect(mockReplace).not.toHaveBeenCalled();
     await screen.unmount();
     if (original) localStorage.set('library-v1', original);
@@ -1185,7 +1276,7 @@ describe('tab screens', () => {
   });
 
   it.each(['search', 'surprise', 'popular'])(
-    'briefly explains how to recommend an unsaved %s card',
+    'does not show a recommendation action on an unsaved %s card',
     async (source) => {
       const original = localStorage.get<LibraryBook[]>('library-v1');
       localStorage.set('library-v1', []);
@@ -1203,27 +1294,16 @@ describe('tab screens', () => {
       const card = await screen.findByTestId(
         `${source === 'popular' ? 'popular-book' : 'find-result'}-${isDune ? '9780441172719' : '9780385547345'}`
       );
-      const heart = within(card).getByRole('button', {
-        name: `Recommendation for ${isDune ? 'Dune' : 'Project Hail Mary'}: unrated`,
-      });
-      jest.useFakeTimers();
-      try {
-        await fireEvent.press(heart);
-        expect(within(card).getByText('Add to Library to recommend')).toBeTruthy();
-        expect(screen.queryByText('Which would you recommend?')).toBeNull();
-        expect(localStorage.get('library-v1')).toEqual([]);
-        await act(async () => jest.advanceTimersByTime(2000));
-        await fireEvent.press(heart);
-        await act(async () => jest.advanceTimersByTime(2000));
-        expect(within(card).getByText('Add to Library to recommend')).toBeTruthy();
-        await act(async () => jest.advanceTimersByTime(1000));
-        expect(within(card).queryByText('Add to Library to recommend')).toBeNull();
-      } finally {
-        await screen.unmount();
-        jest.useRealTimers();
-        if (original) localStorage.set('library-v1', original);
-        else localStorage.remove('library-v1');
-      }
+      expect(
+        within(card).queryByRole('button', {
+          name: `Recommendation for ${isDune ? 'Dune' : 'Project Hail Mary'}: unrated`,
+        })
+      ).toBeNull();
+      expect(within(card).queryByText('Add to Library to recommend')).toBeNull();
+      expect(localStorage.get('library-v1')).toEqual([]);
+      await screen.unmount();
+      if (original) localStorage.set('library-v1', original);
+      else localStorage.remove('library-v1');
     }
   );
 
@@ -1407,9 +1487,15 @@ describe('tab screens', () => {
     expect(popular.parent).toBe(screen.getByTestId('popular-books-list'));
     expect(StyleSheet.flatten(popular.props.style).width).toBeUndefined();
     const add = within(popular).getByRole('button', { name: 'Add to library' });
-    const heart = within(popular).getByRole('button', { name: 'Recommendation for Dune: unrated' });
-    expect(add.parent).toBe(heart.parent);
+    const premise = within(popular).getByRole('button', { name: 'Premise for Dune' });
+    expect(add.parent).toBe(premise.parent);
+    expect(add.parent?.children.indexOf(premise)).toBeLessThan(
+      add.parent?.children.indexOf(add) ?? -1
+    );
     expect(StyleSheet.flatten(add.props.style)).toMatchObject({ width: 44, height: 44 });
+    expect(
+      within(popular).queryByRole('button', { name: 'Recommendation for Dune: unrated' })
+    ).toBeNull();
     expect(within(popular).queryByRole('button', { name: 'Practice Dune' })).toBeNull();
     expect(within(popular).queryByText('Add to library')).toBeNull();
     await fireEvent.press(add);
@@ -1419,9 +1505,6 @@ describe('tab screens', () => {
       within(popular).getByRole('button', { name: 'Added to library' }).props.accessibilityState
         .disabled
     ).toBe(true);
-    await fireEvent.press(screen.getByRole('button', { name: 'Recommendation for Dune: unrated' }));
-    await fireEvent.press(screen.getByRole('button', { name: 'Recommend movie' }));
-    expect(screen.getByRole('button', { name: 'Recommendation for Dune: movie' })).toBeTruthy();
     await screen.unmount();
     if (original) localStorage.set('library-v1', original);
   });
@@ -1437,6 +1520,8 @@ describe('tab screens', () => {
     await waitFor(() => expect(screen.getAllByText('Film: Dune: Part One (2021)')).toHaveLength(2));
     const result = screen.getByTestId('find-result-9780441172719');
     const popular = screen.getByTestId('popular-book-9780441172719');
+    expect(within(result).getByText('Add to Library to explore')).toBeTruthy();
+    expect(within(popular).queryByText('Add to Library to explore')).toBeNull();
     const resultAdd = within(result).getByRole('button', { name: 'Add to library' });
     const popularAdd = within(popular).getByRole('button', { name: 'Add to library' });
     expect(popularAdd).toBeTruthy();
@@ -1444,21 +1529,21 @@ describe('tab screens', () => {
       StyleSheet.flatten(resultAdd.props.style)
     );
     expect(resultAdd.parent).toBe(
-      within(result).getByRole('button', { name: 'Recommendation for Dune: unrated' }).parent
+      within(result).getByRole('button', { name: 'Premise for Dune' }).parent
     );
     expect(within(result).queryByRole('button', { name: 'Practice Dune' })).toBeNull();
     await fireEvent.press(resultAdd);
     const resultAdded = within(result).getByRole('button', { name: 'Added to library' });
     const popularAdded = within(popular).getByRole('button', { name: 'Added to library' });
+    expect(within(result).queryByText('Add to Library to explore')).toBeNull();
+    expect(StyleSheet.flatten(within(result).getByText('Added to Library').props.style)).toMatchObject(
+      { fontSize: 12, lineHeight: 16 }
+    );
     expect(resultAdded.props.accessibilityState.disabled).toBe(true);
     expect(popularAdded.props.accessibilityState.disabled).toBe(true);
-    const pills = screen.getAllByRole('button', { name: 'Recommendation for Dune: unrated' });
-    expect(pills).toHaveLength(2);
-    await fireEvent.press(pills[0]);
-    await fireEvent.press(screen.getByRole('button', { name: 'Recommend both book and movie' }));
-    expect(screen.getAllByRole('button', { name: 'Recommendation for Dune: both' })).toHaveLength(
-      2
-    );
+    expect(
+      screen.queryAllByRole('button', { name: 'Recommendation for Dune: unrated' })
+    ).toHaveLength(0);
     await screen.unmount();
     if (original) localStorage.set('library-v1', original);
   });
@@ -1473,7 +1558,7 @@ describe('tab screens', () => {
     expect(screen.getByText('Dismiss')).toBeTruthy();
   });
 
-  it('uses the saved edition recommendation for a matching search result', async () => {
+  it('keeps saved-edition recommendations off matching Find results', async () => {
     const original = localStorage.get<LibraryBook[]>('library-v1');
     localStorage.set('library-v1', [
       {
@@ -1488,17 +1573,18 @@ describe('tab screens', () => {
     const screen = await renderScreen(<FindScreen />);
     await fireEvent.changeText(screen.getByLabelText('Search book catalog'), 'Project Hail Mary');
     await fireEvent(screen.getByLabelText('Search book catalog'), 'submitEditing');
-    await fireEvent.press(
-      await screen.findByRole('button', {
+    const result = await screen.findByTestId('find-result-9780385547345');
+    expect(
+      within(result).queryByRole('button', {
         name: 'Recommendation for Project Hail Mary: book',
       })
-    );
-    await fireEvent.press(screen.getByRole('button', { name: 'Clear recommendation' }));
-    await waitFor(() => {
-      const saved = localStorage.get<LibraryBook[]>('library-v1') ?? [];
-      expect(saved[0].isbn13).toBe('9780000000009');
-      expect(saved[0].recommendation).toBeNull();
-    });
+    ).toBeNull();
+    expect(localStorage.get<LibraryBook[]>('library-v1')).toEqual([
+      expect.objectContaining({
+        isbn13: '9780000000009',
+        recommendation: 'BOOK',
+      }),
+    ]);
     await screen.unmount();
     if (original) localStorage.set('library-v1', original);
   });
@@ -1747,6 +1833,15 @@ describe('tab screens', () => {
     expect(shouldRemoveLibraryCardOnSwipe(-80, -0.2)).toBe(false);
   });
 
+  it('explains artwork gestures below the Library filters in both views', async () => {
+    const screen = await renderScreen(<LibraryScreen />);
+    const helper = 'Tap a card to flip the artwork. Long-press to enlarge.';
+
+    expect(screen.getByText(helper)).toBeTruthy();
+    await fireEvent.press(screen.getByRole('button', { name: 'Show grid view' }));
+    expect(screen.getByText(helper)).toBeTruthy();
+  });
+
   it('long-presses Library list and grid artwork to show the TMDB attribution', async () => {
     const screen = await renderScreen(<LibraryScreen />);
     const listArtwork = screen.getAllByRole('button', {
@@ -1757,7 +1852,7 @@ describe('tab screens', () => {
     const listPreview = screen.getByTestId(
       'artwork-preview-9780345404473'
     );
-    expect(within(listPreview).getByText('Artwork: TMDB')).toBeTruthy();
+    expect(within(listPreview).getByText('Source: TMDB')).toBeTruthy();
     await fireEvent.press(
       screen.getByRole('button', {
         name: 'Close enlarged artwork for Do Androids Dream of Electric Sheep?',
@@ -1772,7 +1867,7 @@ describe('tab screens', () => {
     const gridPreview = screen.getByTestId(
       'artwork-preview-9780345404473'
     );
-    expect(within(gridPreview).getByText('Artwork: TMDB')).toBeTruthy();
+    expect(within(gridPreview).getByText('Source: TMDB')).toBeTruthy();
     await fireEvent.press(
       screen.getByRole('button', {
         name: 'Close enlarged artwork for Do Androids Dream of Electric Sheep?',
@@ -1895,6 +1990,19 @@ describe('score sharing', () => {
 });
 
 describe('compact recommendation heart', () => {
+  it('disables a direct premise control when the premise is unavailable', async () => {
+    const screen = await render(
+      <CompactBookCard directPremiseAction book={{ title: 'Unavailable' }} />
+    );
+    const premise = screen.getByRole('button', { name: 'Premise for Unavailable' });
+
+    expect(premise.props.accessibilityState.disabled).toBe(true);
+    expect(screen.queryByRole('button', { name: 'More actions for Unavailable' })).toBeNull();
+    await fireEvent.press(premise);
+    expect(screen.queryByRole('button', { name: 'Close premise' })).toBeNull();
+    expect(Haptics.selectionAsync).not.toHaveBeenCalled();
+  });
+
   it('opens one list overflow menu with Play and Which first? actions', async () => {
     const onPlay = jest.fn();
     function Harness() {
@@ -1908,6 +2016,9 @@ describe('compact recommendation heart', () => {
             book={{
               isbn13: 'one',
               title: 'One',
+              movieTitle: 'One: The Movie',
+              moviePosterPath: '/one-poster.jpg',
+              bookCoverUrl: 'https://example.invalid/one-cover.jpg',
               storyPremise: 'One story premise.',
               adaptationComparison: {
                 archetype: 'REMIX',
@@ -1965,6 +2076,12 @@ describe('compact recommendation heart', () => {
     expect(screen.getByText('Book ↔ Movie')).toBeTruthy();
     expect(screen.getAllByText('One')).toHaveLength(2);
     expect(screen.getByText('Read first if…')).toBeTruthy();
+    expect(
+      within(screen.getByLabelText('When to read first')).getByLabelText('One book cover')
+    ).toBeTruthy();
+    expect(
+      within(screen.getByLabelText('When to watch first')).getByLabelText('One: The Movie poster')
+    ).toBeTruthy();
     expect(screen.queryByText('Different Stories')).toBeNull();
     expect(screen.queryByText('Either order')).toBeNull();
     expect(screen.queryByRole('button', { name: /Story premise:/ })).toBeNull();

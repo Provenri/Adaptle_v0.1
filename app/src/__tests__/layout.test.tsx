@@ -5,6 +5,7 @@ import TabLayout from '@/app/_layout';
 
 let mockPathname = '/profile';
 let mockSplashMounts = 0;
+let mockTabMounts = 0;
 
 jest.mock('expo-router', () => ({
   DarkTheme: {},
@@ -30,7 +31,10 @@ jest.mock('@/components/animated-icon', () => {
   };
 });
 
-jest.mock('@/components/app-tabs', () => () => null);
+jest.mock('@/components/app-tabs', () => () => {
+  mockTabMounts += 1;
+  return null;
+});
 jest.mock('@/providers/app-data-provider', () => ({
   AppDataProvider: ({ children }: { children: ReactNode }) => children,
 }));
@@ -39,6 +43,7 @@ describe('app layout', () => {
   afterEach(() => {
     mockPathname = '/profile';
     mockSplashMounts = 0;
+    mockTabMounts = 0;
   });
 
   it('does not replay the splash when entering or leaving a standalone route', async () => {
@@ -51,5 +56,12 @@ describe('app layout', () => {
     await screen.rerender(<TabLayout />);
 
     expect(mockSplashMounts).toBe(1);
+  });
+
+  it('renders Attributions as a standalone route', async () => {
+    mockPathname = '/attributions';
+    await render(<TabLayout />);
+
+    expect(mockTabMounts).toBe(0);
   });
 });

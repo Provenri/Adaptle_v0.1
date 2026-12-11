@@ -73,6 +73,7 @@ Options:
   --apply               Apply verified metadata/imports
   --refresh-decoys      backfill-premise-puzzles: review and replace existing decoys
   --refresh-covers      backfill-book-covers: revalidate existing cover URLs
+  --recent-release      backfill-book-covers --catalogue: prioritize newest film release years
   --refresh-isbndb-originals
                         backfill-book-covers: replace ISBNdb covers with cached originals
   --retry-source-failures
@@ -108,6 +109,7 @@ async function main() {
       "dry-run": { type: "boolean", default: false },
       "refresh-decoys": { type: "boolean", default: false },
       "refresh-covers": { type: "boolean", default: false },
+      "recent-release": { type: "boolean", default: false },
       "isbndb-only": { type: "boolean", default: false },
       "refresh-isbndb-originals": { type: "boolean", default: false },
       "retry-source-failures": { type: "boolean", default: false },
@@ -231,6 +233,7 @@ async function main() {
         libraries: values.libraries,
         catalogue: values.catalogue,
         refresh: values["refresh-covers"],
+        recentRelease: values["recent-release"],
         isbnDbOnly: values["isbndb-only"],
         refreshIsbnDbOriginals: values["refresh-isbndb-originals"],
         targetCovers,

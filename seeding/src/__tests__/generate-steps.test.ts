@@ -75,6 +75,7 @@ describe("buildHintPrompt", () => {
     expect(prompt).toContain("Do Androids Dream of Electric Sheep?");
     expect(prompt).toContain("Philip K. Dick");
     expect(prompt).not.toContain("Blade Runner");
+    expect(prompt).toContain("story_premise: a compelling spoiler-free premise");
   });
 
   describe("adaptation comparisons", () => {

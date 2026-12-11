@@ -8,6 +8,8 @@ type RoundDetails = {
   publicationYear: number;
   genre: string;
   coverTheme: CoverTheme;
+  bookCoverUrl?: string | null;
+  bookCoverPublisher?: string | null;
   settingHint: string;
   characterHint: string;
   storyPremise: string;
@@ -146,6 +148,8 @@ export const demoRoundDetails: Record<string, RoundDetails> = {
     publicationYear: 1965,
     genre: 'Science fiction',
     coverTheme: 'fantasy_plum',
+    bookCoverUrl: 'https://example.invalid/dune-cover.jpg',
+    bookCoverPublisher: 'Ace Books',
     settingHint: 'A far-future desert planet',
     characterHint: 'A gifted heir and a desert freedom fighter',
     storyPremise: 'A young heir is drawn into a struggle over the fate of a desert world.',
@@ -187,6 +191,8 @@ export const demoRoundDetails: Record<string, RoundDetails> = {
     publicationYear: 2011,
     genre: 'Science fiction',
     coverTheme: 'scifi_teal',
+    bookCoverUrl: 'https://example.invalid/martian-cover.jpg',
+    bookCoverPublisher: 'Crown',
     settingHint: 'A near-future Mars mission',
     characterHint: 'A stranded botanist and a rescue commander',
     storyPremise:

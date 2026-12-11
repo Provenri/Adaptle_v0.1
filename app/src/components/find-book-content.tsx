@@ -1,6 +1,6 @@
 import * as Haptics from 'expo-haptics';
 import { useQuery } from '@tanstack/react-query';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import Constants from 'expo-constants';
 import {
   ActivityIndicator,
@@ -36,7 +36,6 @@ import { useLibraryData } from '@/providers/app-data-provider';
 import {
   CompactBookCard,
   LibrarySyncNotice,
-  RecommendationDialog,
 } from '@/components/library-card';
 import { styles } from '@/components/library-styles';
 
@@ -51,8 +50,6 @@ export function FindAdaptationContent({
   addedIsbn?: string | null;
 }) {
   const { books, pendingUpdateIsbns } = useLibraryData();
-  const [recommendationIsbn, setRecommendationIsbn] = useState<string | null>(null);
-  const [recommendationPrompt, setRecommendationPrompt] = useState<{ isbn13: string } | null>(null);
   const [query, setQuery] = useState('');
   const [submittedQuery, setSubmittedQuery] = useState('');
   const [transientResult, setTransientResult] = useState<BookCandidate | null>(null);
@@ -122,21 +119,6 @@ export function FindAdaptationContent({
   const popularTitle = popularBooks.some((book) => book.rankingSource === 'organic')
     ? 'Popular on Adaptle'
     : 'Recommended to get started';
-
-  useEffect(() => {
-    if (!recommendationPrompt) return;
-    const timer = setTimeout(() => setRecommendationPrompt(null), 3000);
-    return () => clearTimeout(timer);
-  }, [recommendationPrompt]);
-
-  const recommendBook = (candidate: BookCandidate, savedBook?: LibraryBook) => {
-    if (savedBook) {
-      setRecommendationPrompt(null);
-      setRecommendationIsbn(savedBook.isbn13);
-    } else {
-      setRecommendationPrompt({ isbn13: candidate.isbn13 });
-    }
-  };
 
   const submitSearch = () => {
     if (query.trim().length < 2) return;
@@ -306,7 +288,6 @@ export function FindAdaptationContent({
                   <DiscoveryCard
                     candidate={candidate}
                     savedBook={savedBook}
-                    onRecommend={() => recommendBook(candidate, savedBook)}
                     leadingAction={
                       <LibraryActionIcon
                         candidate={candidate}
@@ -318,15 +299,18 @@ export function FindAdaptationContent({
                   />
                   <View style={styles.addedNoticeRow}>
                     {addedIsbn === candidate.isbn13 ? (
-                      <ThemedText type="small" themeColor="textSecondary">
+                      <ThemedText
+                        type="small"
+                        themeColor="textSecondary"
+                        style={styles.findNoticeText}>
                         Added to Library
                       </ThemedText>
-                    ) : !savedBook && recommendationPrompt?.isbn13 === candidate.isbn13 ? (
+                    ) : transientResult && !savedBook ? (
                       <ThemedText
-                        accessibilityLiveRegion="polite"
                         type="small"
-                        themeColor="textSecondary">
-                        Add to Library to recommend
+                        themeColor="textSecondary"
+                        style={styles.findNoticeText}>
+                        Add to Library to explore
                       </ThemedText>
                     ) : null}
                   </View>
@@ -447,9 +431,6 @@ export function FindAdaptationContent({
                     <PopularBookCard
                       key={book.isbn13}
                       added={addedIsbn === book.isbn13}
-                      showRecommendationPrompt={
-                        !savedBook && recommendationPrompt?.isbn13 === book.isbn13
-                      }
                       savedBook={savedBook}
                       pendingUpdate={
                         Boolean(savedBook && pendingUpdateIsbns.includes(savedBook.isbn13)) ||
@@ -457,7 +438,6 @@ export function FindAdaptationContent({
                       }
                       book={book}
                       onAdd={() => onAdd(book)}
-                      onRecommend={() => recommendBook(book, savedBook)}
                     />
                   );
                 })}
@@ -466,10 +446,6 @@ export function FindAdaptationContent({
           </View> : null}
         </ScrollView>
       </SafeAreaView>
-      <RecommendationDialog
-        book={books.find((book) => book.isbn13 === recommendationIsbn)}
-        onClose={() => setRecommendationIsbn(null)}
-      />
       {showDevelopmentFilters ? <Modal
         animationType="fade"
         transparent
@@ -654,24 +630,19 @@ function PopularBookCard({
   savedBook,
   pendingUpdate,
   onAdd,
-  onRecommend,
   added,
-  showRecommendationPrompt,
 }: {
   book: PopularBook;
   savedBook?: LibraryBook;
   pendingUpdate: boolean;
   onAdd: () => void;
-  onRecommend?: () => void;
   added: boolean;
-  showRecommendationPrompt: boolean;
 }) {
   return (
     <View style={styles.popularCard} testID={`popular-book-${book.isbn13}`}>
       <DiscoveryCard
         candidate={book}
         savedBook={savedBook}
-        onRecommend={onRecommend}
         leadingAction={
           <LibraryActionIcon
             candidate={book}
@@ -681,10 +652,14 @@ function PopularBookCard({
           />
         }
       />
-      {added || showRecommendationPrompt ? (
+      {added ? (
         <View style={styles.addedNoticeRow}>
-          <ThemedText accessibilityLiveRegion="polite" type="small" themeColor="textSecondary">
-            {added ? 'Added to Library' : 'Add to Library to recommend'}
+          <ThemedText
+            accessibilityLiveRegion="polite"
+            type="small"
+            themeColor="textSecondary"
+            style={styles.findNoticeText}>
+            Added to Library
           </ThemedText>
         </View>
       ) : null}
@@ -774,42 +749,35 @@ function getLibraryActionState(
 function DiscoveryCard({
   candidate,
   savedBook,
-  onRecommend,
   leadingAction,
 }: {
   candidate: BookCandidate;
   savedBook?: LibraryBook;
-  onRecommend?: () => void;
   leadingAction?: React.ReactNode;
 }) {
   return (
     <CompactBookCard
       book={{
         isbn13: candidate.isbn13,
+        author: candidate.author,
+        publicationYear: candidate.publicationYear ?? savedBook?.publicationYear,
         storyPremise: candidate.storyPremise || savedBook?.storyPremise,
         adaptationComparison:
           candidate.adaptationComparison || savedBook?.adaptationComparison,
         title: candidate.title,
         movieTitle: candidate.movieTitle ?? savedBook?.movieTitle,
         movieYear: candidate.releaseYear ?? savedBook?.movieYear,
+        director: candidate.director ?? savedBook?.director,
         moviePosterPath: candidate.moviePosterPath ?? savedBook?.moviePosterPath,
         bookCoverUrl: candidate.bookCoverUrl ?? savedBook?.bookCoverUrl,
         bookCoverPublisher:
           candidate.bookCoverPublisher ?? savedBook?.bookCoverPublisher,
         recommendation: savedBook?.recommendation,
       }}
-      onRecommend={onRecommend}
-      recommendationHint={savedBook ? undefined : 'Add to Library before recommending'}
       enableArtworkPreview
-      premiseAvailable={Boolean(
-        candidate.inCatalog ||
-          candidate.storyPremise ||
-          savedBook?.storyPremise ||
-          candidate.adaptationComparison ||
-          savedBook?.adaptationComparison
-      )}
+      premiseAvailable
       leadingAction={leadingAction}
-      showActionMenu
+      directPremiseAction
     />
   );
 }

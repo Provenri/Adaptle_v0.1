@@ -132,13 +132,31 @@ describe('catalogue-only discovery client', () => {
     premiseKeywords: ['One', 'Two'],
   };
 
-  it('uses only catalogue text search and excludes external or unplayable legacy results', async () => {
+  it('returns catalogue adaptations even before their premise content is published', async () => {
     const signal = new AbortController().signal;
+    const futureBook = {
+      ...book,
+      isbn13: '9780000000002',
+      hasAdaptation: true,
+      premiseAvailable: false,
+      settingHint: undefined,
+      characterHint: undefined,
+      premiseShort: undefined,
+      premiseDecoys: undefined,
+      premiseKeywords: undefined,
+    };
     jest.mocked(fetchJson).mockResolvedValueOnce({
       response: new Response(),
-      payload: { items: [book, { ...book, inCatalog: false }, { ...book, tmdbId: undefined }] },
+      payload: {
+        items: [
+          book,
+          futureBook,
+          { ...book, inCatalog: false },
+          { ...book, tmdbId: undefined, hasAdaptation: false },
+        ],
+      },
     });
-    expect(await searchBookCatalog('  Film  ', signal)).toEqual([book]);
+    expect(await searchBookCatalog('  Film  ', signal)).toEqual([book, futureBook]);
     expect(fetchJson).toHaveBeenCalledWith(
       'https://test.invalid/functions/v1/booksearch-proxy?action=search&q=Film',
       expect.objectContaining({ signal })
