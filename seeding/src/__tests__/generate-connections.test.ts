@@ -73,6 +73,19 @@ describe("buildShortlist", () => {
     const bookMode = buildShortlist(redDragon, books, "BOOK", vectors);
     expect(bookMode.find((entry) => entry.book.isbn13 === "4")?.sameDirector).toBe(false);
   });
+
+  it("never offers an editorially excluded pair in either direction or mode", () => {
+    const beloved = book({ isbn13: "9781400033416", storyPremise: redDragon.storyPremise });
+    const uncleTom = book({ isbn13: "9780553212181", storyPremise: redDragon.storyPremise });
+    const pool = [beloved, uncleTom, silence];
+    const poolVectors = buildVectors(pool);
+    for (const mode of ["BOOK", "MOVIE"] as const) {
+      const fromBeloved = buildShortlist(beloved, pool, mode, poolVectors).map((e) => e.book.isbn13);
+      const fromUncleTom = buildShortlist(uncleTom, pool, mode, poolVectors).map((e) => e.book.isbn13);
+      expect(fromBeloved).toEqual(["3"]);
+      expect(fromUncleTom).toEqual(["3"]);
+    }
+  });
 });
 
 describe("buildConnectionPrompt", () => {

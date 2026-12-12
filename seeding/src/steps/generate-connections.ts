@@ -99,6 +99,37 @@ export function sameCreator(left: string | null, right: string | null): boolean 
   return a.length > 0 && a === normalize(right);
 }
 
+/**
+ * Pairs removed after editorial review because the link could read as
+ * political, racial, antisemitic or religious commentary. Never re-seed them.
+ */
+export const EXCLUDED_PAIRS: readonly (readonly [string, string])[] = [
+  ["9780679735779", "9780446353250"], // American Psycho × Art of the Deal
+  ["9781400033416", "9780553212181"], // Beloved × Uncle Tom's Cabin
+  ["9780553212181", "9780143107323"], // Uncle Tom's Cabin × Huckleberry Finn
+  ["9780671028473", "9781499176810"], // Israel Rank × Duddy Kravitz
+  ["9780446353250", "9788418022197"], // Art of the Deal × Glengarry Glen Ross
+  ["9789695628546", "9780099845003"], // Anne Frank × I Capture the Castle
+  ["9789695628546", "9780374169916"], // Anne Frank × Himmlers Hirn heißt Heydrich
+  ["9780879759735", "9781869419578"], // Hitler and the Occult × Caging Skies
+  ["9780879759735", "9782070374632"], // Hitler and the Occult × Reunion
+  ["9780879759735", "9780449912423"], // Hitler and the Occult × Three Comrades
+  ["9781592975068", "9781944757038"], // Book of Mormon × Bible
+  ["9781592975068", "9783438051219"], // Book of Mormon × Bible
+  ["9781592975068", "9780887847066"], // Book of Mormon × A Short History of Progress
+  ["9789655179156", "9780393065039"], // The Angel × Body of Lies
+  ["9789655179156", "9780143119746"], // The Angel × The Little Drummer Girl
+  ["9780553271980", "9788025730294"], // Hannibal Rising × The Odessa File
+];
+
+const EXCLUDED_PAIR_KEYS = new Set(
+  EXCLUDED_PAIRS.flatMap(([a, b]) => [`${a}:${b}`, `${b}:${a}`]),
+);
+
+export function isExcludedPair(left: string, right: string): boolean {
+  return EXCLUDED_PAIR_KEYS.has(`${left}:${right}`);
+}
+
 type Vector = Map<string, number>;
 
 export function buildVectors(books: readonly ConnectionBook[]): Map<string, Vector> {
@@ -162,6 +193,7 @@ export function buildShortlist(
         book.playable &&
         book.isbn13 !== source.isbn13 &&
         !exclude.has(book.isbn13) &&
+        !isExcludedPair(source.isbn13, book.isbn13) &&
         !sameWork(source, book) &&
         (mode === "BOOK" || !sameFilm(source, book)),
     )
