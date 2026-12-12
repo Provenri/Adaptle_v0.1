@@ -642,6 +642,44 @@ export async function fetchPopularBooks(
     .filter(hasPlayableAdaptation);
 }
 
+export type DailyDiscovery = {
+  pickDate: string;
+  books: BookCandidate[];
+};
+
+export async function fetchDailyDiscovery(signal?: AbortSignal): Promise<DailyDiscovery> {
+  const supabase = getSupabaseClient();
+  if (!supabase) throw new Error('Supabase is not configured');
+  await initializeAnonymousSession();
+  const request = supabase.rpc('get_daily_discovery');
+  if (signal) request.abortSignal(signal);
+  const { data, error } = await request;
+  if (error) throw error;
+  if (
+    !data ||
+    typeof data.pick_date !== 'string' ||
+    !/^\d{4}-\d{2}-\d{2}$/.test(data.pick_date) ||
+    !Number.isFinite(Date.parse(data.pick_date)) ||
+    new Date(data.pick_date).toISOString().slice(0, 10) !== data.pick_date ||
+    !Array.isArray(data.picks) ||
+    data.picks.length > 6 ||
+    data.picks.some((row: CatalogBookRow) =>
+      !row || typeof row.isbn13 !== 'string' || !/^\d{13}$/.test(row.isbn13) ||
+      typeof row.book_title !== 'string' ||
+      typeof row.author !== 'string' || typeof row.cover_theme !== 'string' ||
+      !Number.isInteger(row.tmdb_id) || Number(row.tmdb_id) <= 0 ||
+      typeof row.movie_title !== 'string' || !row.movie_title.trim()
+    ) ||
+    new Set(data.picks.map((row: CatalogBookRow) => row.isbn13)).size !== data.picks.length
+  ) {
+    throw new Error('Invalid daily discovery response');
+  }
+  return {
+    pickDate: data.pick_date,
+    books: (data.picks as CatalogBookRow[]).map(mapCatalogBookRow),
+  };
+}
+
 export type CommonThreadMode = 'BOOK' | 'MOVIE';
 
 export type CommonThreadConnection = {

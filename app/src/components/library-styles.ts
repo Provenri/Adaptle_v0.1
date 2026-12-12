@@ -64,6 +64,7 @@ export const styles = StyleSheet.create({
     height: 44,
     width: 44,
   },
+  libraryGridRow: { flexDirection: 'row' },
   libraryGridItem: { width: '33.333333%', paddingHorizontal: Spacing.one },
   libraryGridCard: {
     ...Depth.raised,
@@ -110,6 +111,9 @@ export const styles = StyleSheet.create({
     justifyContent: 'space-between',
   },
   popularHeading: { color: '#173E32', flex: 1, fontWeight: '700' },
+  dailyRefreshHint: { color: '#60646C', fontSize: 12, lineHeight: 16, flexShrink: 1 },
+  dailyHeadingRow: { minHeight: 44 },
+  dailyRetry: { minHeight: 44, minWidth: 44, justifyContent: 'center', flexShrink: 1 },
   popularWindowControl: {
     backgroundColor: '#F4EEE6',
     borderRadius: 999,

@@ -45,6 +45,29 @@ const localBook: LibraryBook = {
 };
 
 describe('library refresh merging', () => {
+  it('retains unchanged books and nested metadata across equivalent remote refreshes', () => {
+    const saved = {
+      ...localBook,
+      leadActors: ['An Actor'],
+      premiseDecoys: ['One', 'Two'],
+      savedAt: 200,
+    };
+    const remote: LibraryBook = JSON.parse(JSON.stringify(saved));
+    expect(mergeRemoteLibrary([remote], [saved])[0]).toBe(saved);
+    const changed = mergeRemoteLibrary(
+      [{ ...remote, recommendation: 'MOVIE' }],
+      [saved]
+    )[0];
+    expect(changed).not.toBe(saved);
+    expect(changed.recommendation).toBe('MOVIE');
+    expect(changed.leadActors).toBe(saved.leadActors);
+    expect(changed.adaptationComparison).toBe(saved.adaptationComparison);
+    expect(mergeRemoteLibrary(
+      [{ ...remote, leadActors: ['A Different Actor'] }],
+      [saved]
+    )[0].leadActors).toEqual(['A Different Actor']);
+  });
+
   it('only removes an old edition locally after the confirmed remote replacement is visible', () => {
     clearOfflineMutations();
     const old = { ...localBook, recommendation: 'BOOK' as const };
@@ -219,6 +242,55 @@ describe('library refresh merging', () => {
       movieTitle: 'Adapted film',
       movieYear: 2010,
     });
+  });
+
+  it('preserves ISBN priority and first-match ordering across cached work matches', () => {
+    const first = { ...localBook, title: 'Les Misérables', author: 'Victor Hugo' };
+    const exact = { ...first, isbn13: '9780000000002' };
+    const duplicateIsbn = { ...exact, title: 'Another work' };
+    const books = [first, exact, duplicateIsbn];
+    const otherEdition = {
+      isbn13: '9780000000009',
+      title: '  LES MISERABLES! ',
+      author: 'VICTOR HUGO',
+    };
+
+    expect(findExistingLibraryMatch(books, otherEdition)).toBe(first);
+    expect(findExistingLibraryMatch(books, { ...otherEdition, isbn13: exact.isbn13 })).toBe(exact);
+    expect(findExistingLibraryMatch(books, { ...otherEdition, title: 'Another work' })).toBe(
+      duplicateIsbn
+    );
+    expect(findExistingLibraryMatch([exact, first], otherEdition)).toBe(exact);
+    const updated = { ...first, title: 'A new title' };
+    expect(findExistingLibraryMatch([updated], otherEdition)).toBeUndefined();
+    expect(findExistingLibraryMatch(books, otherEdition)).toBe(first);
+  });
+
+  it('normalizes Library identities once per shelf instead of for every candidate', () => {
+    const books = Array.from({ length: 120 }, (_, index) => ({
+      ...localBook,
+      isbn13: `978${String(index).padStart(10, '0')}`,
+      title: `Saved book ${index}`,
+    }));
+    const candidates = Array.from({ length: 20 }, (_, index) => ({
+      isbn13: `979${String(index).padStart(10, '0')}`,
+      title: `Unsaved book ${index}`,
+      author: 'Another author',
+    }));
+    const normalize = jest.spyOn(String.prototype, 'normalize');
+    try {
+      expect(findExistingLibraryMatch(books, books[0])).toBe(books[0]);
+      expect(normalize).not.toHaveBeenCalled();
+      for (const candidate of candidates) {
+        expect(findExistingLibraryMatch(books, candidate)).toBeUndefined();
+      }
+      expect(normalize).toHaveBeenCalledTimes(280);
+      normalize.mockClear();
+      expect(findExistingLibraryMatch(books, books[0])).toBe(books[0]);
+      expect(normalize).not.toHaveBeenCalled();
+    } finally {
+      normalize.mockRestore();
+    }
   });
 
   it('requires complete premise metadata for adaptation practice', () => {

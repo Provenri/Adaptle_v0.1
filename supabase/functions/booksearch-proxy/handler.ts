@@ -34,18 +34,6 @@ function bookIdentity(book: { title: string; author: string }): string {
   return `${normalize(book.title)}|${normalize(book.author)}`;
 }
 
-function sample(items: BookCandidate[], count: number): BookCandidate[] {
-  const remaining = [...items];
-  const selected: BookCandidate[] = [];
-  while (selected.length < count && remaining.length) {
-    const index = Math.floor(Math.random() * remaining.length);
-    selected.push(remaining[index]);
-    remaining[index] = remaining[remaining.length - 1];
-    remaining.pop();
-  }
-  return selected;
-}
-
 function searchTerm(value: string): string {
   return `"*${value.replaceAll('\\', '\\\\').replaceAll('"', '\\"')}*"`;
 }
@@ -95,44 +83,21 @@ export function createBookSearchHandler(service?: Service) {
             400,
           );
         }
-        const candidates: BookCandidate[] = [];
-        const pageSize = 500;
-        for (let offset = 0;; offset += pageSize) {
-          if (offset >= 10_000) throw new Error('Random batch catalogue exceeds supported size');
-          const url = catalogUrl();
-          url.searchParams.set(
-            'select',
-            'isbn13,book_title,author,book_cover_url,google_books_cover_url',
-          );
-          url.searchParams.set('limit', String(pageSize));
-          url.searchParams.set('offset', String(offset));
-          const page = await readItems(url);
-          candidates.push(...page);
-          if (page.length < pageSize) break;
-        }
-        const libraryIsbns = new Set(options.libraryBooks.map((book) => book.isbn13));
-        const libraryIdentities = new Set(options.libraryBooks.map(bookIdentity));
-        const seen = new Set<string>();
-        const eligible = candidates.filter((candidate) => {
-          const hasCover = Boolean(candidate.bookCoverUrl);
-          const inLibrary = libraryIsbns.has(candidate.isbn13) ||
-            libraryIdentities.has(bookIdentity(candidate));
-          if (seen.has(candidate.isbn13)) return false;
-          seen.add(candidate.isbn13);
-          return (options.coverFilter === 'any' || hasCover === (options.coverFilter === 'yes')) &&
-            (options.libraryFilter === 'any' || inLibrary === (options.libraryFilter === 'yes'));
+        const response = await fetch(`${supabaseUrl}/rest/v1/rpc/get_surprise_adaptations`, {
+          method: 'POST',
+          headers: { ...headers, 'Content-Type': 'application/json' },
+          signal: request.signal,
+          body: JSON.stringify({
+            p_exclude_isbns: options.excludeIsbns,
+            p_cover_filter: options.coverFilter,
+            p_library_filter: options.libraryFilter,
+            p_library_isbns: options.libraryBooks.map((book) => book.isbn13),
+            p_library_keys: options.libraryBooks.map(bookIdentity),
+          }),
         });
-        const excluded = new Set(options.excludeIsbns);
-        const picks = sample(eligible.filter((book) => !excluded.has(book.isbn13)), 3);
-        picks.push(...sample(
-          eligible.filter((book) => excluded.has(book.isbn13)),
-          3 - picks.length,
-        ));
-        if (!picks.length) return jsonResponse({ items: [] });
-        const url = catalogUrl();
-        url.searchParams.set('isbn13', `in.(${picks.map((book) => book.isbn13).join(',')})`);
-        items = await readItems(url);
-        items = picks.flatMap((pick) => items.filter((book) => book.isbn13 === pick.isbn13));
+        if (!response.ok) throw new Error(`Surprise selection failed: ${response.status}`);
+        const rows: Record<string, unknown>[] = await response.json();
+        items = rows.map(catalogRowToCandidate);
       } else if (action === 'search') {
         const query = params.get('q')?.trim() ?? '';
         if (query.length < 2 || query.length > 300) {

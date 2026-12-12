@@ -1,5 +1,6 @@
 import * as Haptics from 'expo-haptics';
-import { useMemo, useState } from 'react';
+import { usePathname } from 'expo-router';
+import { memo, useCallback, useMemo, useState } from 'react';
 import { Animated, FlatList, Modal, PanResponder, Pressable, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Svg, { Path, Rect } from 'react-native-svg';
@@ -22,17 +23,38 @@ import {
 } from '@/data/library-data';
 import { useLibraryData } from '@/providers/app-data-provider';
 import { AdaptationPractice } from '@/components/adaptation-practice';
+import { CommonThreadDialog } from '@/components/common-thread-dialog';
+import type { CommonThreadMode } from '@/lib/supabase';
 
 type LibraryFilter = 'ALL' | 'UNRATED' | 'BOOK' | 'MOVIE';
+const LIBRARY_BATCH_SIZE = 12;
 
 export default function LibraryScreen() {
-  const { books, isLibraryLoading, libraryError, removeBook } = useLibraryData();
+  const library = useLibraryData();
+  const pathname = usePathname();
+  return <LibraryContent library={library} active={pathname === '/library'} />;
+}
+
+const LibraryContent = memo(function LibraryContent({
+  library: { books, isLibraryLoading, libraryError, removeBook },
+}: {
+  library: ReturnType<typeof useLibraryData>;
+  active: boolean;
+}) {
   const [filter, setFilter] = useState<LibraryFilter>('ALL');
   const [recommendationIsbn, setRecommendationIsbn] = useState<string | null>(null);
   const [query, setQuery] = useState('');
+  const [visibleCount, setVisibleCount] = useState(LIBRARY_BATCH_SIZE);
   const [searchOpen, setSearchOpen] = useState(false);
   const [viewMode, setViewMode] = useState<'list' | 'grid'>('grid');
   const [listActionsIsbn, setListActionsIsbn] = useState<string | null>(null);
+  const [commonThread, setCommonThread] = useState<{
+    book: LibraryBook;
+    initialMode: CommonThreadMode;
+  } | null>(null);
+  const openCommonThread = useCallback((book: LibraryBook, initialMode: CommonThreadMode) => {
+    setCommonThread({ book, initialMode });
+  }, []);
   const [practiceBook, setPracticeBook] = useState<{
     isbn13: string;
     title: string;
@@ -41,6 +63,30 @@ export default function LibraryScreen() {
     recommendation?: LibraryBook['recommendation'];
     preparedTarget: BookCandidate;
   } | null>(null);
+  const openPractice = useCallback((book: LibraryBook) => {
+    setPracticeBook({
+      isbn13: book.isbn13,
+      title: book.title,
+      author: book.author,
+      tmdbId: book.tmdbId,
+      recommendation: book.recommendation,
+      preparedTarget: {
+        ...book,
+        publicationYear: book.publicationYear ?? null,
+        releaseYear: book.movieYear ?? null,
+        numberOfPages: null,
+        subjects: [],
+        source: 'openlibrary_manual',
+      },
+    });
+  }, []);
+  const changeListMenu = useCallback((isbn13: string, open: boolean) => {
+    setListActionsIsbn(open ? isbn13 : null);
+  }, []);
+  const changeQuery = (value: string) => {
+    if (value !== query) setVisibleCount(LIBRARY_BATCH_SIZE);
+    setQuery(value);
+  };
   const counts = useMemo(
     () => ({
       ALL: books.length,
@@ -53,7 +99,7 @@ export default function LibraryScreen() {
     }),
     [books]
   );
-  const visibleBooks = useMemo(() => {
+  const matchingBooks = useMemo(() => {
     const normalizedQuery = query.trim().toLowerCase();
     return books.filter(
       (book) =>
@@ -61,9 +107,23 @@ export default function LibraryScreen() {
           (filter === 'UNRATED'
             ? !book.recommendation
             : book.recommendation === filter || book.recommendation === 'BOTH')) &&
-        (!normalizedQuery || `${book.title} ${book.author}`.toLowerCase().includes(normalizedQuery))
+        (!normalizedQuery ||
+          `${book.title} ${book.author} ${book.movieTitle ?? ''}`
+            .toLowerCase()
+            .includes(normalizedQuery))
     );
   }, [books, filter, query]);
+  const visibleBooks = useMemo(
+    () => matchingBooks.slice(0, visibleCount),
+    [matchingBooks, visibleCount]
+  );
+  const rows = useMemo(() => {
+    const columns = viewMode === 'grid' ? 3 : 1;
+    return Array.from({ length: Math.ceil(visibleBooks.length / columns) }, (_, index) =>
+      visibleBooks.slice(index * columns, (index + 1) * columns)
+    );
+  }, [visibleBooks, viewMode]);
+  const nextBatchCount = Math.min(LIBRARY_BATCH_SIZE, matchingBooks.length - visibleBooks.length);
   const recommendationBook = books.find((book) => book.isbn13 === recommendationIsbn);
 
   return (
@@ -72,64 +132,34 @@ export default function LibraryScreen() {
         <FlatList
           key={viewMode}
           testID="library-list"
-          numColumns={viewMode === 'grid' ? 3 : 1}
+          initialNumToRender={viewMode === 'grid' ? 3 : 8}
+          maxToRenderPerBatch={viewMode === 'grid' ? 3 : 8}
+          windowSize={7}
           contentContainerStyle={styles.content}
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
-          data={visibleBooks}
-          keyExtractor={(book) => book.isbn13}
-          renderItem={({ item: book }) => {
-            const onPractice = hasPlayableAdaptation(book)
-              ? () =>
-                  setPracticeBook({
-                    isbn13: book.isbn13,
-                    title: book.title,
-                    author: book.author,
-                    tmdbId: book.tmdbId,
-                    recommendation: book.recommendation,
-                    preparedTarget: {
-                      ...book,
-                      publicationYear: book.publicationYear ?? null,
-                      releaseYear: book.movieYear ?? null,
-                      numberOfPages: null,
-                      subjects: [],
-                      source: 'openlibrary_manual',
-                    },
-                  })
-              : undefined;
-            return viewMode === 'grid' ? (
-              <View style={styles.libraryGridItem} testID={`library-book-${book.isbn13}`}>
-                <CompactBookCard
-                  layout="grid"
-                  book={book}
-                  enableArtworkPreview
-                  commonThread
-                  listMenuOpen={listActionsIsbn === book.isbn13}
-                  onListMenuOpenChange={(open) =>
-                    setListActionsIsbn(open ? book.isbn13 : null)
-                  }
-                  premiseAvailable={Boolean(
-                    book.storyPremise?.trim() || hasPlayableAdaptation(book)
-                  )}
-                  onRecommend={() => setRecommendationIsbn(book.isbn13)}
-                  onPractice={onPractice}
-                />
-              </View>
-            ) : (
-              <LibraryBookCard
-                book={book}
-                listMenuOpen={listActionsIsbn === book.isbn13}
-                onListMenuOpenChange={(open) =>
-                  setListActionsIsbn(open ? book.isbn13 : null)
-                }
-                onRecommend={() => setRecommendationIsbn(book.isbn13)}
-                onRemove={() =>
-                  confirmLibraryBookRemoval(book, () => removeBook(book.isbn13))
-                }
-                onPractice={onPractice}
-              />
-            );
+          data={rows}
+          keyExtractor={(row, index) => {
+            // Stable row slots preserve ISBN-keyed cards only within the same row.
+            return viewMode === 'grid' ? `row-${index}` : row[0].isbn13;
           }}
+          renderItem={({ item: row }) => (
+            <View style={viewMode === 'grid' ? styles.libraryGridRow : undefined}>
+              {row.map((book) => (
+                <LibraryShelfItem
+                  key={book.isbn13}
+                  book={book}
+                  viewMode={viewMode}
+                  listMenuOpen={listActionsIsbn === book.isbn13}
+                  onListMenuOpenChange={changeListMenu}
+                  onRecommend={setRecommendationIsbn}
+                  onRemove={removeBook}
+                  onPractice={openPractice}
+                  onCommonThread={openCommonThread}
+                />
+              ))}
+            </View>
+          )}
           ListHeaderComponent={
             <>
               <View style={styles.headingRow}>
@@ -179,7 +209,7 @@ export default function LibraryScreen() {
                     onPress={() => {
                       setListActionsIsbn(null);
                       setSearchOpen((open) => !open);
-                      if (searchOpen) setQuery('');
+                      if (searchOpen) changeQuery('');
                     }}
                     style={({ pressed }) => [styles.libraryViewButton, pressed && styles.pressed]}>
                     <TabFindIcon color="#163C32" size={28} />
@@ -197,6 +227,7 @@ export default function LibraryScreen() {
                     selected={filter === option}
                     onPress={() => {
                       setListActionsIsbn(null);
+                      if (option !== filter) setVisibleCount(LIBRARY_BATCH_SIZE);
                       setFilter(option);
                     }}
                   />
@@ -217,7 +248,7 @@ export default function LibraryScreen() {
                     autoFocus
                     onChangeText={(value) => {
                       setListActionsIsbn(null);
-                      setQuery(value);
+                      changeQuery(value);
                     }}
                     placeholder="Search my shelf…"
                     placeholderTextColor="#60646C"
@@ -229,7 +260,7 @@ export default function LibraryScreen() {
                     accessibilityRole="button"
                     onPress={() => {
                       setListActionsIsbn(null);
-                      setQuery('');
+                      changeQuery('');
                       setSearchOpen(false);
                     }}
                     style={styles.shelfSearchClose}>
@@ -253,12 +284,37 @@ export default function LibraryScreen() {
               <EmptyShelf query={query} filtered={filter !== 'ALL' && books.length > 0} />
             )
           }
+          ListFooterComponent={
+            nextBatchCount > 0 ? (
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => {
+                  setListActionsIsbn(null);
+                  setVisibleCount((count) => count + LIBRARY_BATCH_SIZE);
+                }}
+                style={({ pressed }) => [styles.findShowMoreAction, pressed && styles.pressed]}>
+                <ThemedText type="smallBold" style={styles.dialogSecondaryText}>
+                  Show {nextBatchCount} more
+                </ThemedText>
+              </Pressable>
+            ) : undefined
+          }
         />
 
         <RecommendationDialog
           book={recommendationBook}
           onClose={() => setRecommendationIsbn(null)}
         />
+
+        {commonThread ? (
+          <CommonThreadDialog
+            key={commonThread.book.isbn13}
+            book={commonThread.book}
+            isbn13={commonThread.book.isbn13}
+            initialMode={commonThread.initialMode}
+            onClose={() => setCommonThread(null)}
+          />
+        ) : null}
 
         <Modal
           animationType="slide"
@@ -283,7 +339,7 @@ export default function LibraryScreen() {
       </SafeAreaView>
     </ThemedView>
   );
-}
+}, (previous, next) => !next.active || previous.library === next.library);
 
 function ShelfFilterButton({
   count,
@@ -327,6 +383,54 @@ function ShelfFilterButton({
   );
 }
 
+const LibraryShelfItem = memo(function LibraryShelfItem({
+  book,
+  viewMode,
+  listMenuOpen,
+  onListMenuOpenChange,
+  onRecommend,
+  onRemove,
+  onPractice,
+  onCommonThread,
+}: {
+  book: LibraryBook;
+  viewMode: 'grid' | 'list';
+  listMenuOpen: boolean;
+  onListMenuOpenChange: (isbn13: string, open: boolean) => void;
+  onRecommend: (isbn13: string) => void;
+  onRemove: (isbn13: string) => void;
+  onPractice: (book: LibraryBook) => void;
+  onCommonThread: (book: LibraryBook, initialMode: CommonThreadMode) => void;
+}) {
+  const practice = hasPlayableAdaptation(book) ? () => onPractice(book) : undefined;
+  return viewMode === 'grid' ? (
+    <View style={styles.libraryGridItem} testID={`library-book-${book.isbn13}`}>
+      <CompactBookCard
+        layout="grid"
+        book={book}
+        enableArtworkPreview
+        commonThread
+        onCommonThread={(initialMode) => onCommonThread(book, initialMode)}
+        listMenuOpen={listMenuOpen}
+        onListMenuOpenChange={(open) => onListMenuOpenChange(book.isbn13, open)}
+        premiseAvailable={Boolean(book.storyPremise?.trim() || hasPlayableAdaptation(book))}
+        onRecommend={() => onRecommend(book.isbn13)}
+        onPractice={practice}
+      />
+    </View>
+  ) : (
+    <LibraryBookCard
+      book={book}
+      listMenuOpen={listMenuOpen}
+      onListMenuOpenChange={(open) => onListMenuOpenChange(book.isbn13, open)}
+      onRecommend={() => onRecommend(book.isbn13)}
+      onRemove={() => confirmLibraryBookRemoval(book, () => onRemove(book.isbn13))}
+      onPractice={practice}
+      onCommonThread={(initialMode) => onCommonThread(book, initialMode)}
+    />
+  );
+});
+
 function LibraryBookCard({
   book,
   onRecommend,
@@ -334,6 +438,7 @@ function LibraryBookCard({
   onPractice,
   listMenuOpen,
   onListMenuOpenChange,
+  onCommonThread,
 }: {
   book: LibraryBook;
   onRecommend: () => void;
@@ -341,6 +446,7 @@ function LibraryBookCard({
   onPractice?: () => void;
   listMenuOpen: boolean;
   onListMenuOpenChange: (open: boolean) => void;
+  onCommonThread: (initialMode: CommonThreadMode) => void;
 }) {
   const [translateX] = useState(() => new Animated.Value(0));
   const panResponder = useMemo(
@@ -394,6 +500,7 @@ function LibraryBookCard({
             enableArtworkPreview
             premiseAvailable={Boolean(book.storyPremise?.trim() || hasPlayableAdaptation(book))}
             commonThread
+            onCommonThread={onCommonThread}
             onRecommend={onRecommend}
             onPractice={onPractice}
             listOverflow

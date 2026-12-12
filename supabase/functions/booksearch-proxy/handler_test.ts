@@ -147,21 +147,29 @@ Deno.test('catalogue transport errors are explicit failures, not empty successfu
     }
   });
 });
-Deno.test('random batches fill three distinct cells, avoid previous picks, and backfill small catalogues', async () => {
+Deno.test('random batches use one database request and preserve selected order and full metadata', async () => {
   for (const count of [0, 1, 2, 3, 4, 6]) {
-    const rows = Array.from({ length: count }, (_, index) => ({
+    const rows = Array.from({ length: Math.min(count, 3) }, (_, index) => ({
       ...row,
       isbn13: String(9780000000001 + index),
       book_title: `Book ${index}`,
     }));
-    const excluded = rows.slice(0, 3).map((book) => book.isbn13);
-    await withFetch((input) => {
+    const excluded = ['9780000000099'];
+    let calls = 0;
+    await withFetch((input, init) => {
+      calls++;
       const url = new URL(input.toString());
-      assertEquals(url.pathname, '/rest/v1/find_catalogue_adaptations');
-      const selected = url.searchParams.get('isbn13');
-      return Promise.resolve(
-        Response.json(selected ? rows.filter((book) => selected.includes(book.isbn13)) : rows),
-      );
+      assertEquals(url.pathname, '/rest/v1/rpc/get_surprise_adaptations');
+      assertEquals(init?.method, 'POST');
+      assertEquals(new Headers(init?.headers).get('Authorization'), 'Bearer test-user');
+      assertEquals(JSON.parse(String(init?.body)), {
+        p_exclude_isbns: excluded,
+        p_cover_filter: 'any',
+        p_library_filter: 'any',
+        p_library_isbns: [],
+        p_library_keys: [],
+      });
+      return Promise.resolve(Response.json(rows));
     }, async () => {
       const response = await createBookSearchHandler(service)(
         batchRequest({ excludeIsbns: excluded }),
@@ -169,40 +177,31 @@ Deno.test('random batches fill three distinct cells, avoid previous picks, and b
       assertEquals(response.status, 200);
       const { items } = await response.json();
       const isbns = items.map((book: { isbn13: string }) => book.isbn13);
-      assertEquals(isbns.length, Math.min(3, count));
-      assertEquals(new Set(isbns).size, isbns.length);
-      assertEquals(
-        isbns.filter((isbn: string) => excluded.includes(isbn)).length,
-        Math.max(0, Math.min(3, count) - (count - excluded.length)),
-      );
+      assertEquals(isbns, rows.map((book) => book.isbn13));
+      assertEquals(calls, 1);
+      if (count) assertEquals(items[0].storyPremise, row.story_premise);
     });
   }
 });
 
-Deno.test('batch filters compose cover availability with normalized saved-edition identity', async () => {
-  const rows = [
-    { ...row, book_cover_url: 'https://cover.invalid/book.webp' },
-    { ...row, isbn13: '9780000000002', book_title: 'Other book' },
-    {
-      ...row,
-      isbn13: '9780000000003',
-      book_title: 'Covered book',
-      google_books_cover_url: 'https://cover.invalid/other.webp',
-    },
-  ];
-  await withFetch((input) => {
-    const selected = new URL(input.toString()).searchParams.get('isbn13');
-    return Promise.resolve(
-      Response.json(selected ? rows.filter((book) => selected.includes(book.isbn13)) : rows),
-    );
+Deno.test('batch filters pass normalized saved-edition identities to the database', async () => {
+  await withFetch((_input, init) => {
+    assertEquals(JSON.parse(String(init?.body)), {
+      p_exclude_isbns: [],
+      p_cover_filter: 'yes',
+      p_library_filter: 'yes',
+      p_library_isbns: ['9780000000099'],
+      p_library_keys: ['do androids dream of electric sheep|philip k dick'],
+    });
+    return Promise.resolve(Response.json([row]));
   }, async () => {
     const response = await createBookSearchHandler(service)(batchRequest({
       coverFilter: 'yes',
       libraryFilter: 'yes',
       libraryBooks: [{
         isbn13: '9780000000099',
-        title: 'DO ANDROIDS DREAM OF ELECTRIC SHEEP',
-        author: 'Philip K Dick',
+        title: 'DÓ ANDROIDS DREAM OF ELECTRIC SHEEP?',
+        author: 'Philip K. Dick',
       }],
     }));
     assertEquals((await response.json()).items.map((book: { isbn13: string }) => book.isbn13), [

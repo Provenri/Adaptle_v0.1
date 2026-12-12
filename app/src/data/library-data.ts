@@ -135,15 +135,39 @@ export function hasPlayableAdaptation(
   );
 }
 
+type LibraryMatchIndex = {
+  byIsbn: Map<string, LibraryBook>;
+  byIdentity?: Map<string, LibraryBook>;
+};
+
+// Shelf arrays and their books are immutable; obsolete indexes can be garbage-collected with them.
+const libraryMatchIndexes = new WeakMap<readonly LibraryBook[], LibraryMatchIndex>();
+
 export function findExistingLibraryMatch(
-  books: LibraryBook[],
+  books: readonly LibraryBook[],
   candidate: Pick<BookCandidate, 'isbn13' | 'title' | 'author'>
 ): LibraryBook | undefined {
-  const exact = books.find((book) => book.isbn13 === candidate.isbn13);
+  let index = libraryMatchIndexes.get(books);
+  if (!index) {
+    const byIsbn = new Map<string, LibraryBook>();
+    for (const book of books) {
+      if (!byIsbn.has(book.isbn13)) byIsbn.set(book.isbn13, book);
+    }
+    index = { byIsbn };
+    libraryMatchIndexes.set(books, index);
+  }
+  const exact = index.byIsbn.get(candidate.isbn13);
   if (exact) return exact;
 
-  const identity = normalizeBookIdentity(candidate.title, candidate.author);
-  return books.find((book) => normalizeBookIdentity(book.title, book.author) === identity);
+  if (!index.byIdentity) {
+    const byIdentity = new Map<string, LibraryBook>();
+    for (const book of books) {
+      const identity = normalizeBookIdentity(book.title, book.author);
+      if (!byIdentity.has(identity)) byIdentity.set(identity, book);
+    }
+    index.byIdentity = byIdentity;
+  }
+  return index.byIdentity.get(normalizeBookIdentity(candidate.title, candidate.author));
 }
 
 export function canUpdateSavedBook(

@@ -87,6 +87,7 @@ export function BookPosterCover({
           ]}>
           <Image
             accessibilityLabel={`${movieTitle ?? title} poster`}
+            cachePolicy="memory-disk"
             contentFit="cover"
             onError={() => setPosterFailed(true)}
             source={{ uri: `https://image.tmdb.org/t/p/w342${moviePosterPath}` }}
@@ -114,6 +115,7 @@ export function BookPosterCover({
             ]}>
             <Image
               accessibilityLabel={`${title} book cover`}
+              cachePolicy="memory-disk"
               contentFit="contain"
               onError={() => {
                 setBookCoverFailed(true);

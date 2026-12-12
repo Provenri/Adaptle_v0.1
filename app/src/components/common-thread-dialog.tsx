@@ -1,7 +1,8 @@
 import { useQuery } from '@tanstack/react-query';
 import * as Haptics from 'expo-haptics';
-import { useMemo, useState } from 'react';
-import { Modal, PanResponder, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Image } from 'expo-image';
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Animated, Modal, PanResponder, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
 import { Colors, Depth, Spacing } from '@/constants/theme';
 import {
@@ -68,28 +69,75 @@ export function CommonThreadDialog({
   const threads = useMemo(() => distinctThreadWorks(query.data ?? [], book), [query.data, book]);
   const count = threads.length;
   const currentIndex = Math.min(index, Math.max(0, count - 1));
+  const [dragX] = useState(() => new Animated.Value(0));
+  const prefetched = useRef(new Set<string>());
+  useEffect(() => {
+    const urls = [threads[currentIndex - 1], threads[currentIndex + 1]].flatMap((thread) => {
+      if (!thread) return [];
+      const { partner } = thread;
+      const url = mode === 'BOOK'
+        ? partner.bookCoverUrl
+        : partner.moviePosterPath
+          ? `https://image.tmdb.org/t/p/w342${partner.moviePosterPath}`
+          : null;
+      if (!url || prefetched.current.has(url)) return [];
+      prefetched.current.add(url);
+      return [url];
+    });
+    if (urls.length === 0) return;
+    const reportFailure = (error: unknown) => {
+      urls.forEach((url) => prefetched.current.delete(url));
+      console.warn('Unable to prefetch adjacent Common Thread artwork.', error);
+    };
+    void Image.prefetch(urls, { cachePolicy: 'memory-disk' }).then(
+      (success) => {
+        if (!success) reportFailure(new Error('Artwork prefetch did not complete.'));
+      },
+      reportFailure
+    );
+  }, [currentIndex, mode, threads]);
+  const resetDrag = useCallback(() => {
+    Animated.timing(dragX, {
+      toValue: 0,
+      duration: 120,
+      useNativeDriver: true,
+    }).start();
+  }, [dragX]);
   const pan = useMemo(
     () =>
       PanResponder.create({
         onMoveShouldSetPanResponder: (_event, gesture) =>
           count > 1 &&
-          Math.abs(gesture.dx) > 15 &&
+          Math.abs(gesture.dx) > 8 &&
           Math.abs(gesture.dx) > Math.abs(gesture.dy) * 1.5,
+        onPanResponderGrant: () => dragX.stopAnimation(),
+        onPanResponderMove: (_event, gesture) => {
+          const atBoundary =
+            (currentIndex === 0 && gesture.dx > 0) ||
+            (currentIndex === count - 1 && gesture.dx < 0);
+          dragX.setValue(Math.max(-32, Math.min(32, gesture.dx * (atBoundary ? 0.1 : 0.3))));
+        },
         onPanResponderRelease: (_event, gesture) => {
+          resetDrag();
+          const horizontal = Math.abs(gesture.dx) > Math.abs(gesture.dy) * 1.5;
+          const deliberate = Math.abs(gesture.dx) >= 32 ||
+            (Math.abs(gesture.dx) >= 12 &&
+              Math.abs(gesture.vx) >= 0.35 &&
+              gesture.dx * gesture.vx > 0);
+          if (!horizontal || !deliberate) return;
           const nextIndex =
-            gesture.dx < -50
+            gesture.dx < 0
               ? Math.min(currentIndex + 1, count - 1)
-              : gesture.dx > 50
-                ? Math.max(currentIndex - 1, 0)
-                : currentIndex;
+              : Math.max(currentIndex - 1, 0);
           if (nextIndex === currentIndex) return;
           setIndex(nextIndex);
           void Haptics.selectionAsync().catch((error) =>
             console.warn('Unable to provide Common Thread swipe haptic feedback', error)
           );
         },
+        onPanResponderTerminate: resetDrag,
       }),
-    [count, currentIndex]
+    [count, currentIndex, dragX, resetDrag]
   );
   const thread = threads[currentIndex];
   const detail = thread
@@ -99,12 +147,12 @@ export function CommonThreadDialog({
     : '';
   const partner = thread?.partner;
   const partnerSaved = Boolean(partner && books.some((item) => item.isbn13 === partner.isbn13));
-  const flipArtwork = () => {
+  const flipArtwork = useCallback(() => {
     void Haptics.selectionAsync().catch((error) =>
       console.warn('Unable to provide Common Thread haptic feedback', error)
     );
     setMode((value) => (value === 'BOOK' ? 'MOVIE' : 'BOOK'));
-  };
+  }, []);
 
   return (
     <Modal animationType="fade" transparent visible onRequestClose={onClose}>
@@ -149,24 +197,19 @@ export function CommonThreadDialog({
                     </Pressable>
                   </View>
                 ) : null}
-                <View {...pan.panHandlers} style={styles.pair}>
+                <Animated.View
+                  {...pan.panHandlers}
+                  testID="common-thread-artwork-pair"
+                  style={[styles.pair, { transform: [{ translateX: dragX }] }]}>
                   <ThreadArtwork work={book} mode={mode} onFlip={flipArtwork} />
                   <ThemedText style={styles.connector}>×</ThemedText>
                   <ThreadArtwork
-                    work={{
-                      title: partner.title,
-                      author: partner.author,
-                      genre: partner.genre,
-                      coverTheme: partner.coverTheme,
-                      bookCoverUrl: partner.bookCoverUrl,
-                      bookCoverPublisher: partner.bookCoverPublisher,
-                      movieTitle: partner.movieTitle,
-                      moviePosterPath: partner.moviePosterPath,
-                    }}
+                    key={partner.isbn13}
+                    work={partner}
                     mode={mode}
                     onFlip={flipArtwork}
                   />
-                </View>
+                </Animated.View>
                 <ThemedText type="small" themeColor="textSecondary">
                   Tap either image to flip to {mode === 'BOOK' ? 'movie posters' : 'book covers'}
                 </ThemedText>
@@ -240,7 +283,7 @@ export function CommonThreadDialog({
   );
 }
 
-function ThreadArtwork({
+const ThreadArtwork = memo(function ThreadArtwork({
   work,
   mode,
   onFlip,
@@ -289,7 +332,7 @@ function ThreadArtwork({
       </ThemedText>
     </Pressable>
   );
-}
+});
 
 const styles = StyleSheet.create({
   backdrop: {

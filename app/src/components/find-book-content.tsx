@@ -1,6 +1,6 @@
 import * as Haptics from 'expo-haptics';
 import { useQuery } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Constants from 'expo-constants';
 import {
   ActivityIndicator,
@@ -9,6 +9,7 @@ import {
   PanResponder,
   Pressable,
   ScrollView,
+  type ScrollViewInstance,
   TextInput,
   useWindowDimensions,
   View,
@@ -28,18 +29,18 @@ import {
 } from '@/data/library-data';
 import {
   browseBookCatalog,
-  fetchPopularBooks,
   getSurpriseBooks,
   searchBookCatalog,
-  type PopularBook,
 } from '@/lib/supabase';
 import { useLibraryData } from '@/providers/app-data-provider';
 import { CompactBookCard, LibrarySyncNotice } from '@/components/library-card';
 import { styles } from '@/components/library-styles';
 import { Spacing, TabCapsuleHeight } from '@/constants/theme';
+import { useDailyDiscovery } from '@/hooks/use-daily-discovery';
 
 const DEFAULT_BROWSE_BATCH_SIZE = 50;
 const BROWSE_BATCH_SIZES = [25, 50, 100] as const;
+let cachedPickDateFormatter: Intl.DateTimeFormat | undefined;
 
 export function FindAdaptationContent({
   onAdd,
@@ -56,13 +57,12 @@ export function FindAdaptationContent({
   const [previousSurpriseIsbns, setPreviousSurpriseIsbns] = useState<string[]>([]);
   const insets = useSafeAreaInsets();
   const { width: windowWidth } = useWindowDimensions();
-  const [popularRowWidth, setPopularRowWidth] = useState<number | null>(null);
-  const popularItemWidth =
-    (popularRowWidth ?? windowWidth - Spacing.three * 2 + Spacing.two) / 3;
+  const [dailyRowWidth, setDailyRowWidth] = useState<number | null>(null);
+  const dailyItemWidth =
+    (dailyRowWidth ?? windowWidth - Spacing.three * 2 + Spacing.two) / 3;
   const floatingBottom = Math.max(insets.bottom, 6) + TabCapsuleHeight + Spacing.three;
   const [dismissedResults, setDismissedResults] = useState<Set<string>>(() => new Set());
   const [isSurprising, setIsSurprising] = useState(false);
-  const [popularWindow, setPopularWindow] = useState<'all' | 'week'>('all');
   const [surpriseError, setSurpriseError] = useState<string | null>(null);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [coverFilter, setCoverFilter] = useState<FilterChoice>('any');
@@ -93,12 +93,12 @@ export function FindAdaptationContent({
   const results = (bestSearchMatch ? [bestSearchMatch] : []).filter(
     (candidate) => !dismissedResults.has(candidate.isbn13) && matchesFilters(candidate)
   );
-  const popularQuery = useQuery({
-    queryKey: ['popular-adaptations', popularWindow],
-    queryFn: ({ signal }) => fetchPopularBooks(popularWindow === 'week' ? 7 : null, signal),
-    staleTime: 15 * 60 * 1000,
-  });
-  const popularBooks = (popularQuery.data ?? []).filter(matchesFilters);
+  const dailyQuery = useDailyDiscovery();
+  const dailyBooks = (dailyQuery.snapshot?.books ?? []).filter(matchesFilters);
+  const dailyScroll = useRef<ScrollViewInstance>(null);
+  useEffect(() => {
+    dailyScroll.current?.scrollTo({ x: 0, animated: false });
+  }, [dailyQuery.snapshot?.pickDate]);
   const activeFilterCount =
     Number(coverFilter !== 'any') +
     Number(libraryFilter !== 'any') +
@@ -121,9 +121,12 @@ export function FindAdaptationContent({
   const visibleResults = showingBrowseResults
     ? browseResults
     : results;
-  const popularTitle = popularBooks.some((book) => book.rankingSource === 'organic')
-    ? 'Popular on Adaptle'
-    : 'Getting started';
+  const snapshotDate = dailyQuery.snapshot?.pickDate;
+  const dailyTitle = snapshotDate && !dailyQuery.current
+    ? `Picks · ${formatCachedPickDate(snapshotDate)}`
+    : "Today's picks";
+  const dailyUnavailable = dailyQuery.isError || dailyQuery.fetchStatus === 'paused';
+  const dailyJustAdded = dailyBooks.some((book) => book.isbn13 === addedIsbn);
 
   const submitSearch = () => {
     if (query.trim().length < 2) return;
@@ -137,37 +140,19 @@ export function FindAdaptationContent({
     setSubmittedQuery(query.trim());
   };
 
-  const showSurpriseBook = async () => {
-    setIsSurprising(true);
-    setSurpriseError(null);
-    try {
-      const candidates = await getSurpriseBooks({
-        excludeIsbns: previousSurpriseIsbns,
-        coverFilter,
-        libraryFilter,
-        libraryBooks:
-          libraryFilter === 'any'
-            ? []
-            : books.map(({ isbn13, title, author }) => ({
-                isbn13,
-                title,
-                author,
-              })),
-      });
-      setSurpriseResults(candidates);
-      setPreviousSurpriseIsbns(candidates.map((candidate) => candidate.isbn13));
-      if (candidates.length) {
-        setDismissedResults(new Set());
-        setSubmittedQuery('');
-      } else {
-        setSurpriseError('No surprise adaptation is available right now.');
-      }
-    } catch (error) {
-      setSurpriseError(error instanceof Error ? error.message : 'Surprise search failed.');
-    } finally {
-      setIsSurprising(false);
-    }
-  };
+  const showSurpriseBook = () =>
+    loadSurpriseResults({
+      books,
+      previousSurpriseIsbns,
+      coverFilter,
+      libraryFilter,
+      setIsSurprising,
+      setSurpriseError,
+      setSurpriseResults,
+      setPreviousSurpriseIsbns,
+      setDismissedResults,
+      setSubmittedQuery,
+    });
 
   const closeSearch = () => {
     setQuery('');
@@ -374,60 +359,70 @@ export function FindAdaptationContent({
             </View>
           ) : null}
           {!showingBrowseResults ? (
-            <View style={[styles.popularSection, styles.findSection]}>
-              <View style={styles.popularHeadingRow}>
-                <ThemedText type="default" style={styles.popularHeading}>
-                  {popularTitle}
+            <View testID="daily-picks-section" style={[styles.popularSection, styles.findSection]}>
+              <View style={[styles.popularHeadingRow, styles.dailyHeadingRow]}>
+                <ThemedText
+                  type="default"
+                  accessibilityLabel={snapshotDate && !dailyQuery.current ? `Picks from ${snapshotDate}` : undefined}
+                  accessibilityHint="A shared selection of six adaptations, refreshed every day."
+                  style={styles.popularHeading}>
+                  {dailyTitle}
                 </ThemedText>
-                <View style={styles.popularWindowControl}>
-                  {(['all', 'week'] as const).map((window) => (
-                    <Pressable
-                      key={window}
-                      accessibilityRole="button"
-                      accessibilityState={{ selected: popularWindow === window }}
-                      onPress={() => setPopularWindow(window)}
-                      style={[
-                        styles.popularWindowButton,
-                        popularWindow === window && styles.popularWindowButtonSelected,
-                      ]}>
-                      <ThemedText
-                        type="smallBold"
-                        style={
-                          popularWindow === window
-                            ? styles.popularWindowTextSelected
-                            : styles.popularWindowText
-                        }>
-                        {window === 'all' ? 'All time' : 'This week'}
-                      </ThemedText>
-                    </Pressable>
-                  ))}
-                </View>
+                {dailyUnavailable ? (
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="Retry daily picks"
+                    accessibilityHint={dailyQuery.error instanceof Error ? dailyQuery.error.message : 'Today’s selection could not be loaded.'}
+                    style={styles.dailyRetry}
+                    onPress={() => void dailyQuery.refetch()}>
+                    <ThemedText type="small" style={styles.dailyRefreshHint}>
+                      {dailyQuery.fetchStatus === 'paused' ? 'Offline · Retry' : 'Unavailable · Retry'}
+                    </ThemedText>
+                  </Pressable>
+                ) : (
+                  <ThemedText
+                    type="small"
+                    accessibilityLiveRegion={dailyJustAdded ? 'polite' : undefined}
+                    style={styles.dailyRefreshHint}>
+                    {dailyJustAdded
+                      ? 'Added to Library'
+                      : dailyQuery.snapshot && !dailyQuery.current
+                        ? 'Refreshing…'
+                        : 'New picks every day'}
+                  </ThemedText>
+                )}
               </View>
-              {popularQuery.isPending ? (
-                <ActivityIndicator color="#117579" size="small" />
-              ) : popularQuery.isError ? (
-                <ThemedText accessibilityRole="alert" type="small" style={styles.errorText}>
-                  {popularQuery.error instanceof Error
-                    ? popularQuery.error.message
-                    : 'Recommendations are unavailable.'}
+              {!dailyQuery.snapshot ? (
+                dailyQuery.isError || dailyQuery.fetchStatus === 'paused' ? (
+                  <ThemedText accessibilityRole="alert" type="small" style={styles.errorText}>
+                    {dailyQuery.error instanceof Error
+                      ? dailyQuery.error.message
+                      : "Today's picks are unavailable offline."}
+                  </ThemedText>
+                ) : <ActivityIndicator color="#117579" size="small" />
+              ) : dailyBooks.length === 0 ? (
+                <ThemedText type="small" themeColor="textSecondary">
+                  {dailyQuery.snapshot.books.length > 0
+                    ? 'No daily picks match these filters.'
+                    : 'No daily picks are available yet.'}
                 </ThemedText>
               ) : (
                 <ScrollView
+                  ref={dailyScroll}
                   horizontal
-                  onLayout={(event) => setPopularRowWidth(event.nativeEvent.layout.width)}
+                  onLayout={(event) => setDailyRowWidth(event.nativeEvent.layout.width)}
                   style={styles.findHorizontalScroll}
                   contentContainerStyle={styles.findHorizontalRow}
                   keyboardShouldPersistTaps="handled"
                   showsHorizontalScrollIndicator={false}
-                  testID="popular-books-list">
-                  {popularBooks.map((book) => {
+                  testID="daily-books-list">
+                  {dailyBooks.map((book) => {
                     const savedBook = findExistingLibraryMatch(books, book);
                     return (
                       <View
                         key={book.isbn13}
-                        style={[styles.libraryGridItem, { width: popularItemWidth }]}>
-                        <PopularBookCard
-                          added={addedIsbn === book.isbn13}
+                        style={[styles.libraryGridItem, { width: dailyItemWidth }]}>
+                        <DailyPickCard
                           savedBook={savedBook}
                           pendingUpdate={
                             Boolean(savedBook && pendingUpdateIsbns.includes(savedBook.isbn13)) ||
@@ -579,6 +574,70 @@ export function FindAdaptationContent({
   );
 }
 
+function formatCachedPickDate(pickDate: string): string {
+  cachedPickDateFormatter ??= new Intl.DateTimeFormat('en', {
+    month: 'short',
+    day: 'numeric',
+    timeZone: 'UTC',
+  });
+  return cachedPickDateFormatter.format(new Date(`${pickDate}T12:00:00Z`));
+}
+
+// Keep try/finally outside the render function so React Compiler can optimize Find.
+async function loadSurpriseResults({
+  books,
+  previousSurpriseIsbns,
+  coverFilter,
+  libraryFilter,
+  setIsSurprising,
+  setSurpriseError,
+  setSurpriseResults,
+  setPreviousSurpriseIsbns,
+  setDismissedResults,
+  setSubmittedQuery,
+}: {
+  books: LibraryBook[];
+  previousSurpriseIsbns: string[];
+  coverFilter: FilterChoice;
+  libraryFilter: FilterChoice;
+  setIsSurprising: (busy: boolean) => void;
+  setSurpriseError: (message: string | null) => void;
+  setSurpriseResults: (candidates: BookCandidate[]) => void;
+  setPreviousSurpriseIsbns: (isbns: string[]) => void;
+  setDismissedResults: (dismissed: Set<string>) => void;
+  setSubmittedQuery: (query: string) => void;
+}) {
+  setIsSurprising(true);
+  setSurpriseError(null);
+  try {
+    const candidates = await getSurpriseBooks({
+      excludeIsbns: previousSurpriseIsbns,
+      coverFilter,
+      libraryFilter,
+      libraryBooks:
+        libraryFilter === 'any'
+          ? []
+          : books.map(({ isbn13, title, author }) => ({
+              isbn13,
+              title,
+              author,
+            })),
+    });
+    setSurpriseResults(candidates);
+    setPreviousSurpriseIsbns(candidates.map((candidate) => candidate.isbn13));
+    if (candidates.length) {
+      setDismissedResults(new Set());
+      setSubmittedQuery('');
+    } else {
+      setSurpriseError('No surprise adaptation is available right now.');
+    }
+  } catch (error) {
+    setSurpriseError(error instanceof Error ? error.message : 'Surprise search failed.');
+  } finally {
+    setIsSurprising(false);
+  }
+}
+
 type FilterChoice = 'any' | 'yes' | 'no';
 
 export function filterFindCandidate(
@@ -588,11 +647,10 @@ export function filterFindCandidate(
   library: FilterChoice
 ) {
   const hasCover = Boolean(candidate.bookCoverUrl);
+  if (cover !== 'any' && (cover === 'yes' ? !hasCover : hasCover)) return false;
+  if (library === 'any') return true;
   const inLibrary = Boolean(findExistingLibraryMatch(libraryBooks, candidate));
-  return (
-    (cover === 'any' || (cover === 'yes' ? hasCover : !hasCover)) &&
-    (library === 'any' || (library === 'yes' ? inLibrary : !inLibrary))
-  );
+  return library === 'yes' ? inLibrary : !inLibrary;
 }
 
 export function limitFindCandidates(
@@ -688,21 +746,19 @@ function FilterIcon({ active }: { active: boolean }) {
   );
 }
 
-function PopularBookCard({
+function DailyPickCard({
   book,
   savedBook,
   pendingUpdate,
   onAdd,
-  added,
 }: {
-  book: PopularBook;
+  book: BookCandidate;
   savedBook?: LibraryBook;
   pendingUpdate: boolean;
   onAdd: () => void;
-  added: boolean;
 }) {
   return (
-    <View style={styles.popularCard} testID={`popular-book-${book.isbn13}`}>
+    <View style={styles.popularCard} testID={`daily-book-${book.isbn13}`}>
       <DiscoveryCard
         layout="grid"
         candidate={book}
@@ -716,22 +772,6 @@ function PopularBookCard({
           />
         }
       />
-      {added ? (
-        <View style={styles.addedNoticeRow}>
-          <ThemedText
-            accessibilityLiveRegion="polite"
-            type="small"
-            themeColor="textSecondary"
-            style={styles.findNoticeText}>
-            Added to Library
-          </ThemedText>
-        </View>
-      ) : null}
-      <ThemedText type="small" themeColor="textSecondary" style={styles.popularCount}>
-        {book.readerCount
-          ? `${book.readerCount} ${book.readerCount === 1 ? 'reader' : 'readers'}`
-          : 'Adaptle pick'}
-      </ThemedText>
     </View>
   );
 }

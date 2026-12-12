@@ -6,6 +6,7 @@ import { CompactWorkSummary } from '@/components/compact-work-summary';
 import { BookPosterCover } from '@/components/book-poster-cover';
 import { ThemedText } from '@/components/themed-text';
 import type { LibraryBook, Recommendation } from '@/data/library-data';
+import type { CommonThreadMode } from '@/lib/supabase';
 import { useLibraryData } from '@/providers/app-data-provider';
 import { recommendationColors, styles } from './library-styles';
 import { AdaptationComparisonDialog, PremiseDialog } from './premise-dialog';
@@ -164,6 +165,7 @@ export function CompactBookCard({
   onListMenuOpenChange,
   enableArtworkPreview = false,
   commonThread = false,
+  onCommonThread,
 }: {
   book: Pick<
     LibraryBook,
@@ -197,6 +199,7 @@ export function CompactBookCard({
   onListMenuOpenChange?: (open: boolean) => void;
   enableArtworkPreview?: boolean;
   commonThread?: boolean;
+  onCommonThread?: (initialMode: CommonThreadMode) => void;
 }) {
   const [premiseOpen, setPremiseOpen] = useState(false);
   const [commonThreadOpen, setCommonThreadOpen] = useState(false);
@@ -549,7 +552,8 @@ export function CompactBookCard({
                   void Haptics.selectionAsync().catch((error) =>
                     console.warn('Unable to provide Common Thread haptic feedback', error)
                   );
-                  setCommonThreadOpen(true);
+                  if (onCommonThread) onCommonThread(previewShowsBook ? 'BOOK' : 'MOVIE');
+                  else setCommonThreadOpen(true);
                 }}
                 style={({ pressed }) => [
                   styles.libraryActionMenuRow,
@@ -576,7 +580,7 @@ export function CompactBookCard({
           onClose={() => setPremiseOpen(false)}
         />
       ) : null}
-      {commonThreadOpen && book.isbn13 ? (
+      {!onCommonThread && commonThreadOpen && book.isbn13 ? (
         <CommonThreadDialog
           book={book}
           isbn13={book.isbn13}
@@ -601,58 +605,60 @@ export function CompactBookCard({
         transparent
         visible={artworkPreviewOpen}
         onRequestClose={() => setArtworkPreviewOpen(false)}>
-        <Pressable
-          accessibilityLabel={`Close artwork preview for ${book.title}`}
-          accessibilityRole="button"
-          onPress={() => setArtworkPreviewOpen(false)}
-          style={styles.libraryArtworkPreviewBackdrop}>
-          <View
-            accessibilityLabel={`Artwork preview for ${book.title}`}
-            accessibilityViewIsModal
-            testID={`artwork-preview-${book.isbn13 ?? book.title}`}
-            style={styles.libraryArtworkPreviewDialog}>
-            <BookPosterCover
-              title={book.title}
-              moviePosterPath={book.moviePosterPath}
-              movieTitle={book.movieTitle}
-              bookCoverUrl={book.bookCoverUrl}
-              bookCoverPublisher={book.bookCoverPublisher}
-              showBookCover={showBookCover}
-              interactive={false}
-              showFlipHint={false}
-              showAttribution
-              width={240}
-            />
-            <View style={styles.libraryArtworkPreviewDetails}>
-              <ThemedText type="smallBold" style={styles.libraryArtworkPreviewMedium}>
-                {previewShowsBook ? 'Book' : 'Movie'}
-              </ThemedText>
-              <ThemedText type="smallBold" style={styles.libraryArtworkPreviewTitle}>
-                {previewShowsBook ? book.title : book.movieTitle ?? book.title}
-              </ThemedText>
-              {previewShowsBook ? (
-                book.author || book.publicationYear ? (
-                  <ThemedText type="small" style={styles.libraryArtworkPreviewMetadata}>
-                    {[book.author, book.publicationYear].filter(Boolean).join(' · ')}
-                  </ThemedText>
-                ) : null
-              ) : book.director || book.movieYear ? (
-                <ThemedText type="small" style={styles.libraryArtworkPreviewMetadata}>
-                  {[book.director, book.movieYear].filter(Boolean).join(' · ')}
+        {artworkPreviewOpen ? (
+          <Pressable
+            accessibilityLabel={`Close artwork preview for ${book.title}`}
+            accessibilityRole="button"
+            onPress={() => setArtworkPreviewOpen(false)}
+            style={styles.libraryArtworkPreviewBackdrop}>
+            <View
+              accessibilityLabel={`Artwork preview for ${book.title}`}
+              accessibilityViewIsModal
+              testID={`artwork-preview-${book.isbn13 ?? book.title}`}
+              style={styles.libraryArtworkPreviewDialog}>
+              <BookPosterCover
+                title={book.title}
+                moviePosterPath={book.moviePosterPath}
+                movieTitle={book.movieTitle}
+                bookCoverUrl={book.bookCoverUrl}
+                bookCoverPublisher={book.bookCoverPublisher}
+                showBookCover={showBookCover}
+                interactive={false}
+                showFlipHint={false}
+                showAttribution
+                width={240}
+              />
+              <View style={styles.libraryArtworkPreviewDetails}>
+                <ThemedText type="smallBold" style={styles.libraryArtworkPreviewMedium}>
+                  {previewShowsBook ? 'Book' : 'Movie'}
                 </ThemedText>
-              ) : null}
+                <ThemedText type="smallBold" style={styles.libraryArtworkPreviewTitle}>
+                  {previewShowsBook ? book.title : book.movieTitle ?? book.title}
+                </ThemedText>
+                {previewShowsBook ? (
+                  book.author || book.publicationYear ? (
+                    <ThemedText type="small" style={styles.libraryArtworkPreviewMetadata}>
+                      {[book.author, book.publicationYear].filter(Boolean).join(' · ')}
+                    </ThemedText>
+                  ) : null
+                ) : book.director || book.movieYear ? (
+                  <ThemedText type="small" style={styles.libraryArtworkPreviewMetadata}>
+                    {[book.director, book.movieYear].filter(Boolean).join(' · ')}
+                  </ThemedText>
+                ) : null}
+              </View>
+              <Pressable
+                accessibilityLabel={`Close enlarged artwork for ${book.title}`}
+                accessibilityRole="button"
+                onPress={() => setArtworkPreviewOpen(false)}
+                style={styles.dialogClose}>
+                <ThemedText type="smallBold" style={styles.dialogSecondaryText}>
+                  Close
+                </ThemedText>
+              </Pressable>
             </View>
-            <Pressable
-              accessibilityLabel={`Close enlarged artwork for ${book.title}`}
-              accessibilityRole="button"
-              onPress={() => setArtworkPreviewOpen(false)}
-              style={styles.dialogClose}>
-              <ThemedText type="smallBold" style={styles.dialogSecondaryText}>
-                Close
-              </ThemedText>
-            </Pressable>
-          </View>
-        </Pressable>
+          </Pressable>
+        ) : null}
       </Modal>
     </>
   );
