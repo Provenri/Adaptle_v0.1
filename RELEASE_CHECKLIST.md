@@ -32,6 +32,7 @@ Verify:
 - Sample the daily and library-practice choices across several genres and verify all three premises are similarly specific, close in length/style, and not obvious cross-genre outliers.
 - Confirm the second-pass decoy review has no known synonymous-answer cases in today's five rounds; reject and regenerate any ambiguous pair before release.
 - Today's `common_thread_pairs` row exists and references published books.
+- Apply `20261212090000_add_book_connections.sql` and `20261212100000_show_all_book_connections.sql` before deploying a client with the Library Common Thread action. After adding catalogue books, run `generate-connections` (dry run, fills only missing slots), review `seeding/out/book-connections-human.md`, then `upload-connections`. Verify the report's coverage table shows every playable book with at least one Book and one Movie connection, and spot-check `get_book_connections` for a released and an unreleased book.
 - Apply and verify `20261128180000_add_daily_puzzle_rpc.sql` on the target Supabase project before deploying a client that calls `get_daily_puzzle`; verify an authenticated call returns today's five books and bonus pair.
 - Apply and verify `20261128210000_add_popular_books.sql` before deploying the Popular on Adaptle recommendation row; verify curated fallback and authenticated aggregate ranking.
 - Apply and verify `20261128220000_add_practice_scores.sql` before deploying practice points in Profile totals; verify RLS for personal practice history.

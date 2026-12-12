@@ -117,7 +117,7 @@ Players choose what both works share out of **3 choices** across `The Setting`, 
 The app has four tabs:
 
 - **Play:** A daily welcome opens five premise rounds and the Common Thread bonus. Each answer reveals the result inline; regular-round reveals offer a Library save. The scorecard shows the 18-point total, breakdown, streak, and saved count, and can be shared as an image or, where image sharing is unavailable, as text.
-- **Library:** Saved books appear in list or grid view. Users can search, filter by All, Unrated, Book, or Movie, set an optional Book, Movie, or Both recommendation, preview premises, practise an adaptation, remove books, and reorder the list. Reading statuses are no longer used.
+- **Library:** Saved books appear in list or grid view. Users can search, filter by All, Unrated, Book, or Movie, set an optional Book, Movie, or Both recommendation, preview premises, practise an adaptation, reveal a Book or Movie Common Thread to another catalogue book (and save it), remove books, and reorder the list. Reading statuses are no longer used.
 - **Find:** Search the published playable catalogue by title, author, or film title; at most one best match is shown, with exact book-title matches preferred over exact film-title matches. Surprise and Popular offer additional discovery. Results can be saved to the Library.
 - **Profile:** Shows the guest alias, daily and practice points, completed puzzles, streak, user ID, and links to Privacy, Contact, and Impressum.
 
@@ -131,6 +131,7 @@ The following is an overview, not an exhaustive schema; the migrations in [supab
 
 - **`catalog_items`:** Book and adaptation metadata, artwork paths, hints, correct and tailored false premises, and optional publication schedule.
 - **`common_thread_pairs`:** Scheduled work pairs, the correct connection, and decoys.
+- **`book_connections`:** Up to three ranked Common Thread partners per book and mode (`BOOK` for book-to-book, `MOVIE` for movie-to-movie) with a category and short detail. Service-role only; the `get_book_connections` RPC returns the best partner per mode for any catalogue book, released or scheduled, using Find's catalogue visibility (including pairs that are also a future daily bonus). Seeded offline with `generate-connections` (dry-run report) and `upload-connections`; LLM prompts use only our own catalogue fields, never TMDB text.
 - **`user_library`:** A user's saved ISBNs and save timestamps. The former reading-status column was removed.
 - **`library_recommendations`:** Optional per-user Book, Movie, or Both recommendations, associated with saved entries.
 - **`daily_scores` and `practice_scores`:** User-owned daily results and completed practice scores.

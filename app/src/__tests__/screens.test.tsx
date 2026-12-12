@@ -232,6 +232,50 @@ jest.mock('@/lib/supabase', () => ({
     async () =>
       'A weary hunter questions what it means to be human while pursuing dangerous replicants.'
   ),
+  fetchBookCommonThreads: jest.fn(async () => ({
+    BOOK: {
+      category: 'The Author',
+      detail: 'Written by Thomas Harris',
+      partner: {
+        isbn13: '9780312924584',
+        title: 'The Silence of the Lambs',
+        author: 'Thomas Harris',
+        genre: 'Thriller',
+        coverTheme: 'thriller_navy',
+        numberOfPages: null,
+        publicationYear: 1988,
+        subjects: [],
+        source: 'openlibrary_manual',
+        inCatalog: true,
+        hasAdaptation: true,
+        tmdbId: 274,
+        movieTitle: 'The Silence of the Lambs',
+        releaseYear: 1991,
+        moviePosterPath: '/silence.jpg',
+      },
+    },
+    MOVIE: {
+      category: 'The Director',
+      detail: 'Directed by Michael Mann',
+      partner: {
+        isbn13: '9780000000949',
+        title: 'Heat Book',
+        author: 'Someone Else',
+        genre: 'Crime',
+        coverTheme: 'thriller_navy',
+        numberOfPages: null,
+        publicationYear: 1995,
+        subjects: [],
+        source: 'openlibrary_manual',
+        inCatalog: true,
+        hasAdaptation: true,
+        tmdbId: 949,
+        movieTitle: 'Heat',
+        releaseYear: 1995,
+        moviePosterPath: '/heat.jpg',
+      },
+    },
+  })),
   fetchCatalogAdaptationPreview: jest.fn(async () => ({
     storyPremise:
       'A weary hunter questions what it means to be human while pursuing dangerous replicants.',
@@ -2253,6 +2297,67 @@ describe('compact recommendation heart', () => {
     expect(grid.queryByText('REMIX')).toBeNull();
     expect(Haptics.selectionAsync).toHaveBeenCalledTimes(2);
     await fireEvent.press(grid.getByRole('button', { name: 'Close adaptation comparison' }));
+  });
+
+  it('opens Common Thread on the card face, switches modes and saves the partner', async () => {
+    const card = (
+      <CompactBookCard
+        layout="grid"
+        commonThread
+        book={{
+          isbn13: '9781440657795',
+          title: 'Red Dragon',
+          author: 'Thomas Harris',
+          movieTitle: 'Manhunter',
+          moviePosterPath: '/manhunter.jpg',
+          bookCoverUrl: 'https://example.invalid/red-dragon.jpg',
+        }}
+        premiseAvailable
+      />
+    );
+    const screen = await render(card, { wrapper: AppDataProvider });
+    await fireEvent.press(screen.getByRole('button', { name: 'More actions for Red Dragon' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Common Thread for Red Dragon' }));
+    expect(await screen.findByText('Directed by Michael Mann')).toBeTruthy();
+    expect(screen.getByRole('header')).toHaveTextContent('Movie thread');
+    expect(screen.getByText('Heat')).toBeTruthy();
+    expect(screen.getByRole('radio', { name: 'Movie thread' }).props.accessibilityState.selected).toBe(
+      true
+    );
+
+    await fireEvent.press(screen.getByRole('radio', { name: 'Book thread' }));
+    expect(screen.getByRole('header')).toHaveTextContent('Book thread');
+    expect(screen.getByText('Written by Thomas Harris')).toBeTruthy();
+    await fireEvent.press(
+      screen.getByRole('button', { name: 'Save The Silence of the Lambs to Library' })
+    );
+    expect(
+      screen.getByRole('button', { name: 'The Silence of the Lambs is in your Library' }).props
+        .accessibilityState.disabled
+    ).toBe(true);
+    await fireEvent.press(screen.getByRole('button', { name: 'Close Common Thread' }));
+    expect(screen.queryByText('Written by Thomas Harris')).toBeNull();
+
+    await fireEvent.press(screen.getByRole('button', { name: 'Show book cover for Red Dragon' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'More actions for Red Dragon' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Common Thread for Red Dragon' }));
+    expect(screen.getByRole('header')).toHaveTextContent('Book thread');
+    expect(await screen.findByText('Written by Thomas Harris')).toBeTruthy();
+  });
+
+  it('shows an unavailable state when a book has no visible Common Thread', async () => {
+    jest.mocked(supabaseModule.fetchBookCommonThreads).mockResolvedValueOnce({});
+    const screen = await render(
+      <CompactBookCard
+        layout="grid"
+        commonThread
+        book={{ isbn13: '9780000000001', title: 'Lonely', movieTitle: 'Lonely', moviePosterPath: null }}
+      />,
+      { wrapper: AppDataProvider }
+    );
+    await fireEvent.press(screen.getByRole('button', { name: 'More actions for Lonely' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Common Thread for Lonely' }));
+    expect(await screen.findByText('No movie thread is available yet.')).toBeTruthy();
   });
 
   it('keeps the right-side controls compact without shrinking their touch targets', async () => {

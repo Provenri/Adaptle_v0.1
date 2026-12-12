@@ -4,7 +4,12 @@ import { localStorage } from './local-storage';
 
 const QUERY_CACHE_KEY = 'query-cache-v2';
 let persistTimer: ReturnType<typeof setTimeout> | null = null;
-const CACHEABLE_PREFIXES = ['daily-puzzle', 'adaptation-practice', 'catalogue-search'] as const;
+const CACHEABLE_PREFIXES = [
+  'daily-puzzle',
+  'adaptation-practice',
+  'catalogue-search',
+  'book-common-threads',
+] as const;
 
 export const queryClient = new QueryClient({
   defaultOptions: {

@@ -579,6 +579,45 @@ type PopularBookRow = {
   reader_count: number | null;
 };
 
+type CatalogBookRow = Omit<PopularBookRow, 'source' | 'reader_count'>;
+
+function mapCatalogBookRow(row: CatalogBookRow): BookCandidate {
+  return {
+    isbn13: row.isbn13,
+    title: row.book_title,
+    author: row.author,
+    publicationYear: row.publication_year,
+    genre: row.genre,
+    coverTheme: row.cover_theme,
+    bookCoverUrl: row.book_cover_url ?? row.google_books_cover_url,
+    bookCoverPublisher: row.book_cover_publisher,
+    numberOfPages: null,
+    subjects: [],
+    source: 'openlibrary_manual',
+    inCatalog: true,
+    hasAdaptation: Boolean(row.tmdb_id && row.movie_title),
+    tmdbId: row.tmdb_id ?? undefined,
+    movieTitle: row.movie_title ?? undefined,
+    releaseYear: row.release_year,
+    moviePosterPath: row.movie_poster_path,
+    director: row.director ?? undefined,
+    leadActors: Array.isArray(row.lead_actors) ? row.lead_actors : undefined,
+    leadCharacters: Array.isArray(row.lead_characters) ? row.lead_characters : undefined,
+    leadProfilePaths: readProfilePaths(row.lead_profile_paths),
+    leadActorGenders: readGenders(row.lead_actor_genders),
+    settingHint: row.setting_hint ?? undefined,
+    characterHint: row.character_hint ?? undefined,
+    storyPremise: row.story_premise ?? undefined,
+    premiseShort: row.premise_short ?? undefined,
+    premiseDecoys: Array.isArray(row.premise_decoys)
+      ? row.premise_decoys.filter((value): value is string => typeof value === 'string')
+      : undefined,
+    premiseKeywords: Array.isArray(row.premise_keywords)
+      ? row.premise_keywords.filter((value): value is string => typeof value === 'string')
+      : undefined,
+  };
+}
+
 export async function fetchPopularBooks(
   periodDays: number | null,
   signal?: AbortSignal
@@ -596,42 +635,50 @@ export async function fetchPopularBooks(
 
   return ((data ?? []) as PopularBookRow[])
     .map((row): PopularBook => ({
-      isbn13: row.isbn13,
-      title: row.book_title,
-      author: row.author,
-      publicationYear: row.publication_year,
-      genre: row.genre,
-      coverTheme: row.cover_theme,
-      bookCoverUrl: row.book_cover_url ?? row.google_books_cover_url,
-      bookCoverPublisher: row.book_cover_publisher,
-      numberOfPages: null,
-      subjects: [],
-      source: 'openlibrary_manual',
-      inCatalog: true,
-      hasAdaptation: Boolean(row.tmdb_id && row.movie_title),
-      tmdbId: row.tmdb_id ?? undefined,
-      movieTitle: row.movie_title ?? undefined,
-      releaseYear: row.release_year,
-      moviePosterPath: row.movie_poster_path,
-      director: row.director ?? undefined,
-      leadActors: Array.isArray(row.lead_actors) ? row.lead_actors : undefined,
-      leadCharacters: Array.isArray(row.lead_characters) ? row.lead_characters : undefined,
-      leadProfilePaths: readProfilePaths(row.lead_profile_paths),
-      leadActorGenders: readGenders(row.lead_actor_genders),
-      settingHint: row.setting_hint ?? undefined,
-      characterHint: row.character_hint ?? undefined,
-      storyPremise: row.story_premise ?? undefined,
-      premiseShort: row.premise_short ?? undefined,
-      premiseDecoys: Array.isArray(row.premise_decoys)
-        ? row.premise_decoys.filter((value): value is string => typeof value === 'string')
-        : undefined,
-      premiseKeywords: Array.isArray(row.premise_keywords)
-        ? row.premise_keywords.filter((value): value is string => typeof value === 'string')
-        : undefined,
+      ...mapCatalogBookRow(row),
       rankingSource: row.source === 'organic' ? 'organic' : 'curated',
       readerCount: typeof row.reader_count === 'number' ? row.reader_count : null,
     }))
     .filter(hasPlayableAdaptation);
+}
+
+export type CommonThreadMode = 'BOOK' | 'MOVIE';
+
+export type CommonThreadConnection = {
+  category: string;
+  detail: string;
+  partner: BookCandidate;
+};
+
+export type BookCommonThreads = Partial<Record<CommonThreadMode, CommonThreadConnection>>;
+
+type BookConnectionRow = CatalogBookRow & {
+  mode: string;
+  connection_category: string;
+  connection_detail: string;
+};
+
+export async function fetchBookCommonThreads(
+  isbn13: string,
+  signal?: AbortSignal
+): Promise<BookCommonThreads> {
+  const supabase = getSupabaseClient();
+  if (!supabase) throw new Error('Supabase is not configured');
+  await initializeAnonymousSession();
+  const request = supabase.rpc('get_book_connections', { p_isbn13: isbn13 });
+  if (signal) request.abortSignal(signal);
+  const { data, error } = await request;
+  if (error) throw error;
+  const threads: BookCommonThreads = {};
+  for (const row of (data ?? []) as BookConnectionRow[]) {
+    if (row.mode !== 'BOOK' && row.mode !== 'MOVIE') continue;
+    threads[row.mode] = {
+      category: row.connection_category,
+      detail: row.connection_detail,
+      partner: mapCatalogBookRow(row),
+    };
+  }
+  return threads;
 }
 
 export type TmdbProviders = {

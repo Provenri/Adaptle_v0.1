@@ -10,6 +10,7 @@ import { backfillAdaptations } from "./steps/backfill-adaptations.js";
 import { preparePopularCatalogBatch } from "./steps/popular-catalog-batch.js";
 import { backfillPopularCastAvatars } from "./steps/backfill-popular-cast-avatars.js";
 import { backfillPremiseCast } from "./steps/backfill-premise-cast.js";
+import { generateConnections, uploadConnections } from "./steps/generate-connections.js";
 import { reshuffleSchedule } from "./steps/reshuffle-schedule.js";
 import { rebalanceThreads } from "./steps/rebalance-threads.js";
 import { backfillPremisePuzzles } from "./steps/backfill-story-premises.js";
@@ -45,6 +46,11 @@ Steps:
   backfill-premise-cast Show the cast playing the premise characters first, then
                         fill to three by TMDB billing
                         (dry-run by default)
+  generate-connections  Pair every catalogue book with up to three Library Common
+                        Threads per mode (BOOK and MOVIE) via LLM; dry-run by
+                        default, --apply writes new connections directly
+  upload-connections    Upload the connections from the last reviewed
+                        generate-connections dry run
   backfill-book-covers  Add validated ISBNdb, Google Books, or Open Library covers to catalogue rows
                         after Haiku visual verification (dry-run by default)
   purge-isbndb-covers   Remove ISBNdb-derived cover objects and catalogue URLs
@@ -227,6 +233,18 @@ async function main() {
         isbn13: values.isbn,
         isbn13s: values.isbns?.split(",").map((isbn13) => isbn13.trim()),
       });
+      break;
+    case "generate-connections":
+      await generateConnections({
+        apply: values.apply,
+        limit,
+        isbn13s: values.isbn
+          ? [values.isbn]
+          : values.isbns?.split(",").map((isbn13) => isbn13.trim()),
+      });
+      break;
+    case "upload-connections":
+      await uploadConnections();
       break;
     case "backfill-book-covers":
       await backfillGoogleBookCovers({

@@ -103,6 +103,7 @@ export default function LibraryScreen() {
                   layout="grid"
                   book={book}
                   enableArtworkPreview
+                  commonThread
                   listMenuOpen={listActionsIsbn === book.isbn13}
                   onListMenuOpenChange={(open) =>
                     setListActionsIsbn(open ? book.isbn13 : null)
@@ -392,6 +393,7 @@ function LibraryBookCard({
             book={book}
             enableArtworkPreview
             premiseAvailable={Boolean(book.storyPremise?.trim() || hasPlayableAdaptation(book))}
+            commonThread
             onRecommend={onRecommend}
             onPractice={onPractice}
             listOverflow

@@ -9,6 +9,7 @@ import type { LibraryBook, Recommendation } from '@/data/library-data';
 import { useLibraryData } from '@/providers/app-data-provider';
 import { recommendationColors, styles } from './library-styles';
 import { AdaptationComparisonDialog, PremiseDialog } from './premise-dialog';
+import { CommonThreadDialog } from './common-thread-dialog';
 import { BottomTabInset, Spacing } from '@/constants/theme';
 
 export function LibrarySyncNotice() {
@@ -162,6 +163,7 @@ export function CompactBookCard({
   listMenuOpen = false,
   onListMenuOpenChange,
   enableArtworkPreview = false,
+  commonThread = false,
 }: {
   book: Pick<
     LibraryBook,
@@ -177,6 +179,8 @@ export function CompactBookCard({
       | 'bookCoverUrl'
       | 'bookCoverPublisher'
       | 'director'
+      | 'coverTheme'
+      | 'genre'
     >;
   onRecommend?: () => void;
   recommendationHint?: string;
@@ -192,8 +196,10 @@ export function CompactBookCard({
   listMenuOpen?: boolean;
   onListMenuOpenChange?: (open: boolean) => void;
   enableArtworkPreview?: boolean;
+  commonThread?: boolean;
 }) {
   const [premiseOpen, setPremiseOpen] = useState(false);
+  const [commonThreadOpen, setCommonThreadOpen] = useState(false);
   const [comparisonOpen, setComparisonOpen] = useState(false);
   const [artworkPreviewOpen, setArtworkPreviewOpen] = useState(false);
   const [showBookCover, setShowBookCover] = useState(false);
@@ -210,6 +216,7 @@ export function CompactBookCard({
   const actionIconColor = book.recommendation
     ? recommendationColors[book.recommendation]
     : '#858783';
+  const showCommonThread = commonThread && Boolean(book.isbn13);
   const actionMenuOpen = onListMenuOpenChange ? listMenuOpen : internalMenuOpen;
   const setActionMenuOpen = (open: boolean) => {
     if (onListMenuOpenChange) onListMenuOpenChange(open);
@@ -241,7 +248,7 @@ export function CompactBookCard({
     });
     menuButtonRef.current?.measureInWindow((x, y, width, height) => {
       const menuWidth = 176;
-      const menuHeight = 140;
+      const menuHeight = showCommonThread ? 186 : 140;
       setMenuAnchor({
         left: Math.max(Spacing.three, Math.min(window.width - menuWidth - Spacing.three, x + width - menuWidth)),
         top:
@@ -291,7 +298,11 @@ export function CompactBookCard({
         ref={menuButtonRef}
         accessibilityRole="button"
         accessibilityLabel={`More actions for ${book.title}`}
-        accessibilityHint="Open Premise, Play, and Which first? actions"
+        accessibilityHint={
+          showCommonThread
+            ? 'Open Premise, Play, Which first?, and Common Thread actions'
+            : 'Open Premise, Play, and Which first? actions'
+        }
         accessibilityState={{ expanded: actionMenuOpen }}
         hitSlop={layout === 'grid' ? 8 : 4}
         onPress={() => {
@@ -520,7 +531,7 @@ export function CompactBookCard({
               }}
               style={({ pressed }) => [
                 styles.libraryActionMenuRow,
-                styles.libraryActionMenuLastRow,
+                !showCommonThread && styles.libraryActionMenuLastRow,
                 !canViewComparison && styles.disabledControl,
                 pressed && styles.pressed,
               ]}>
@@ -529,6 +540,28 @@ export function CompactBookCard({
                 Which first?
               </ThemedText>
             </Pressable>
+            {showCommonThread ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`Common Thread for ${book.title}`}
+                onPress={() => {
+                  setActionMenuOpen(false);
+                  void Haptics.selectionAsync().catch((error) =>
+                    console.warn('Unable to provide Common Thread haptic feedback', error)
+                  );
+                  setCommonThreadOpen(true);
+                }}
+                style={({ pressed }) => [
+                  styles.libraryActionMenuRow,
+                  styles.libraryActionMenuLastRow,
+                  pressed && styles.pressed,
+                ]}>
+                <LibraryIcon name="thread" color={actionIconColor} size={20} />
+                <ThemedText type="smallBold" style={styles.libraryActionMenuText}>
+                  Common Thread
+                </ThemedText>
+              </Pressable>
+            ) : null}
               </View>
             </View>
           </Modal>
@@ -541,6 +574,14 @@ export function CompactBookCard({
           text={book.storyPremise}
           visible
           onClose={() => setPremiseOpen(false)}
+        />
+      ) : null}
+      {commonThreadOpen && book.isbn13 ? (
+        <CommonThreadDialog
+          book={book}
+          isbn13={book.isbn13}
+          initialMode={previewShowsBook ? 'BOOK' : 'MOVIE'}
+          onClose={() => setCommonThreadOpen(false)}
         />
       ) : null}
       {comparisonOpen ? (
@@ -630,7 +671,7 @@ function LibraryIcon({
   color,
   size = 20,
 }: {
-  name: 'book' | 'bookmark' | 'heart' | 'heart-outline' | 'more' | 'play';
+  name: 'book' | 'bookmark' | 'heart' | 'heart-outline' | 'more' | 'play' | 'thread';
   color: string;
   size?: number;
 }) {
@@ -662,6 +703,11 @@ function LibraryIcon({
           strokeWidth={1.8}
           strokeLinejoin="round"
         />
+      ) : name === 'thread' ? (
+        <>
+          <Circle cx={8.5} cy={12} r={5} fill="none" stroke={color} strokeWidth={1.8} />
+          <Circle cx={15.5} cy={12} r={5} fill="none" stroke={color} strokeWidth={1.8} />
+        </>
       ) : name === 'more' ? (
         <>
           <Circle cx={12} cy={5} r={1.7} fill={color} />
