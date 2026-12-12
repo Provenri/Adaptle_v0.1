@@ -53,7 +53,15 @@ export type ShortlistEntry = {
   book: ConnectionBook;
   sameAuthor: boolean;
   sameDirector: boolean;
+  /** The source's existing thread to this candidate in the other mode, used as a hint. */
+  otherSide?: CrossModeHint;
 };
+
+export type CrossModeHint = { category: Category; detail: string };
+
+export function otherMode(mode: ConnectionMode): ConnectionMode {
+  return mode === "BOOK" ? "MOVIE" : "BOOK";
+}
 
 const STOPWORDS = new Set(
   (
@@ -120,6 +128,13 @@ export const EXCLUDED_PAIRS: readonly (readonly [string, string])[] = [
   ["9789655179156", "9780393065039"], // The Angel × Body of Lies
   ["9789655179156", "9780143119746"], // The Angel × The Little Drummer Girl
   ["9780553271980", "9788025730294"], // Hannibal Rising × The Odessa File
+  ["9780679311713", "9788439728597"], // Shake Hands with the Devil × Half of a Yellow Sun
+  ["9780060809775", "9780553550610"], // Native Son × Just Mercy
+  ["9780143107446", "9780312984922"], // The Centurions × The Green Berets
+  ["9780871138545", "9780312984922"], // Charlie Wilson's War × The Green Berets
+  ["9780141002323", "9782818014059"], // Chapayev and Void × Limonov
+  ["9784087606232", "9780525156055"], // Kiss of the Spider Woman × Midnight Express
+  ["9788492866090", "9788498381627"], // Kneller's Happy Campers × The Sea of Monsters (mismatched tone)
 ];
 
 const EXCLUDED_PAIR_KEYS = new Set(
@@ -177,7 +192,8 @@ function cosine(left: Vector | undefined, right: Vector | undefined): number {
  * Partners the LLM may choose from: playable books that are a different work
  * (and, for movies, a different film). Same-author and same-director partners
  * come first; the rest are ordered by premise similarity. Release dates are
- * ignored because threads are shown for every catalogue book.
+ * ignored because threads are shown for every catalogue book. Partners in
+ * `hints` (the source's threads in the other mode) are kept at the front.
  */
 export function buildShortlist(
   source: ConnectionBook,
@@ -186,6 +202,7 @@ export function buildShortlist(
   vectors: Map<string, Vector>,
   exclude: ReadonlySet<string> = new Set(),
   size = SHORTLIST_SIZE,
+  hints: ReadonlyMap<string, CrossModeHint> = new Map(),
 ): ShortlistEntry[] {
   const scored = books
     .filter(
@@ -209,11 +226,18 @@ export function buildShortlist(
         right.score - left.score ||
         left.book.isbn13.localeCompare(right.book.isbn13),
     );
-  const creators = scored.filter((entry) => entry.sameAuthor || entry.sameDirector).slice(0, 5);
-  const others = scored.filter((entry) => !entry.sameAuthor && !entry.sameDirector);
-  return [...creators, ...others]
+  const hinted = scored.filter((entry) => hints.has(entry.book.isbn13));
+  const rest = scored.filter((entry) => !hints.has(entry.book.isbn13));
+  const creators = rest.filter((entry) => entry.sameAuthor || entry.sameDirector).slice(0, 5);
+  const others = rest.filter((entry) => !entry.sameAuthor && !entry.sameDirector);
+  return [...hinted, ...creators, ...others]
     .slice(0, size)
-    .map(({ book, sameAuthor, sameDirector }) => ({ book, sameAuthor, sameDirector }));
+    .map(({ book, sameAuthor, sameDirector }) => {
+      const otherSide = hints.get(book.isbn13);
+      return otherSide
+        ? { book, sameAuthor, sameDirector, otherSide }
+        : { book, sameAuthor, sameDirector };
+    });
 }
 
 function describe(book: ConnectionBook, mode: ConnectionMode): string {
@@ -235,6 +259,7 @@ export function buildConnectionPrompt(
   needed: number,
 ): string {
   const kind = mode === "BOOK" ? "book" : "film";
+  const otherKind = mode === "BOOK" ? "film" : "book";
   const creatorNote = (entry: ShortlistEntry) =>
     entry.sameDirector
       ? " [same director]"
@@ -243,10 +268,15 @@ export function buildConnectionPrompt(
           ? " [same author]"
           : " [adapted from the same author]"
         : "";
+  const hintNote = (entry: ShortlistEntry) =>
+    entry.otherSide
+      ? ` [as ${otherKind}s these share ${entry.otherSide.category.replace(/^The /, "the ").toLowerCase()}: "${entry.otherSide.detail}"]`
+      : "";
+  const hinted = shortlist.some((entry) => entry.otherSide);
   return `Source ${kind}: ${describe(source, mode)}
 
 Candidate ${kind}s:
-${shortlist.map((entry, index) => `${index}: ${describe(entry.book, mode)}${creatorNote(entry)}`).join("\n")}
+${shortlist.map((entry, index) => `${index}: ${describe(entry.book, mode)}${creatorNote(entry)}${hintNote(entry)}`).join("\n")}
 
 Choose up to ${needed} candidate ${kind}s that share a genuine element with the source ${kind}, strongest first.
 Compare the ${kind}s${mode === "MOVIE" ? " as films" : " as books"}.
@@ -262,7 +292,12 @@ For each, give:
 
 STRICT RULES:
 - The shared element must be specific and true of both; skip vague links like "a journey", "love" or "a family in crisis".
-- Prefer fewer strong connections over weak ones.
+- Prefer fewer strong connections over weak ones.${
+    hinted
+      ? `
+- A candidate marked "as ${otherKind}s these share ..." is already linked to the source as ${otherKind}s. Choose it only if the ${kind}s genuinely share that element too, and write a new detail for the ${kind}s. Prefer a different candidate when it shares an equally strong element.`
+      : ""
+  }
 - Do not name either title or any character, and reveal no twists or endings.
 - Return an empty list if no candidate genuinely shares an element.`;
 }
@@ -354,6 +389,18 @@ export function acceptConnections(
     accepted.push({ partner: entry.book, category: proposal.category, detail });
   }
   return accepted;
+}
+
+/**
+ * Same-author threads hold in both modes ("Written by" / "Adapted from"), so
+ * they carry across without an LLM call; acceptConnections still verifies them.
+ */
+export function carriedAuthorProposals(shortlist: readonly ShortlistEntry[]): ProposedConnection[] {
+  return shortlist.flatMap((entry, candidateIndex) =>
+    entry.otherSide?.category === "The Author" && entry.sameAuthor
+      ? [{ candidateIndex, category: "The Author" as const, detail: "", strength: "strong" as const }]
+      : [],
+  );
 }
 
 export async function proposeConnections(
@@ -449,13 +496,23 @@ type ReportEntry = {
   isbn13: string;
   bookTitle: string;
   mode: ConnectionMode;
-  partners: { isbn13: string; title: string; category: string; detail: string }[];
+  partners: { isbn13: string; title: string; category: string; detail: string; via?: string }[];
+};
+
+type CrossModeConnection = {
+  isbn13: string;
+  mode: ConnectionMode;
+  partnerIsbn13: string;
+  /** carried: same-author copy without an LLM call; hinted: LLM chose the other mode's partner. */
+  how: "carried" | "hinted";
 };
 
 export async function generateConnections(options: {
   apply: boolean;
   limit?: number;
   isbn13s?: string[];
+  /** Only fill a mode that is empty while the other mode has a thread. */
+  oneSided?: boolean;
   client?: LlmJsonClient;
 }): Promise<void> {
   const baseUrl = requireEnv("SUPABASE_URL").replace(/\/$/, "");
@@ -472,13 +529,20 @@ export async function generateConnections(options: {
     .filter((book) => !wanted || wanted.has(book.isbn13))
     .sort((left, right) => left.isbn13.localeCompare(right.isbn13))
     .slice(0, options.limit ?? books.length);
-  const jobs = sources.flatMap((book) => CONNECTION_MODES.map((mode) => ({ book, mode })));
+  const jobs = sources
+    .flatMap((book) => CONNECTION_MODES.map((mode) => ({ book, mode })))
+    .filter(
+      ({ book, mode }) =>
+        !options.oneSided ||
+        (store.count(book.isbn13, mode) === 0 && store.count(book.isbn13, otherMode(mode)) > 0),
+    );
   const failed: { isbn13: string; mode: ConnectionMode; error: string }[] = [];
   const unpaired: { isbn13: string; bookTitle: string; mode: ConnectionMode }[] = [];
+  const crossMode: CrossModeConnection[] = [];
   let llmCalls = 0;
 
   console.log(
-    `Generating Common Thread connections for ${sources.length} books (${existing.length} existing) via ${client.model}...`,
+    `Generating Common Thread connections for ${sources.length} books, ${jobs.length} book/mode slots (${existing.length} existing) via ${client.model}...`,
   );
   let next = 0;
   let completed = 0;
@@ -488,17 +552,53 @@ export async function generateConnections(options: {
       try {
         const needed = MAX_CONNECTIONS - store.count(book.isbn13, mode);
         if (needed > 0) {
+          const hints = new Map<string, CrossModeHint>();
+          if (store.count(book.isbn13, mode) === 0) {
+            for (const connection of store.list(book.isbn13, otherMode(mode))) {
+              hints.set(connection.partnerIsbn13, {
+                category: connection.category,
+                detail: connection.detail,
+              });
+            }
+          }
           const shortlist = buildShortlist(
             book,
             books,
             mode,
             vectors,
             store.partners(book.isbn13, mode),
+            SHORTLIST_SIZE,
+            hints,
           );
-          llmCalls += 1;
-          const proposals = await proposeConnections(client, book, shortlist, mode, needed);
-          for (const accepted of acceptConnections(book, shortlist, mode, proposals, needed)) {
-            store.addPair(book.isbn13, mode, accepted.partner.isbn13, accepted.category, accepted.detail);
+          let accepted = acceptConnections(
+            book,
+            shortlist,
+            mode,
+            carriedAuthorProposals(shortlist),
+            needed,
+          );
+          const carried = accepted.length > 0;
+          if (!carried) {
+            llmCalls += 1;
+            const proposals = await proposeConnections(client, book, shortlist, mode, needed);
+            accepted = acceptConnections(book, shortlist, mode, proposals, needed);
+          }
+          for (const connection of accepted) {
+            const added = store.addPair(
+              book.isbn13,
+              mode,
+              connection.partner.isbn13,
+              connection.category,
+              connection.detail,
+            );
+            if (added && hints.has(connection.partner.isbn13)) {
+              crossMode.push({
+                isbn13: book.isbn13,
+                mode,
+                partnerIsbn13: connection.partner.isbn13,
+                how: carried ? "carried" : "hinted",
+              });
+            }
           }
         }
         if (store.count(book.isbn13, mode) === 0) {
@@ -528,6 +628,7 @@ export async function generateConnections(options: {
     llmCalls,
     existing: existing.length,
     added: store.added,
+    crossMode,
     unpaired: unpaired.filter(({ isbn13, mode }) => store.count(isbn13, mode) === 0),
     failed,
     coverage,
@@ -546,6 +647,10 @@ export async function generateConnections(options: {
         llmCalls,
         existing: existing.length,
         added: store.added.length,
+        crossMode: {
+          carried: crossMode.filter((item) => item.how === "carried").length,
+          hinted: crossMode.filter((item) => item.how === "hinted").length,
+        },
         unpaired: report.unpaired.length,
         failed: failed.length,
         coverage,
@@ -597,6 +702,7 @@ function humanReport(
   report: {
     applied: boolean;
     added: BookConnection[];
+    crossMode: CrossModeConnection[];
     unpaired: { isbn13: string; bookTitle: string; mode: ConnectionMode }[];
     failed: { isbn13: string; mode: ConnectionMode; error: string }[];
     coverage: ReturnType<typeof summarizeCoverage>;
@@ -604,6 +710,11 @@ function humanReport(
   byIsbn: Map<string, ConnectionBook>,
 ): string {
   const escape = (value: string) => value.replace(/\|/g, "\\|");
+  const via = new Map<string, string>();
+  for (const item of report.crossMode) {
+    via.set(`${item.isbn13}|${item.mode}|${item.partnerIsbn13}`, item.how);
+    via.set(`${item.partnerIsbn13}|${item.mode}|${item.isbn13}`, item.how);
+  }
   const grouped = new Map<string, ReportEntry>();
   for (const connection of report.added) {
     const key = `${connection.isbn13}|${connection.mode}`;
@@ -623,6 +734,7 @@ function humanReport(
           : partner?.movieTitle ?? connection.partnerIsbn13,
       category: connection.category,
       detail: connection.detail,
+      via: via.get(`${connection.isbn13}|${connection.mode}|${connection.partnerIsbn13}`),
     });
     grouped.set(key, entry);
   }
@@ -638,13 +750,20 @@ function humanReport(
     "",
     `## New connections (${report.added.length})`,
     "",
+    "Partners marked [carried from other side] reuse a same-author thread; [hinted by other side] means the LLM chose the other mode's partner and wrote a new detail.",
+    "",
     "| Book | Mode | Partners |",
     "|---|---|---|",
     ...[...grouped.values()].map(
       (entry) =>
         `| ${escape(entry.bookTitle)} (${entry.isbn13}) | ${entry.mode} | ${escape(
           entry.partners
-            .map((partner) => `${partner.title} — ${partner.category}: ${partner.detail}`)
+            .map(
+              (partner) =>
+                `${partner.title} — ${partner.category}: ${partner.detail}${
+                  partner.via ? ` [${partner.via} ${partner.via === "carried" ? "from" : "by"} other side]` : ""
+                }`,
+            )
             .join("; "),
         )} |`,
     ),

@@ -88,6 +88,8 @@ Options:
                         generate-adaptation-comparisons: retry remembered source failures
   --isbn <isbn13>       Restrict metadata backfill to one ISBN-13
   --isbns <csv>         generate-adaptation-comparisons: restrict to an ISBN-13 list
+  --one-sided           generate-connections: only fill a mode that is empty while the
+                        other mode has a thread, using that thread as a hint
   --dry-run             Preview schedule-and-upload without writing to Supabase
   --film-year-from <n>  popular-catalog-batch/catalog-expansion: minimum film release year
   --film-year-to <n>    popular-catalog-batch: maximum film release year
@@ -122,6 +124,7 @@ async function main() {
       "open-library-only": { type: "boolean", default: false },
       "refresh-isbndb-originals": { type: "boolean", default: false },
       "retry-source-failures": { type: "boolean", default: false },
+      "one-sided": { type: "boolean", default: false },
       isbn: { type: "string" },
       isbns: { type: "string" },
       "film-year-from": { type: "string" },
@@ -241,6 +244,7 @@ async function main() {
         isbn13s: values.isbn
           ? [values.isbn]
           : values.isbns?.split(",").map((isbn13) => isbn13.trim()),
+        oneSided: values["one-sided"],
       });
       break;
     case "upload-connections":

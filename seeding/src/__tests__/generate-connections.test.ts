@@ -6,6 +6,7 @@ import {
   buildConnectionPrompt,
   buildShortlist,
   buildVectors,
+  carriedAuthorProposals,
   summarizeCoverage,
   type ConnectionBook,
 } from "../steps/generate-connections.js";
@@ -95,6 +96,32 @@ describe("buildConnectionPrompt", () => {
     expect(prompt).toContain('Film "Manhunter" (1986), adapted from "Red Dragon" by Thomas Harris');
     expect(prompt).toContain("[same director]");
     expect(prompt).not.toContain("Michael Mann");
+  });
+});
+
+describe("cross-mode hints", () => {
+  it("pins the other side's partner first and flags it in the prompt", () => {
+    const hints = new Map([["4", { category: "The Setting" as const, detail: "Modern Chicago courtrooms" }]]);
+    const shortlist = buildShortlist(redDragon, books, "BOOK", vectors, new Set(), 20, hints);
+    expect(shortlist[0]).toMatchObject({ book: { isbn13: "4" }, otherSide: hints.get("4") });
+    expect(shortlist.slice(1).some((entry) => entry.otherSide)).toBe(false);
+    const prompt = buildConnectionPrompt(redDragon, shortlist, "BOOK", 3);
+    expect(prompt).toContain('[as films these share the setting: "Modern Chicago courtrooms"]');
+    expect(prompt).toContain("write a new detail for the books");
+    expect(buildConnectionPrompt(redDragon, buildShortlist(redDragon, books, "BOOK", vectors), "BOOK", 3))
+      .not.toContain("as films these share");
+  });
+
+  it("carries only verified same-author threads across without the LLM", () => {
+    const hints = new Map([
+      ["3", { category: "The Author" as const, detail: "Written by Thomas Harris" }],
+      ["4", { category: "The Author" as const, detail: "Written by someone" }],
+    ]);
+    const shortlist = buildShortlist(redDragon, books, "MOVIE", vectors, new Set(), 20, hints);
+    const accepted = acceptConnections(redDragon, shortlist, "MOVIE", carriedAuthorProposals(shortlist), 3);
+    expect(accepted.map((item) => [item.partner.isbn13, item.detail])).toEqual([
+      ["3", "Adapted from Thomas Harris"],
+    ]);
   });
 });
 
