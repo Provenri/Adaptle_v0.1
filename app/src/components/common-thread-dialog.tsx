@@ -76,11 +76,20 @@ export function CommonThreadDialog({
           Math.abs(gesture.dx) > 15 &&
           Math.abs(gesture.dx) > Math.abs(gesture.dy) * 1.5,
         onPanResponderRelease: (_event, gesture) => {
-          if (gesture.dx < -50) setIndex((value) => Math.min(value + 1, count - 1));
-          if (gesture.dx > 50) setIndex((value) => Math.max(value - 1, 0));
+          const nextIndex =
+            gesture.dx < -50
+              ? Math.min(currentIndex + 1, count - 1)
+              : gesture.dx > 50
+                ? Math.max(currentIndex - 1, 0)
+                : currentIndex;
+          if (nextIndex === currentIndex) return;
+          setIndex(nextIndex);
+          void Haptics.selectionAsync().catch((error) =>
+            console.warn('Unable to provide Common Thread swipe haptic feedback', error)
+          );
         },
       }),
-    [count]
+    [count, currentIndex]
   );
   const thread = threads[currentIndex];
   const detail = thread
@@ -118,14 +127,14 @@ export function CommonThreadDialog({
                       accessibilityState={{ disabled: currentIndex === 0 }}
                       disabled={currentIndex === 0}
                       onPress={() => setIndex(currentIndex - 1)}
-                      style={styles.navButton}>
+                      style={[styles.navButton, currentIndex === 0 && styles.disabledNavigation]}>
                       <ThemedText style={styles.title}>‹</ThemedText>
                     </Pressable>
                     <View style={styles.counter}>
                       <ThemedText accessibilityLiveRegion="polite" type="smallBold">
                         {currentIndex + 1} of {count}
                       </ThemedText>
-                      <ThemedText type="small">
+                      <ThemedText type="small" style={styles.navigationHint}>
                         Swipe to explore more connections
                       </ThemedText>
                     </View>
@@ -135,7 +144,7 @@ export function CommonThreadDialog({
                       accessibilityState={{ disabled: currentIndex === count - 1 }}
                       disabled={currentIndex === count - 1}
                       onPress={() => setIndex(currentIndex + 1)}
-                      style={styles.navButton}>
+                      style={[styles.navButton, currentIndex === count - 1 && styles.disabledNavigation]}>
                       <ThemedText style={styles.title}>›</ThemedText>
                     </Pressable>
                   </View>
@@ -301,8 +310,10 @@ const styles = StyleSheet.create({
   },
   content: { gap: Spacing.three },
   navigation: { alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between' },
-  navButton: { alignItems: 'center', justifyContent: 'center', minHeight: 44, minWidth: 44 },
-  counter: { alignItems: 'center' },
+  navButton: { alignItems: 'center', justifyContent: 'center', minHeight: 44, width: 44, flexShrink: 0 },
+  counter: { alignItems: 'center', flex: 1, minWidth: 0 },
+  navigationHint: { textAlign: 'center', alignSelf: 'stretch' },
+  disabledNavigation: { opacity: 0.35 },
   title: { color: '#173E32' },
   pair: { alignItems: 'center', flexDirection: 'row', gap: Spacing.two },
   work: { flex: 1, gap: Spacing.one },

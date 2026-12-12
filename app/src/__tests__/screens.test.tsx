@@ -2345,6 +2345,7 @@ describe('compact recommendation heart', () => {
         .accessibilityState.disabled
     ).toBe(true);
     const release = responders.mock.calls.at(-1)?.[0].onPanResponderRelease;
+    jest.mocked(Haptics.selectionAsync).mockClear();
     await act(() => {
       release?.({} as GestureResponderEvent, {
         stateID: 1, moveX: 0, moveY: 0, x0: 0, y0: 0,
@@ -2352,6 +2353,15 @@ describe('compact recommendation heart', () => {
       });
     });
     expect(screen.getByText('2 of 2')).toBeTruthy();
+    expect(Haptics.selectionAsync).toHaveBeenCalledTimes(1);
+    const boundaryRelease = responders.mock.calls.at(-1)?.[0].onPanResponderRelease;
+    await act(() => {
+      boundaryRelease?.({} as GestureResponderEvent, {
+        stateID: 1, moveX: 0, moveY: 0, x0: 0, y0: 0,
+        dx: -100, dy: 0, vx: -1, vy: 0, numberActiveTouches: 0,
+      });
+    });
+    expect(Haptics.selectionAsync).toHaveBeenCalledTimes(1);
     expect(screen.getByText('Movies directed by Michael Mann')).toBeTruthy();
     expect(screen.queryByText('Movies')).toBeNull();
     expect(screen.queryByText('Books')).toBeNull();
