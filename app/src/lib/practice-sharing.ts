@@ -3,9 +3,8 @@ import Constants from 'expo-constants';
 
 const WEB_APP_URL = 'https://adaptle.app';
 const configuredScheme = Constants.expoConfig?.scheme;
-const APP_SCHEME = (
-  Array.isArray(configuredScheme) ? configuredScheme[0] : configuredScheme
-) ?? 'adaptle';
+const APP_SCHEME =
+  (Array.isArray(configuredScheme) ? configuredScheme[0] : configuredScheme) ?? 'adaptle';
 const PLAY_ANDROID_PACKAGE = 'com.provenri.adaptle';
 const ANDROID_STORE_URL = `https://play.google.com/store/apps/details?id=${PLAY_ANDROID_PACKAGE}`;
 
@@ -49,19 +48,12 @@ export function shareablePracticeUrl(
   supabaseUrl = process.env.EXPO_PUBLIC_SUPABASE_URL
 ): string {
   const appVariant =
-    scheme === 'adaptle-dev'
-      ? 'development'
-      : scheme === 'adaptle-preview'
-        ? 'preview'
-        : undefined;
+    scheme === 'adaptle-dev' ? 'development' : scheme === 'adaptle-preview' ? 'preview' : undefined;
   if (!appVariant) return practiceWebUrl(isbn13, title, author, tmdbId);
   if (!supabaseUrl?.trim()) {
     throw new Error('Supabase is not configured for this practice link.');
   }
-  const url = new URL(
-    `/functions/v1/practice-link`,
-    `${supabaseUrl.replace(/\/$/, '')}/`
-  );
+  const url = new URL(`/functions/v1/practice-link`, `${supabaseUrl.replace(/\/$/, '')}/`);
   url.searchParams.set('isbn', isbn13);
   if (title.trim()) url.searchParams.set('title', title.trim());
   if (author.trim()) url.searchParams.set('author', author.trim());

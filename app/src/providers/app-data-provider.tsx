@@ -117,9 +117,7 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
 function LibraryProvider({ children }: { children: ReactNode }) {
   const [libraryStorage] = useState(createLibraryStorage);
   const [books, setBooks] = useState<LibraryBook[]>(() =>
-    Platform.OS === 'web'
-      ? []
-      : libraryStorage.read().map(removeLegacyBookStatus)
+    Platform.OS === 'web' ? [] : libraryStorage.read().map(removeLegacyBookStatus)
   );
   const [libraryError, setLibraryError] = useState<string | null>(null);
   const [isLibraryLoading, setIsLibraryLoading] = useState(process.env.NODE_ENV !== 'test');
@@ -139,18 +137,22 @@ function LibraryProvider({ children }: { children: ReactNode }) {
   const syncRunningRef = useRef(false);
   const cancellingUpdateRef = useRef(false);
 
-  const commitBooks = useCallback((update: (current: LibraryBook[]) => LibraryBook[]) => {
-    const current = booksRef.current;
-    const previousByIsbn = new Map(current.map((book) => [book.isbn13, book]));
-    const next = update(current).map((book) =>
-      replaceEqualDeep(previousByIsbn.get(book.isbn13), book)
-    );
-    if (next.length === current.length && next.every((book, index) => book === current[index])) return;
-    if (localDataHydratedRef.current) libraryStorage.write(next);
-    booksRef.current = next;
-    booksRevisionRef.current += 1;
-    setBooks(next);
-  }, [libraryStorage]);
+  const commitBooks = useCallback(
+    (update: (current: LibraryBook[]) => LibraryBook[]) => {
+      const current = booksRef.current;
+      const previousByIsbn = new Map(current.map((book) => [book.isbn13, book]));
+      const next = update(current).map((book) =>
+        replaceEqualDeep(previousByIsbn.get(book.isbn13), book)
+      );
+      if (next.length === current.length && next.every((book, index) => book === current[index]))
+        return;
+      if (localDataHydratedRef.current) libraryStorage.write(next);
+      booksRef.current = next;
+      booksRevisionRef.current += 1;
+      setBooks(next);
+    },
+    [libraryStorage]
+  );
 
   const refreshPendingUpdates = useCallback(() => {
     const pending = readPendingLibraryUpdates();
@@ -353,18 +355,21 @@ function LibraryProvider({ children }: { children: ReactNode }) {
     }, 500);
   }, []);
 
-  const removeBook = useCallback((isbn13: string) => {
-    if (getPendingUpdateIsbns().includes(isbn13)) {
-      setLibraryError('This book cannot be changed while its update is pending.');
-      return;
-    }
-    commitBooks((current) => current.filter((book) => book.isbn13 !== isbn13));
-    enqueueOfflineMutation({
-      type: 'library-delete',
-      payload: { isbn13 },
-    });
-    scheduleSync();
-  }, [commitBooks, scheduleSync]);
+  const removeBook = useCallback(
+    (isbn13: string) => {
+      if (getPendingUpdateIsbns().includes(isbn13)) {
+        setLibraryError('This book cannot be changed while its update is pending.');
+        return;
+      }
+      commitBooks((current) => current.filter((book) => book.isbn13 !== isbn13));
+      enqueueOfflineMutation({
+        type: 'library-delete',
+        payload: { isbn13 },
+      });
+      scheduleSync();
+    },
+    [commitBooks, scheduleSync]
+  );
 
   const refreshLibrary = useCallback(async () => {
     const revision = booksRevisionRef.current;
@@ -691,8 +696,7 @@ export function mergeRemoteLibrary(remote: LibraryBook[], local: LibraryBook[]):
       premiseShort: remoteBook.premiseShort ?? localBook.premiseShort,
       premiseDecoys: remoteBook.premiseDecoys ?? localBook.premiseDecoys,
       premiseKeywords: remoteBook.premiseKeywords ?? localBook.premiseKeywords,
-      adaptationComparison:
-        remoteBook.adaptationComparison ?? localBook.adaptationComparison,
+      adaptationComparison: remoteBook.adaptationComparison ?? localBook.adaptationComparison,
     };
     for (const [key, value] of Object.entries(mergedBook)) {
       if (value === undefined && !(key in localBook)) Reflect.deleteProperty(mergedBook, key);
@@ -815,9 +819,7 @@ export function overlayPendingLibraryMutations(remote: LibraryBook[]): LibraryBo
               ? payload.googleBooksCoverUrl
               : null,
         bookCoverPublisher:
-          typeof payload.bookCoverPublisher === 'string'
-            ? payload.bookCoverPublisher
-            : undefined,
+          typeof payload.bookCoverPublisher === 'string' ? payload.bookCoverPublisher : undefined,
         savedAt: mutation.createdAt,
         tmdbId: typeof payload.tmdbId === 'number' ? payload.tmdbId : undefined,
         moviePosterPath:

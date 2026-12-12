@@ -42,14 +42,7 @@ export function AdaptationPractice({
     queryKey: ['adaptation-practice', isbn13, title, author, tmdbId, savedInLibrary],
     queryFn: async ({ signal }) => {
       try {
-        return await fetchAdaptationPractice(
-          isbn13,
-          title,
-          author,
-          tmdbId,
-          preparedTarget,
-          signal
-        );
+        return await fetchAdaptationPractice(isbn13, title, author, tmdbId, preparedTarget, signal);
       } catch (error) {
         if (!shouldResolvePracticeAdaptation(error)) throw error;
         let lookupError = error;

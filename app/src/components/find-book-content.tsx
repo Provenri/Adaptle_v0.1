@@ -27,11 +27,7 @@ import {
   type BookCandidate,
   type LibraryBook,
 } from '@/data/library-data';
-import {
-  browseBookCatalog,
-  getSurpriseBooks,
-  searchBookCatalog,
-} from '@/lib/supabase';
+import { browseBookCatalog, getSurpriseBooks, searchBookCatalog } from '@/lib/supabase';
 import { useLibraryData } from '@/providers/app-data-provider';
 import { CompactBookCard, LibrarySyncNotice } from '@/components/library-card';
 import { styles } from '@/components/library-styles';
@@ -58,8 +54,7 @@ export function FindAdaptationContent({
   const insets = useSafeAreaInsets();
   const { width: windowWidth } = useWindowDimensions();
   const [dailyRowWidth, setDailyRowWidth] = useState<number | null>(null);
-  const dailyItemWidth =
-    (dailyRowWidth ?? windowWidth - Spacing.three * 2 + Spacing.two) / 3;
+  const dailyItemWidth = (dailyRowWidth ?? windowWidth - Spacing.three * 2 + Spacing.two) / 3;
   const floatingBottom = Math.max(insets.bottom, 6) + TabCapsuleHeight + Spacing.three;
   const [dismissedResults, setDismissedResults] = useState<Set<string>>(() => new Set());
   const [isSurprising, setIsSurprising] = useState(false);
@@ -69,15 +64,10 @@ export function FindAdaptationContent({
   const [libraryFilter, setLibraryFilter] = useState<FilterChoice>('any');
   const [draftCoverFilter, setDraftCoverFilter] = useState<FilterChoice>('any');
   const [draftLibraryFilter, setDraftLibraryFilter] = useState<FilterChoice>('any');
-  const [browseBatchSize, setBrowseBatchSize] = useState<number>(
-    DEFAULT_BROWSE_BATCH_SIZE
-  );
-  const [draftBrowseBatchSize, setDraftBrowseBatchSize] = useState<number>(
-    DEFAULT_BROWSE_BATCH_SIZE
-  );
-  const [visibleBrowseCount, setVisibleBrowseCount] = useState(
-    DEFAULT_BROWSE_BATCH_SIZE
-  );
+  const [browseBatchSize, setBrowseBatchSize] = useState<number>(DEFAULT_BROWSE_BATCH_SIZE);
+  const [draftBrowseBatchSize, setDraftBrowseBatchSize] =
+    useState<number>(DEFAULT_BROWSE_BATCH_SIZE);
+  const [visibleBrowseCount, setVisibleBrowseCount] = useState(DEFAULT_BROWSE_BATCH_SIZE);
   const searchQuery = useQuery({
     queryKey: ['catalogue-search', submittedQuery],
     queryFn: ({ signal }) => searchBookCatalog(submittedQuery, signal),
@@ -103,8 +93,7 @@ export function FindAdaptationContent({
     Number(coverFilter !== 'any') +
     Number(libraryFilter !== 'any') +
     Number(browseBatchSize !== DEFAULT_BROWSE_BATCH_SIZE);
-  const showDevelopmentFilters =
-    Constants.expoConfig?.extra?.appVariant === 'development';
+  const showDevelopmentFilters = Constants.expoConfig?.extra?.appVariant === 'development';
   const showingBrowseResults =
     showDevelopmentFilters &&
     activeFilterCount > 0 &&
@@ -118,13 +107,12 @@ export function FindAdaptationContent({
   });
   const matchingBrowseResults = (browseQuery.data ?? []).filter(matchesFilters);
   const browseResults = limitFindCandidates(matchingBrowseResults, visibleBrowseCount);
-  const visibleResults = showingBrowseResults
-    ? browseResults
-    : results;
+  const visibleResults = showingBrowseResults ? browseResults : results;
   const snapshotDate = dailyQuery.snapshot?.pickDate;
-  const dailyTitle = snapshotDate && !dailyQuery.current
-    ? `Picks · ${formatCachedPickDate(snapshotDate)}`
-    : "Today's picks";
+  const dailyTitle =
+    snapshotDate && !dailyQuery.current
+      ? `Picks · ${formatCachedPickDate(snapshotDate)}`
+      : "Today's picks";
   const dailyUnavailable = dailyQuery.isError || dailyQuery.fetchStatus === 'paused';
   const dailyJustAdded = dailyBooks.some((book) => book.isbn13 === addedIsbn);
 
@@ -279,7 +267,8 @@ export function FindAdaptationContent({
             <View style={styles.results}>
               {showingBrowseResults ? (
                 <ThemedText type="smallBold" style={styles.popularHeading}>
-                  Showing {browseResults.length} of {matchingBrowseResults.length} matching adaptations
+                  Showing {browseResults.length} of {matchingBrowseResults.length} matching
+                  adaptations
                 </ThemedText>
               ) : null}
               {!searchQuery.isFetching &&
@@ -333,25 +322,18 @@ export function FindAdaptationContent({
                   </SwipeableResult>
                 );
               })}
-              {showingBrowseResults &&
-              browseResults.length < matchingBrowseResults.length ? (
+              {showingBrowseResults && browseResults.length < matchingBrowseResults.length ? (
                 <Pressable
                   accessibilityRole="button"
                   onPress={() =>
                     setVisibleBrowseCount((current) =>
-                      Math.min(
-                        current + browseBatchSize,
-                        matchingBrowseResults.length
-                      )
+                      Math.min(current + browseBatchSize, matchingBrowseResults.length)
                     )
                   }
                   style={styles.findShowMoreAction}>
                   <ThemedText type="smallBold" style={styles.dialogSecondaryText}>
                     Show{' '}
-                    {Math.min(
-                      browseBatchSize,
-                      matchingBrowseResults.length - browseResults.length
-                    )}{' '}
+                    {Math.min(browseBatchSize, matchingBrowseResults.length - browseResults.length)}{' '}
                     more
                   </ThemedText>
                 </Pressable>
@@ -363,7 +345,9 @@ export function FindAdaptationContent({
               <View style={[styles.popularHeadingRow, styles.dailyHeadingRow]}>
                 <ThemedText
                   type="default"
-                  accessibilityLabel={snapshotDate && !dailyQuery.current ? `Picks from ${snapshotDate}` : undefined}
+                  accessibilityLabel={
+                    snapshotDate && !dailyQuery.current ? `Picks from ${snapshotDate}` : undefined
+                  }
                   accessibilityHint="A shared selection of six adaptations, refreshed every day."
                   style={styles.popularHeading}>
                   {dailyTitle}
@@ -372,11 +356,17 @@ export function FindAdaptationContent({
                   <Pressable
                     accessibilityRole="button"
                     accessibilityLabel="Retry daily picks"
-                    accessibilityHint={dailyQuery.error instanceof Error ? dailyQuery.error.message : 'Today’s selection could not be loaded.'}
+                    accessibilityHint={
+                      dailyQuery.error instanceof Error
+                        ? dailyQuery.error.message
+                        : 'Today’s selection could not be loaded.'
+                    }
                     style={styles.dailyRetry}
                     onPress={() => void dailyQuery.refetch()}>
                     <ThemedText type="small" style={styles.dailyRefreshHint}>
-                      {dailyQuery.fetchStatus === 'paused' ? 'Offline · Retry' : 'Unavailable · Retry'}
+                      {dailyQuery.fetchStatus === 'paused'
+                        ? 'Offline · Retry'
+                        : 'Unavailable · Retry'}
                     </ThemedText>
                   </Pressable>
                 ) : (
@@ -399,7 +389,9 @@ export function FindAdaptationContent({
                       ? dailyQuery.error.message
                       : "Today's picks are unavailable offline."}
                   </ThemedText>
-                ) : <ActivityIndicator color="#117579" size="small" />
+                ) : (
+                  <ActivityIndicator color="#117579" size="small" />
+                )
               ) : dailyBooks.length === 0 ? (
                 <ThemedText type="small" themeColor="textSecondary">
                   {dailyQuery.snapshot.books.length > 0
@@ -653,10 +645,7 @@ export function filterFindCandidate(
   return library === 'yes' ? inLibrary : !inLibrary;
 }
 
-export function limitFindCandidates(
-  candidates: BookCandidate[],
-  limit: number
-): BookCandidate[] {
+export function limitFindCandidates(candidates: BookCandidate[], limit: number): BookCandidate[] {
   return candidates.slice(0, Math.max(0, limit));
 }
 
@@ -682,9 +671,7 @@ function FindBrowseLimitOptions({
             <ThemedText
               type="smallBold"
               style={
-                value === limit
-                  ? styles.findFilterOptionTextSelected
-                  : styles.findFilterOptionText
+                value === limit ? styles.findFilterOptionTextSelected : styles.findFilterOptionText
               }>
               {limit}
             </ThemedText>
@@ -719,9 +706,7 @@ function FindFilterOptions({
             <ThemedText
               type="smallBold"
               style={
-                value === choice
-                  ? styles.findFilterOptionTextSelected
-                  : styles.findFilterOptionText
+                value === choice ? styles.findFilterOptionTextSelected : styles.findFilterOptionText
               }>
               {choice === 'any' ? 'Any' : choice === 'yes' ? 'Yes' : 'No'}
             </ThemedText>
@@ -869,16 +854,14 @@ function DiscoveryCard({
         author: candidate.author,
         publicationYear: candidate.publicationYear ?? savedBook?.publicationYear,
         storyPremise: candidate.storyPremise || savedBook?.storyPremise,
-        adaptationComparison:
-          candidate.adaptationComparison || savedBook?.adaptationComparison,
+        adaptationComparison: candidate.adaptationComparison || savedBook?.adaptationComparison,
         title: candidate.title,
         movieTitle: candidate.movieTitle ?? savedBook?.movieTitle,
         movieYear: candidate.releaseYear ?? savedBook?.movieYear,
         director: candidate.director ?? savedBook?.director,
         moviePosterPath: candidate.moviePosterPath ?? savedBook?.moviePosterPath,
         bookCoverUrl: candidate.bookCoverUrl ?? savedBook?.bookCoverUrl,
-        bookCoverPublisher:
-          candidate.bookCoverPublisher ?? savedBook?.bookCoverPublisher,
+        bookCoverPublisher: candidate.bookCoverPublisher ?? savedBook?.bookCoverPublisher,
         recommendation: savedBook?.recommendation,
       }}
       enableArtworkPreview

@@ -37,11 +37,14 @@ export function useDailyDiscovery() {
     if (!hydrated) return;
     const retained = cachedDailyDiscoveries(client).slice(0, 2);
     for (const cached of client.getQueryCache().findAll({ queryKey: ['daily-discovery', 'v1'] })) {
-      if (cached.queryKey[2] !== day && !retained.some(({ key }) => key[2] === cached.queryKey[2])) {
+      if (
+        cached.queryKey[2] !== day &&
+        !retained.some(({ key }) => key[2] === cached.queryKey[2])
+      ) {
         client.removeQueries({ queryKey: cached.queryKey, exact: true });
       }
     }
   }, [client, day, hydrated, query.data]);
-  const snapshot = hydrated ? query.data ?? cachedDailyDiscoveries(client)[0]?.data : undefined;
+  const snapshot = hydrated ? (query.data ?? cachedDailyDiscoveries(client)[0]?.data) : undefined;
   return { ...query, snapshot, current: snapshot?.pickDate === day };
 }

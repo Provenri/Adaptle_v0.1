@@ -52,8 +52,8 @@ export default function PlayScreen() {
   const today = useCurrentPuzzleDate();
   const puzzleQuery = useDailyPuzzle(today);
   const { currentStreak, scores } = useScores();
-  const [previousLandingDate, setPreviousLandingDate] = useState<string | null>(
-    () => (Platform.OS === 'web' ? null : localStorage.get<string>('play-landing-seen'))
+  const [previousLandingDate, setPreviousLandingDate] = useState<string | null>(() =>
+    Platform.OS === 'web' ? null : localStorage.get<string>('play-landing-seen')
   );
   const [showLanding, setShowLanding] = useState(
     () => Platform.OS === 'web' || previousLandingDate !== today

@@ -40,19 +40,25 @@ it('persists changed query data without rewriting the cache for observer or fetc
     let resolveFetch!: (value: string[]) => void;
     const fetching = queryClient.fetchQuery({
       queryKey: key,
-      queryFn: () => new Promise<string[]>((resolve) => { resolveFetch = resolve; }),
+      queryFn: () =>
+        new Promise<string[]>((resolve) => {
+          resolveFetch = resolve;
+        }),
     });
 
     expect(write).not.toHaveBeenCalled();
     resolveFetch(['updated partner']);
     await fetching;
     expect(write).toHaveBeenCalledTimes(1);
-    expect(localStorage.get<{ queries: { state: { data: unknown } }[] }>('query-cache-v2'))
-      .toEqual(expect.objectContaining({
-        queries: [expect.objectContaining({
-          state: expect.objectContaining({ data: ['updated partner'] }),
-        })],
-      }));
+    expect(localStorage.get<{ queries: { state: { data: unknown } }[] }>('query-cache-v2')).toEqual(
+      expect.objectContaining({
+        queries: [
+          expect.objectContaining({
+            state: expect.objectContaining({ data: ['updated partner'] }),
+          }),
+        ],
+      })
+    );
 
     write.mockClear();
     stopObserving();
@@ -73,9 +79,13 @@ it('restores the latest two daily snapshots even after twelve hours without reta
   queryClient.clear();
   try {
     for (const date of ['2026-12-10', '2026-12-11', '2026-12-12']) {
-      queryClient.setQueryData(dailyDiscoveryKey(date), { pickDate: date, books: [] }, {
-        updatedAt: Date.now() - 18 * 60 * 60 * 1000,
-      });
+      queryClient.setQueryData(
+        dailyDiscoveryKey(date),
+        { pickDate: date, books: [] },
+        {
+          updatedAt: Date.now() - 18 * 60 * 60 * 1000,
+        }
+      );
     }
     queryClient.setQueryData(['catalogue-search', 'old search'], [], {
       updatedAt: Date.now() - 18 * 60 * 60 * 1000,
@@ -86,8 +96,10 @@ it('restores the latest two daily snapshots even after twelve hours without reta
     const restored = new QueryClient();
     if (!saved) throw new Error('Query cache was not persisted');
     hydrate(restored, saved);
-    expect(restored.getQueryData(dailyDiscoveryKey('2026-12-12')))
-      .toEqual({ pickDate: '2026-12-12', books: [] });
+    expect(restored.getQueryData(dailyDiscoveryKey('2026-12-12'))).toEqual({
+      pickDate: '2026-12-12',
+      books: [],
+    });
     expect(restored.getQueryData(dailyDiscoveryKey('2026-12-11'))).toBeDefined();
     expect(restored.getQueryData(dailyDiscoveryKey('2026-12-10'))).toBeUndefined();
     expect(restored.getQueryData(['catalogue-search', 'old search'])).toBeUndefined();

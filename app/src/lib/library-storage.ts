@@ -22,7 +22,7 @@ export function createLibraryStorage(storage: JsonStorage = localStorage) {
           if (!book) throw new Error(`Saved Library book ${entry.isbn13} could not be loaded.`);
           return book;
         })
-      : storage.get<LibraryBook[]>(LEGACY_KEY) ?? [];
+      : (storage.get<LibraryBook[]>(LEGACY_KEY) ?? []);
     hydrated = true;
     return persistedBooks;
   }

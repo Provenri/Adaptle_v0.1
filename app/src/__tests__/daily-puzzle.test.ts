@@ -60,7 +60,10 @@ const thread: ThreadRow = {
 };
 
 describe('practice premise choices', () => {
-  function mockCatalog(target: CatalogRow, fallback: { data: CatalogRow[] | null; error: unknown }) {
+  function mockCatalog(
+    target: CatalogRow,
+    fallback: { data: CatalogRow[] | null; error: unknown }
+  ) {
     const targetQuery = {
       eq: jest.fn().mockReturnThis(),
       abortSignal: jest.fn().mockReturnThis(),
@@ -189,7 +192,9 @@ describe('production daily puzzle mapping', () => {
       )
     ).toBe(true);
     expect(
-      shouldResolvePracticeAdaptation(new PuzzleUnavailableError('Practice choices are not ready yet.'))
+      shouldResolvePracticeAdaptation(
+        new PuzzleUnavailableError('Practice choices are not ready yet.')
+      )
     ).toBe(false);
   });
 

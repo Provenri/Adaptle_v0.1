@@ -45,7 +45,9 @@ export function PremiseDialog({
             ) : query.isError ? (
               <View style={styles.notice}>
                 <ThemedText accessibilityRole="alert" type="small">
-                  {query.error instanceof Error ? query.error.message : 'Unable to load the premise.'}
+                  {query.error instanceof Error
+                    ? query.error.message
+                    : 'Unable to load the premise.'}
                 </ThemedText>
                 <Pressable
                   accessibilityRole="button"

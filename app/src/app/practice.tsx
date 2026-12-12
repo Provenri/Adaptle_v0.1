@@ -177,7 +177,8 @@ export default function SharedPracticeScreen() {
                   }
                   style={styles.openAppButton}>
                   <ThemedText type="smallBold" style={styles.openAppText}>
-                    Open in {sharedApp === 'development'
+                    Open in{' '}
+                    {sharedApp === 'development'
                       ? 'Adaptle Dev'
                       : sharedApp === 'preview'
                         ? 'Adaptle Preview'

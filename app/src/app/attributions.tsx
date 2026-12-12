@@ -44,9 +44,7 @@ export function AttributionsContent({ onBack }: { onBack: () => void }) {
           </View>
 
           <AttributionSection title="The Movie Database (TMDB)">
-            <ExternalLink
-              accessibilityLabel="Visit The Movie Database (TMDB)"
-              url={TMDB_URL}>
+            <ExternalLink accessibilityLabel="Visit The Movie Database (TMDB)" url={TMDB_URL}>
               <Image
                 accessibilityLabel="Official The Movie Database logo"
                 contentFit="contain"
@@ -55,8 +53,7 @@ export function AttributionsContent({ onBack }: { onBack: () => void }) {
               />
             </ExternalLink>
             <ThemedText type="small">
-              Movie metadata, posters, and cast portraits may be supplied by The Movie
-              Database.
+              Movie metadata, posters, and cast portraits may be supplied by The Movie Database.
             </ThemedText>
             <ThemedText type="small" themeColor="textSecondary">
               This product uses the TMDB API but is not endorsed or certified by TMDB.
@@ -65,9 +62,9 @@ export function AttributionsContent({ onBack }: { onBack: () => void }) {
 
           <AttributionSection title="ISBNdb">
             <ThemedText type="small">
-              Selected book-cover source images and bibliographic data may be supplied by
-              ISBNdb. Approved ISBNdb originals are optimized and served from Adaptle&apos;s
-              Supabase Storage.
+              Selected book-cover source images and bibliographic data may be supplied by ISBNdb.
+              Approved ISBNdb originals are optimized and served from Adaptle&apos;s Supabase
+              Storage.
             </ThemedText>
             <ExternalLink accessibilityLabel="Visit ISBNdb" url={ISBNDB_URL}>
               <ThemedText style={styles.textLink} type="smallBold">
@@ -86,8 +83,7 @@ export function AttributionsContent({ onBack }: { onBack: () => void }) {
               />
             </ExternalLink>
             <ThemedText type="small">
-              Selected book-cover images and bibliographic data may be supplied by Google
-              Books.
+              Selected book-cover images and bibliographic data may be supplied by Google Books.
             </ThemedText>
             <ThemedText type="small" themeColor="textSecondary">
               Book-cover publisher text identifies the selected cover edition when available.
@@ -112,13 +108,7 @@ export function AttributionsContent({ onBack }: { onBack: () => void }) {
   );
 }
 
-function AttributionSection({
-  title,
-  children,
-}: {
-  title: string;
-  children: React.ReactNode;
-}) {
+function AttributionSection({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <View accessibilityLabel={`${title} attribution`} style={styles.section}>
       <ThemedText type="smallBold" style={styles.sectionTitle}>

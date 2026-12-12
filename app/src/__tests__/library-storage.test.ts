@@ -24,7 +24,7 @@ function makeStorage() {
   const storage: JsonStorage = {
     get<T>(key: string): T | null {
       const raw = values.get(key);
-      return raw === undefined ? null : JSON.parse(raw) as T;
+      return raw === undefined ? null : (JSON.parse(raw) as T);
     },
     set,
     remove,
@@ -105,9 +105,8 @@ describe('incremental Library persistence', () => {
     shelf.write([book, other]);
     const updated = { ...book, recommendation: 'BOOK' as const };
     const added = { ...book, isbn13: '9780000000003' };
-    const failedKey = failure === 'index'
-      ? 'library-index-v2'
-      : `library-book-v2:${added.isbn13}:0`;
+    const failedKey =
+      failure === 'index' ? 'library-index-v2' : `library-book-v2:${added.isbn13}:0`;
     set.mockImplementation((key, value) => {
       if (key === failedKey) throw new Error('Storage unavailable');
       values.set(key, JSON.stringify(value));
@@ -136,7 +135,8 @@ describe('incremental Library persistence', () => {
   it('surfaces a missing indexed record rather than silently dropping a saved book', () => {
     const { storage } = makeStorage();
     storage.set('library-index-v2', [{ isbn13: book.isbn13, slot: 0 }]);
-    expect(() => createLibraryStorage(storage).read())
-      .toThrow(`Saved Library book ${book.isbn13} could not be loaded.`);
+    expect(() => createLibraryStorage(storage).read()).toThrow(
+      `Saved Library book ${book.isbn13} could not be loaded.`
+    );
   });
 });

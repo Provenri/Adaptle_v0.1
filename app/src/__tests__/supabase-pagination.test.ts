@@ -30,7 +30,11 @@ describe('sync pagination', () => {
     }));
 
     expect(await collectPages(fetchPage)).toEqual(values);
-    expect(fetchPage.mock.calls).toEqual([[0, 499], [500, 999], [1000, 1499]]);
+    expect(fetchPage.mock.calls).toEqual([
+      [0, 499],
+      [500, 999],
+      [1000, 1499],
+    ]);
   });
 
   describe('Surprise batch requests', () => {
@@ -79,13 +83,16 @@ describe('sync pagination', () => {
     it.each([
       [{ isbn13: '9780000000001' }, { isbn13: '9780000000001' }],
       Array.from({ length: 4 }, (_, index) => ({ isbn13: String(9780000000010 + index) })),
-    ])('rejects invalid batches rather than displaying duplicates or extra cards', async (...items) => {
-      jest.mocked(fetchJson).mockResolvedValueOnce({
-        response: new Response(),
-        payload: { items },
-      });
-      await expect(getSurpriseBooks(options)).rejects.toThrow('Invalid Surprise batch response');
-    });
+    ])(
+      'rejects invalid batches rather than displaying duplicates or extra cards',
+      async (...items) => {
+        jest.mocked(fetchJson).mockResolvedValueOnce({
+          response: new Response(),
+          payload: { items },
+        });
+        await expect(getSurpriseBooks(options)).rejects.toThrow('Invalid Surprise batch response');
+      }
+    );
 
     it('surfaces backend failure instead of returning an empty successful batch', async () => {
       jest.mocked(fetchJson).mockResolvedValueOnce({

@@ -54,18 +54,14 @@ describe('library refresh merging', () => {
     };
     const remote: LibraryBook = JSON.parse(JSON.stringify(saved));
     expect(mergeRemoteLibrary([remote], [saved])[0]).toBe(saved);
-    const changed = mergeRemoteLibrary(
-      [{ ...remote, recommendation: 'MOVIE' }],
-      [saved]
-    )[0];
+    const changed = mergeRemoteLibrary([{ ...remote, recommendation: 'MOVIE' }], [saved])[0];
     expect(changed).not.toBe(saved);
     expect(changed.recommendation).toBe('MOVIE');
     expect(changed.leadActors).toBe(saved.leadActors);
     expect(changed.adaptationComparison).toBe(saved.adaptationComparison);
-    expect(mergeRemoteLibrary(
-      [{ ...remote, leadActors: ['A Different Actor'] }],
-      [saved]
-    )[0].leadActors).toEqual(['A Different Actor']);
+    expect(
+      mergeRemoteLibrary([{ ...remote, leadActors: ['A Different Actor'] }], [saved])[0].leadActors
+    ).toEqual(['A Different Actor']);
   });
 
   it('only removes an old edition locally after the confirmed remote replacement is visible', () => {
@@ -153,9 +149,7 @@ describe('library refresh merging', () => {
     };
     const remoteWithoutCover = { ...localBook, bookCoverUrl: null };
 
-    expect(mergeRemoteLibrary([remoteWithoutCover], [localWithCover])[0].bookCoverUrl).toBe(
-      null
-    );
+    expect(mergeRemoteLibrary([remoteWithoutCover], [localWithCover])[0].bookCoverUrl).toBe(null);
   });
 
   it('overlays pending recommendation changes, including clearing, on remote refreshes', () => {

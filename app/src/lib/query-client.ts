@@ -29,8 +29,7 @@ export function cachedDailyDiscoveries(client: QueryClient) {
 
 function isCacheableKey(queryKey: readonly unknown[]): boolean {
   return (
-    typeof queryKey[0] === 'string' &&
-    CACHEABLE_PREFIXES.some((prefix) => prefix === queryKey[0])
+    typeof queryKey[0] === 'string' && CACHEABLE_PREFIXES.some((prefix) => prefix === queryKey[0])
   );
 }
 
@@ -61,7 +60,9 @@ export function restoreQueryCache(): void {
 
 export function persistQueryCache(): void {
   const dailyDates = new Set(
-    cachedDailyDiscoveries(queryClient).slice(0, 2).map(({ data }) => data.pickDate)
+    cachedDailyDiscoveries(queryClient)
+      .slice(0, 2)
+      .map(({ data }) => data.pickDate)
   );
   const shouldPersist = (query: {
     queryKey: readonly unknown[];

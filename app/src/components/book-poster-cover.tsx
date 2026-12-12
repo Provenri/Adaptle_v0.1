@@ -37,8 +37,7 @@ export function BookPosterCover({
   const [internalBookCover, setInternalBookCover] = useState(false);
   const hasPoster = Boolean(moviePosterPath && !posterFailed);
   const hasBookCover = Boolean(bookCoverUrl && !bookCoverFailed);
-  const showBookCover =
-    hasBookCover && (!hasPoster || (controlledBookCover ?? internalBookCover));
+  const showBookCover = hasBookCover && (!hasPoster || (controlledBookCover ?? internalBookCover));
   const canFlip = hasPoster && hasBookCover;
   const [rotation] = useState(() => new Animated.Value(showBookCover ? 1 : 0));
 
@@ -61,74 +60,77 @@ export function BookPosterCover({
   if (hasPoster || hasBookCover) {
     const content = (
       <View style={[styles.coverColumn, { width }]}>
-      <View
-        testID={`poster-frame-${title}`}
-        style={[
-          styles.poster,
-          actionBandAttached && styles.actionBandAttached,
-          { width },
-        ]}>
-        {hasPoster ? <Animated.View
-          accessibilityElementsHidden={showBookCover}
-          importantForAccessibility={showBookCover ? 'no-hide-descendants' : 'auto'}
-          style={[
-            styles.face,
-            {
-              opacity: rotation.interpolate({ inputRange: [0, 0.5, 1], outputRange: [1, 0, 0] }),
-              transform: [
+        <View
+          testID={`poster-frame-${title}`}
+          style={[styles.poster, actionBandAttached && styles.actionBandAttached, { width }]}>
+          {hasPoster ? (
+            <Animated.View
+              accessibilityElementsHidden={showBookCover}
+              importantForAccessibility={showBookCover ? 'no-hide-descendants' : 'auto'}
+              style={[
+                styles.face,
                 {
-                  rotateY: rotation.interpolate({
-                    inputRange: [0, 1],
-                    outputRange: ['0deg', '180deg'],
+                  opacity: rotation.interpolate({
+                    inputRange: [0, 0.5, 1],
+                    outputRange: [1, 0, 0],
                   }),
+                  transform: [
+                    {
+                      rotateY: rotation.interpolate({
+                        inputRange: [0, 1],
+                        outputRange: ['0deg', '180deg'],
+                      }),
+                    },
+                  ],
                 },
-              ],
-            },
-          ]}>
-          <Image
-            accessibilityLabel={`${movieTitle ?? title} poster`}
-            cachePolicy="memory-disk"
-            contentFit="cover"
-            onError={() => setPosterFailed(true)}
-            source={{ uri: `https://image.tmdb.org/t/p/w342${moviePosterPath}` }}
-            style={[styles.image, actionBandAttached && styles.imageActionBandAttached]}
-          />
-        </Animated.View> : null}
-        {hasBookCover ? (
-          <Animated.View
-            accessibilityElementsHidden={!showBookCover}
-            importantForAccessibility={showBookCover ? 'auto' : 'no-hide-descendants'}
-            style={[
-              styles.face,
-              styles.bookCoverFace,
-              {
-                opacity: rotation.interpolate({ inputRange: [0, 0.5, 1], outputRange: [0, 0, 1] }),
-                transform: [
-                  {
-                    rotateY: rotation.interpolate({
-                      inputRange: [0, 1],
-                      outputRange: ['180deg', '360deg'],
-                    }),
-                  },
-                ],
-              },
-            ]}>
-            <Image
-              accessibilityLabel={`${title} book cover`}
-              cachePolicy="memory-disk"
-              contentFit="contain"
-              onError={() => {
-                setBookCoverFailed(true);
-                setInternalBookCover(false);
-              }}
-              source={{ uri: bookCoverUrl! }}
-              style={[styles.image, actionBandAttached && styles.imageActionBandAttached]}
-            />
-          </Animated.View>
-        ) : null}
-      </View>
-        {showAttribution &&
-        (showBookCover ? Boolean(bookCoverPublisher?.trim()) : hasPoster) ? (
+              ]}>
+              <Image
+                accessibilityLabel={`${movieTitle ?? title} poster`}
+                cachePolicy="memory-disk"
+                contentFit="cover"
+                onError={() => setPosterFailed(true)}
+                source={{ uri: `https://image.tmdb.org/t/p/w342${moviePosterPath}` }}
+                style={[styles.image, actionBandAttached && styles.imageActionBandAttached]}
+              />
+            </Animated.View>
+          ) : null}
+          {hasBookCover ? (
+            <Animated.View
+              accessibilityElementsHidden={!showBookCover}
+              importantForAccessibility={showBookCover ? 'auto' : 'no-hide-descendants'}
+              style={[
+                styles.face,
+                styles.bookCoverFace,
+                {
+                  opacity: rotation.interpolate({
+                    inputRange: [0, 0.5, 1],
+                    outputRange: [0, 0, 1],
+                  }),
+                  transform: [
+                    {
+                      rotateY: rotation.interpolate({
+                        inputRange: [0, 1],
+                        outputRange: ['180deg', '360deg'],
+                      }),
+                    },
+                  ],
+                },
+              ]}>
+              <Image
+                accessibilityLabel={`${title} book cover`}
+                cachePolicy="memory-disk"
+                contentFit="contain"
+                onError={() => {
+                  setBookCoverFailed(true);
+                  setInternalBookCover(false);
+                }}
+                source={{ uri: bookCoverUrl! }}
+                style={[styles.image, actionBandAttached && styles.imageActionBandAttached]}
+              />
+            </Animated.View>
+          ) : null}
+        </View>
+        {showAttribution && (showBookCover ? Boolean(bookCoverPublisher?.trim()) : hasPoster) ? (
           <ThemedText
             numberOfLines={1}
             type="small"
@@ -136,18 +138,13 @@ export function BookPosterCover({
               styles.attribution,
               fallbackVariant === 'compact' && styles.compactAttribution,
             ]}>
-            {showBookCover
-              ? `Publisher: ${bookCoverPublisher!.trim()}`
-              : 'Source: TMDB'}
+            {showBookCover ? `Publisher: ${bookCoverPublisher!.trim()}` : 'Source: TMDB'}
           </ThemedText>
         ) : null}
         {canFlip && showFlipHint ? (
           <ThemedText
             type="small"
-            style={[
-              styles.flipHint,
-              fallbackVariant === 'compact' && styles.compactFlipHint,
-            ]}>
+            style={[styles.flipHint, fallbackVariant === 'compact' && styles.compactFlipHint]}>
             {showBookCover ? 'Tap to see movie poster' : 'Tap to see book cover'}
           </ThemedText>
         ) : null}

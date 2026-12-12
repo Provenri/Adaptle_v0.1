@@ -113,7 +113,10 @@ export default function ProfileScreen() {
               </View>
             </View>
             <View style={styles.practicePointsRow}>
-              <ThemedText type="smallBold" themeColor="textSecondary" style={styles.practicePointsLabel}>
+              <ThemedText
+                type="smallBold"
+                themeColor="textSecondary"
+                style={styles.practicePointsLabel}>
                 Practice total points
               </ThemedText>
               <ThemedText type="subtitle" style={styles.practicePointsValue}>
@@ -184,7 +187,9 @@ export default function ProfileScreen() {
                     accessibilityRole="button"
                     onPress={() => {
                       if (!isValidGuestAlias(aliasDraft)) {
-                        setAliasError('Use 3–24 letters, numbers, spaces, apostrophes, or hyphens.');
+                        setAliasError(
+                          'Use 3–24 letters, numbers, spaces, apostrophes, or hyphens.'
+                        );
                         return;
                       }
                       if (!identity) return;

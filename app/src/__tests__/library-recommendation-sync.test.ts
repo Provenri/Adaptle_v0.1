@@ -204,16 +204,27 @@ describe('catalogue-only discovery client', () => {
       book_cover_publisher: 'A publisher',
     };
     const abortSignal = jest.fn();
-    mockRpc.mockReturnValueOnce(Object.assign(Promise.resolve({
-      data: { pick_date: '2026-12-12', picks: [row] }, error: null,
-    }), { abortSignal }));
+    mockRpc.mockReturnValueOnce(
+      Object.assign(
+        Promise.resolve({
+          data: { pick_date: '2026-12-12', picks: [row] },
+          error: null,
+        }),
+        { abortSignal }
+      )
+    );
     const signal = new AbortController().signal;
     expect(await fetchDailyDiscovery(signal)).toEqual({
       pickDate: '2026-12-12',
-      books: [expect.objectContaining({
-        isbn13: book.isbn13, title: book.title, releaseYear: 2030,
-        bookCoverUrl: 'https://example.invalid/cover.jpg', bookCoverPublisher: 'A publisher',
-      })],
+      books: [
+        expect.objectContaining({
+          isbn13: book.isbn13,
+          title: book.title,
+          releaseYear: 2030,
+          bookCoverUrl: 'https://example.invalid/cover.jpg',
+          bookCoverPublisher: 'A publisher',
+        }),
+      ],
     });
     expect(mockRpc).toHaveBeenCalledWith('get_daily_discovery');
     expect(abortSignal).toHaveBeenCalledWith(signal);
@@ -236,12 +247,20 @@ describe('catalogue-only discovery client', () => {
 
   it('rejects duplicate and oversized daily selections', async () => {
     const row = {
-      isbn13: '9780000000001', book_title: 'Book', author: 'Author',
-      cover_theme: 'scifi_teal', tmdb_id: 42, movie_title: 'Film',
+      isbn13: '9780000000001',
+      book_title: 'Book',
+      author: 'Author',
+      cover_theme: 'scifi_teal',
+      tmdb_id: 42,
+      movie_title: 'Film',
     };
-    for (const picks of [[row, row], Array.from({ length: 7 }, (_, index) => ({
-      ...row, isbn13: `978000000000${index}`,
-    }))]) {
+    for (const picks of [
+      [row, row],
+      Array.from({ length: 7 }, (_, index) => ({
+        ...row,
+        isbn13: `978000000000${index}`,
+      })),
+    ]) {
       mockRpc.mockResolvedValueOnce({ data: { pick_date: '2026-12-12', picks }, error: null });
       await expect(fetchDailyDiscovery()).rejects.toThrow('Invalid daily discovery response');
     }

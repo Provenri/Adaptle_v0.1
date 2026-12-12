@@ -6,12 +6,7 @@ import { BookPosterCover } from '@/components/book-poster-cover';
 describe('BookPosterCover', () => {
   it('joins the poster cleanly to an action band', async () => {
     const screen = await render(
-      <BookPosterCover
-        title="Attached"
-        width={112}
-        fallbackVariant="compact"
-        actionBandAttached
-      />
+      <BookPosterCover title="Attached" width={112} fallbackVariant="compact" actionBandAttached />
     );
 
     expect(screen.getByLabelText('No screen adaptation available')).toHaveStyle({

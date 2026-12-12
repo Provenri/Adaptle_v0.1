@@ -52,8 +52,7 @@ export function CompactWorkSummary({
 }) {
   const isQuestion = variant === 'question';
   if (isQuestion) {
-    const sameTitle =
-      movieTitle?.trim().toLocaleLowerCase() === title.trim().toLocaleLowerCase();
+    const sameTitle = movieTitle?.trim().toLocaleLowerCase() === title.trim().toLocaleLowerCase();
     const castNames = facts?.cast
       .split(',')
       .map((name) => name.trim())
@@ -88,7 +87,10 @@ export function CompactWorkSummary({
           <ThemedText style={[styles.title, styles.questionTitle]}>{title}</ThemedText>
           {facts && (facts.author || facts.publicationYear) ? (
             <View style={styles.questionBookRow}>
-              <ThemedText accessibilityLabel="Book" style={styles.questionBookIcon} testID="book-icon">
+              <ThemedText
+                accessibilityLabel="Book"
+                style={styles.questionBookIcon}
+                testID="book-icon">
                 📖
               </ThemedText>
               <ThemedText style={[styles.metadata, styles.questionMetadata]}>
@@ -271,9 +273,7 @@ function CastPortrait({
         alternate && styles.castAvatarAlternate,
         large && styles.dialogAvatar,
       ]}>
-      <ThemedText
-        type="smallBold"
-        style={large ? styles.dialogInitials : styles.castInitials}>
+      <ThemedText type="smallBold" style={large ? styles.dialogInitials : styles.castInitials}>
         {initials(member.actor)}
       </ThemedText>
     </View>

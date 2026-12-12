@@ -2,7 +2,15 @@ import { useQuery } from '@tanstack/react-query';
 import * as Haptics from 'expo-haptics';
 import { Image } from 'expo-image';
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Animated, Modal, PanResponder, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import {
+  Animated,
+  Modal,
+  PanResponder,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  View,
+} from 'react-native';
 
 import { Colors, Depth, Spacing } from '@/constants/theme';
 import {
@@ -75,11 +83,12 @@ export function CommonThreadDialog({
     const urls = [threads[currentIndex - 1], threads[currentIndex + 1]].flatMap((thread) => {
       if (!thread) return [];
       const { partner } = thread;
-      const url = mode === 'BOOK'
-        ? partner.bookCoverUrl
-        : partner.moviePosterPath
-          ? `https://image.tmdb.org/t/p/w342${partner.moviePosterPath}`
-          : null;
+      const url =
+        mode === 'BOOK'
+          ? partner.bookCoverUrl
+          : partner.moviePosterPath
+            ? `https://image.tmdb.org/t/p/w342${partner.moviePosterPath}`
+            : null;
       if (!url || prefetched.current.has(url)) return [];
       prefetched.current.add(url);
       return [url];
@@ -89,12 +98,9 @@ export function CommonThreadDialog({
       urls.forEach((url) => prefetched.current.delete(url));
       console.warn('Unable to prefetch adjacent Common Thread artwork.', error);
     };
-    void Image.prefetch(urls, { cachePolicy: 'memory-disk' }).then(
-      (success) => {
-        if (!success) reportFailure(new Error('Artwork prefetch did not complete.'));
-      },
-      reportFailure
-    );
+    void Image.prefetch(urls, { cachePolicy: 'memory-disk' }).then((success) => {
+      if (!success) reportFailure(new Error('Artwork prefetch did not complete.'));
+    }, reportFailure);
   }, [currentIndex, mode, threads]);
   const resetDrag = useCallback(() => {
     Animated.timing(dragX, {
@@ -120,15 +126,14 @@ export function CommonThreadDialog({
         onPanResponderRelease: (_event, gesture) => {
           resetDrag();
           const horizontal = Math.abs(gesture.dx) > Math.abs(gesture.dy) * 1.5;
-          const deliberate = Math.abs(gesture.dx) >= 32 ||
+          const deliberate =
+            Math.abs(gesture.dx) >= 32 ||
             (Math.abs(gesture.dx) >= 12 &&
               Math.abs(gesture.vx) >= 0.35 &&
               gesture.dx * gesture.vx > 0);
           if (!horizontal || !deliberate) return;
           const nextIndex =
-            gesture.dx < 0
-              ? Math.min(currentIndex + 1, count - 1)
-              : Math.max(currentIndex - 1, 0);
+            gesture.dx < 0 ? Math.min(currentIndex + 1, count - 1) : Math.max(currentIndex - 1, 0);
           if (nextIndex === currentIndex) return;
           setIndex(nextIndex);
           void Haptics.selectionAsync().catch((error) =>
@@ -192,7 +197,10 @@ export function CommonThreadDialog({
                       accessibilityState={{ disabled: currentIndex === count - 1 }}
                       disabled={currentIndex === count - 1}
                       onPress={() => setIndex(currentIndex + 1)}
-                      style={[styles.navButton, currentIndex === count - 1 && styles.disabledNavigation]}>
+                      style={[
+                        styles.navButton,
+                        currentIndex === count - 1 && styles.disabledNavigation,
+                      ]}>
                       <ThemedText style={styles.title}>›</ThemedText>
                     </Pressable>
                   </View>
@@ -353,7 +361,13 @@ const styles = StyleSheet.create({
   },
   content: { gap: Spacing.three },
   navigation: { alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between' },
-  navButton: { alignItems: 'center', justifyContent: 'center', minHeight: 44, width: 44, flexShrink: 0 },
+  navButton: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    minHeight: 44,
+    width: 44,
+    flexShrink: 0,
+  },
   counter: { alignItems: 'center', flex: 1, minWidth: 0 },
   navigationHint: { textAlign: 'center', alignSelf: 'stretch' },
   disabledNavigation: { opacity: 0.35 },

@@ -525,8 +525,7 @@ export async function restoreLibraryBookForPractice(
       if (
         !getOfflineMutations().some(
           (mutation) =>
-            mutation.type === 'library-recommendation-update' &&
-            mutation.payload.isbn13 === isbn13
+            mutation.type === 'library-recommendation-update' && mutation.payload.isbn13 === isbn13
         )
       ) {
         enqueueOfflineMutation({
@@ -663,12 +662,18 @@ export async function fetchDailyDiscovery(signal?: AbortSignal): Promise<DailyDi
     new Date(data.pick_date).toISOString().slice(0, 10) !== data.pick_date ||
     !Array.isArray(data.picks) ||
     data.picks.length > 6 ||
-    data.picks.some((row: CatalogBookRow) =>
-      !row || typeof row.isbn13 !== 'string' || !/^\d{13}$/.test(row.isbn13) ||
-      typeof row.book_title !== 'string' ||
-      typeof row.author !== 'string' || typeof row.cover_theme !== 'string' ||
-      !Number.isInteger(row.tmdb_id) || Number(row.tmdb_id) <= 0 ||
-      typeof row.movie_title !== 'string' || !row.movie_title.trim()
+    data.picks.some(
+      (row: CatalogBookRow) =>
+        !row ||
+        typeof row.isbn13 !== 'string' ||
+        !/^\d{13}$/.test(row.isbn13) ||
+        typeof row.book_title !== 'string' ||
+        typeof row.author !== 'string' ||
+        typeof row.cover_theme !== 'string' ||
+        !Number.isInteger(row.tmdb_id) ||
+        Number(row.tmdb_id) <= 0 ||
+        typeof row.movie_title !== 'string' ||
+        !row.movie_title.trim()
     ) ||
     new Set(data.picks.map((row: CatalogBookRow) => row.isbn13)).size !== data.picks.length
   ) {

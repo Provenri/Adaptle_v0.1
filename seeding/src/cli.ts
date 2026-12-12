@@ -25,6 +25,7 @@ import { backfillGoogleBookCovers } from "./steps/backfill-google-book-covers.js
 import { backfillBookCoverPublishers } from "./steps/backfill-google-book-covers.js";
 import { purgeIsbnDbCovers } from "./steps/purge-isbndb-covers.js";
 import { auditBookCovers } from "./steps/audit-book-covers.js";
+import { prepareProductionPromotion } from "./steps/prepare-production-promotion.js";
 
 const USAGE = `Adaptle seeding pipeline
 
@@ -66,6 +67,7 @@ Steps:
   generate-schedule-threads Fill missing Common Threads in the future schedule manifest
   generate-adaptation-comparisons Draft spoiler-aware book/movie comparisons
   upload-adaptation-comparisons Upload only editorially approved comparison drafts
+  prepare-production-promotion  Read-only production content/cover diff; never applies changes
 
 Options:
   --limit <n>           Max items to process (dev mode; default 500 for fetch-wikidata)
@@ -249,6 +251,9 @@ async function main() {
       break;
     case "upload-connections":
       await uploadConnections();
+      break;
+    case "prepare-production-promotion":
+      await prepareProductionPromotion({ apply: values.apply });
       break;
     case "backfill-book-covers":
       await backfillGoogleBookCovers({

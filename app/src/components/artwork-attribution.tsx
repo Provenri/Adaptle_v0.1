@@ -2,11 +2,7 @@ import { StyleSheet, View } from 'react-native';
 
 import { ThemedText } from './themed-text';
 
-export function ArtworkAttribution({
-  publisher,
-}: {
-  publisher?: string | null;
-}) {
+export function ArtworkAttribution({ publisher }: { publisher?: string | null }) {
   return (
     <View style={styles.attribution}>
       {publisher?.trim() ? (
