@@ -436,3 +436,7 @@ verify_jwt = true
 [functions.booksearch-proxy]
 enabled = true
 verify_jwt = true
+
+[functions.practice-link]
+enabled = true
+verify_jwt = false

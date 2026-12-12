@@ -9,6 +9,8 @@ export type DailyScore = {
   completedAt: string;
 };
 
+let puzzleDateFormatter: Intl.DateTimeFormat | undefined;
+
 export function calculateStreak(
   scores: readonly Pick<DailyScore, 'puzzleDate'>[],
   today = currentPuzzleDate()
@@ -29,7 +31,8 @@ export function calculateStreak(
 export function createDailyScore(
   puzzle: DailyPuzzle,
   state: GameState,
-  now = new Date()
+  now = new Date(),
+  puzzleDate = currentPuzzleDate(now)
 ): DailyScore {
   if (state.phase !== 'complete') {
     throw new Error('A daily score can only be created after the puzzle is complete');
@@ -41,7 +44,7 @@ export function createDailyScore(
   }
 
   return {
-    puzzleDate: currentPuzzleDate(now),
+    puzzleDate,
     puzzleNumber: puzzle.id,
     totalPoints: getTotalPoints(state),
     roundBreakdown,
@@ -49,10 +52,10 @@ export function createDailyScore(
   };
 }
 
-export function mergeDailyScores(
-  local: readonly DailyScore[],
+export function mergeDailyScores<Local extends readonly DailyScore[]>(
+  local: Local,
   incoming: readonly DailyScore[]
-): DailyScore[] {
+): Local | DailyScore[] {
   const byDate = new Map(local.map((score) => [score.puzzleDate, score]));
   for (const score of incoming) {
     const existing = byDate.get(score.puzzleDate);
@@ -60,16 +63,20 @@ export function mergeDailyScores(
       byDate.set(score.puzzleDate, score);
     }
   }
-  return [...byDate.values()].sort((a, b) => b.puzzleDate.localeCompare(a.puzzleDate));
+  const merged = [...byDate.values()].sort((a, b) => b.puzzleDate.localeCompare(a.puzzleDate));
+  return merged.length === local.length && merged.every((score, index) => score === local[index])
+    ? local
+    : merged;
 }
 
 export function currentPuzzleDate(now = new Date()): string {
-  const parts = new Intl.DateTimeFormat('en-CA', {
+  puzzleDateFormatter ??= new Intl.DateTimeFormat('en-CA', {
     timeZone: 'Europe/Berlin',
     year: 'numeric',
     month: '2-digit',
     day: '2-digit',
-  }).formatToParts(now);
+  });
+  const parts = puzzleDateFormatter.formatToParts(now);
   const part = (type: Intl.DateTimeFormatPartTypes) =>
     parts.find((item) => item.type === type)?.value;
   return `${part('year')}-${part('month')}-${part('day')}`;

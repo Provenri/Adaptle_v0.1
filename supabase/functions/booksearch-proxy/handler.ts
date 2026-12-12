@@ -3,6 +3,37 @@ import { type BookCandidate, catalogRowToCandidate } from './normalize.ts';
 
 type Service = { supabaseUrl: string; serviceKey: string };
 
+type LibraryIdentity = { isbn13: string; title: string; author: string };
+type BatchOptions = {
+  excludeIsbns: string[];
+  coverFilter: 'any' | 'yes' | 'no';
+  libraryFilter: 'any' | 'yes' | 'no';
+  libraryBooks: LibraryIdentity[];
+};
+
+function isBatchOptions(value: unknown): value is BatchOptions {
+  if (!value || typeof value !== 'object') return false;
+  const options = value as Record<string, unknown>;
+  return Array.isArray(options.excludeIsbns) && options.excludeIsbns.length <= 3 &&
+    options.excludeIsbns.every((isbn) => typeof isbn === 'string' && /^\d{13}$/.test(isbn)) &&
+    ['any', 'yes', 'no'].includes(String(options.coverFilter)) &&
+    ['any', 'yes', 'no'].includes(String(options.libraryFilter)) &&
+    Array.isArray(options.libraryBooks) && options.libraryBooks.length <= 10_000 &&
+    options.libraryBooks.every((book) =>
+      book && typeof book === 'object' &&
+      typeof book.isbn13 === 'string' && /^\d{13}$/.test(book.isbn13) &&
+      typeof book.title === 'string' && book.title.length <= 1000 &&
+      typeof book.author === 'string' && book.author.length <= 1000
+    );
+}
+
+function bookIdentity(book: { title: string; author: string }): string {
+  const normalize = (text: string) =>
+    text.normalize('NFKD').toLocaleLowerCase().replace(/[\u0300-\u036f]/g, '')
+      .replace(/[^a-z0-9]+/g, ' ').trim();
+  return `${normalize(book.title)}|${normalize(book.author)}`;
+}
+
 function searchTerm(value: string): string {
   return `"*${value.replaceAll('\\', '\\\\').replaceAll('"', '\\"')}*"`;
 }
@@ -10,7 +41,9 @@ function searchTerm(value: string): string {
 export function createBookSearchHandler(service?: Service) {
   return async (request: Request): Promise<Response> => {
     if (request.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders });
-    if (request.method !== 'GET') return errorResponse('Method not allowed', 405);
+    if (request.method !== 'GET' && request.method !== 'POST') {
+      return errorResponse('Method not allowed', 405);
+    }
     const bearer = request.headers.get('Authorization');
     if (!bearer) return errorResponse('A signed-in session is required', 401);
     try {
@@ -18,8 +51,9 @@ export function createBookSearchHandler(service?: Service) {
       const serviceKey = service?.serviceKey ?? Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
       if (!supabaseUrl || !serviceKey) throw new Error('Supabase is not configured');
       const headers = { apikey: serviceKey, Authorization: bearer };
-      const catalogUrl = () => {
-        const url = new URL(`${supabaseUrl}/rest/v1/discoverable_adaptations`);
+      const catalogUrl = (findScope = true) => {
+        const view = findScope ? 'find_catalogue_adaptations' : 'discoverable_adaptations';
+        const url = new URL(`${supabaseUrl}/rest/v1/${view}`);
         url.searchParams.set('select', '*');
         url.searchParams.set('order', 'book_title.asc,isbn13.asc');
         return url;
@@ -32,8 +66,39 @@ export function createBookSearchHandler(service?: Service) {
       };
       const params = new URL(request.url).searchParams;
       const action = params.get('action');
+      if (request.method === 'POST' && action !== 'random') {
+        return errorResponse('POST is only supported for random batches', 405);
+      }
       let items: BookCandidate[];
-      if (action === 'search') {
+      if (action === 'random' && request.method === 'POST') {
+        let options: unknown;
+        try {
+          options = await request.json();
+        } catch {
+          return errorResponse('A valid random batch JSON body is required', 400);
+        }
+        if (!isBatchOptions(options)) {
+          return errorResponse(
+            'Invalid random batch filters, exclusions, or library identities',
+            400,
+          );
+        }
+        const response = await fetch(`${supabaseUrl}/rest/v1/rpc/get_surprise_adaptations`, {
+          method: 'POST',
+          headers: { ...headers, 'Content-Type': 'application/json' },
+          signal: request.signal,
+          body: JSON.stringify({
+            p_exclude_isbns: options.excludeIsbns,
+            p_cover_filter: options.coverFilter,
+            p_library_filter: options.libraryFilter,
+            p_library_isbns: options.libraryBooks.map((book) => book.isbn13),
+            p_library_keys: options.libraryBooks.map(bookIdentity),
+          }),
+        });
+        if (!response.ok) throw new Error(`Surprise selection failed: ${response.status}`);
+        const rows: Record<string, unknown>[] = await response.json();
+        items = rows.map(catalogRowToCandidate);
+      } else if (action === 'search') {
         const query = params.get('q')?.trim() ?? '';
         if (query.length < 2 || query.length > 300) {
           return errorResponse('q must contain 2-300 characters', 400);
@@ -46,6 +111,17 @@ export function createBookSearchHandler(service?: Service) {
         );
         url.searchParams.set('limit', '10');
         items = await readItems(url);
+      } else if (action === 'browse') {
+        items = [];
+        const pageSize = 500;
+        for (let offset = 0; offset < 10_000; offset += pageSize) {
+          const url = catalogUrl();
+          url.searchParams.set('limit', String(pageSize));
+          url.searchParams.set('offset', String(offset));
+          const page = await readItems(url);
+          items.push(...page);
+          if (page.length < pageSize) break;
+        }
       } else if (action === 'random') {
         const url = catalogUrl();
         url.searchParams.set('select', 'isbn13');
@@ -85,7 +161,7 @@ export function createBookSearchHandler(service?: Service) {
           items = await readItems(url);
         }
       } else {
-        return errorResponse('action must be search, random, or resolve-adaptation', 400);
+        return errorResponse('action must be browse, search, random, or resolve-adaptation', 400);
       }
       return jsonResponse({ items });
     } catch (error) {

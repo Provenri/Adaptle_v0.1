@@ -42,6 +42,9 @@ function makeBook(
     moviePosterPath: "/p.jpg",
     leadCharacters: ["A", "B"],
     leadActors: ["X", "Y"],
+    leadProfilePaths: ["/x.jpg", null],
+    leadActorGenders: [2, 1],
+    tmdbThirdCastCandidates: [],
     settingHint: "setting",
     characterHint: "characters",
     storyPremise: "Two strangers pursue a dangerous truth.",
@@ -150,6 +153,8 @@ describe("row mappers", () => {
       publication_year: 1980,
       release_year: 1991,
       lead_characters: ["A", "B"],
+      lead_profile_paths: ["/x.jpg", null],
+      lead_actor_genders: [2, 1],
       setting_hint: "setting",
       premise_short: "Two strangers pursue a dangerous truth.",
       premise_decoys: [
@@ -163,6 +168,51 @@ describe("row mappers", () => {
   });
 
   describe("catalog expansion ranking", () => {
+    it("prioritizes 2010+ releases before popular older adaptations", async () => {
+      const { selectRecentFirstBatch } =
+        await import("../steps/catalog-expansion.js");
+      const books = [
+        makeBook(isbn(900), {
+          releaseYear: 1995,
+          popularityScore: 6,
+        }),
+        makeBook(isbn(901), {
+          releaseYear: 2012,
+          popularityScore: 2,
+        }),
+        makeBook(isbn(902), {
+          releaseYear: 2024,
+          popularityScore: 1,
+        }),
+      ];
+
+      expect(
+        selectRecentFirstBatch(books, 3, 2010).map(
+          (book) => book.isbn13,
+        ),
+      ).toEqual([isbn(902), isbn(901), isbn(900)]);
+    });
+
+    it("isolates expansion state by target, batch size, and film year", async () => {
+      const { isExpansionStateCompatible } =
+        await import("../steps/catalog-expansion.js");
+      const state = {
+        target: 1_500,
+        batchSize: 100,
+        filmYearFrom: 2010,
+      };
+
+      expect(
+        isExpansionStateCompatible(state, 1_500, 100, 2010),
+      ).toBe(true);
+      expect(
+        isExpansionStateCompatible(state, 1_500, 100, undefined),
+      ).toBe(false);
+      expect(
+        isExpansionStateCompatible(state, 1_500, 50, 2010),
+      ).toBe(false);
+    });
+
     it("targets an eighty percent recent mix without excluding classics", async () => {
       const { isHybridMixReady, selectHybridBatch } =
         await import("../steps/catalog-expansion.js");

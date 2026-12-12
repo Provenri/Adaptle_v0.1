@@ -3,7 +3,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 
 import type { DailyRoundDetails } from '@/lib/daily-puzzle';
 import type { GameChoice } from '@/lib/game-engine';
-import { Depth, Spacing } from '@/constants/theme';
+import { Colors, Depth, Spacing } from '@/constants/theme';
 import { ThemedText } from './themed-text';
 import { CompactWorkSummary } from './compact-work-summary';
 
@@ -33,11 +33,16 @@ export function PremiseQuestion({
           movieTitle={details.movieTitle}
           movieYear={details.releaseYear}
           moviePosterPath={details.moviePosterPath}
+          bookCoverUrl={details.bookCoverUrl}
+          bookCoverPublisher={details.bookCoverPublisher}
           facts={{
             author: details.author,
             publicationYear: details.publicationYear,
             director: details.director,
             cast: details.cast,
+            characters: details.characters,
+            castProfilePaths: details.castProfilePaths,
+            castMembers: details.castMembers,
           }}
         />
       </View>
@@ -166,11 +171,11 @@ const styles = StyleSheet.create({
   workCard: {
     ...Depth.raised,
     alignItems: 'center',
-    backgroundColor: '#F8F4EE',
+    backgroundColor: Colors.light.surface,
     borderRadius: 18,
     flexDirection: 'row',
     gap: Spacing.three,
-    padding: Spacing.three,
+    padding: Spacing.two,
   },
   prompt: { gap: Spacing.one },
   kicker: { color: '#A84732', fontSize: 13, lineHeight: 18, textTransform: 'uppercase' },

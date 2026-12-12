@@ -125,6 +125,8 @@ export async function handleRefresh(
         p_poster_path: verified.moviePosterPath ?? null,
         p_lead_actors: verified.leadActors ?? null,
         p_lead_characters: verified.leadCharacters ?? null,
+        p_lead_profile_paths: verified.leadProfilePaths ?? null,
+        p_lead_actor_genders: verified.leadActorGenders ?? null,
       }),
     });
     if (!updateResponse.ok) throw new Error(`Catalog update failed: ${updateResponse.status}`);

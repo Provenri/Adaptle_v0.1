@@ -23,4 +23,4 @@ npm run lint
 npm test -- --runInBand
 ```
 
-See [RELEASE_CHECKLIST.md](../RELEASE_CHECKLIST.md) for release configuration, backend checks, builds, and deployment. The starter `reset-project` script replaces or removes app source; it is not part of Adaptle setup.
+See [RELEASE_CHECKLIST.md](../RELEASE_CHECKLIST.md) for release configuration, backend checks, builds, and deployment.

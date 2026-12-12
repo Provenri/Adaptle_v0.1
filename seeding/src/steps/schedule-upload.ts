@@ -151,6 +151,8 @@ export function toCatalogRow(item: ScheduledBook): Record<string, unknown> {
     movie_poster_path: book.moviePosterPath,
     lead_characters: book.leadCharacters,
     lead_actors: book.leadActors,
+    lead_profile_paths: book.leadProfilePaths,
+    lead_actor_genders: book.leadActorGenders,
     setting_hint: book.settingHint,
     character_hint: book.characterHint,
     story_premise: book.storyPremise,

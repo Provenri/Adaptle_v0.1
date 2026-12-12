@@ -8,12 +8,24 @@ import { generateThreads } from "./steps/generate-threads.js";
 import { scheduleAndUpload } from "./steps/schedule-upload.js";
 import { backfillAdaptations } from "./steps/backfill-adaptations.js";
 import { preparePopularCatalogBatch } from "./steps/popular-catalog-batch.js";
+import { backfillPopularCastAvatars } from "./steps/backfill-popular-cast-avatars.js";
+import { backfillPremiseCast } from "./steps/backfill-premise-cast.js";
+import { generateConnections, uploadConnections } from "./steps/generate-connections.js";
 import { reshuffleSchedule } from "./steps/reshuffle-schedule.js";
 import { rebalanceThreads } from "./steps/rebalance-threads.js";
 import { backfillPremisePuzzles } from "./steps/backfill-story-premises.js";
 import { expandCatalog } from "./steps/catalog-expansion.js";
 import { buildHybridSchedule } from "./steps/hybrid-schedule.js";
 import { generateScheduleThreads } from "./steps/generate-schedule-threads.js";
+import {
+  generateAdaptationComparisons,
+  uploadApprovedAdaptationComparisons,
+} from "./steps/adaptation-comparisons.js";
+import { backfillGoogleBookCovers } from "./steps/backfill-google-book-covers.js";
+import { backfillBookCoverPublishers } from "./steps/backfill-google-book-covers.js";
+import { purgeIsbnDbCovers } from "./steps/purge-isbndb-covers.js";
+import { auditBookCovers } from "./steps/audit-book-covers.js";
+import { prepareProductionPromotion } from "./steps/prepare-production-promotion.js";
 
 const USAGE = `Adaptle seeding pipeline
 
@@ -30,25 +42,58 @@ Steps:
   backfill-adaptations  Resolve missing catalog adaptations; dry-run by default
   popular-catalog-batch Prepare new popular adapted books + premise content
                         (needs ANTHROPIC_API_KEY); dry-run by default
+  backfill-popular-cast-avatars Add TMDB portraits to current Popular books
+                        (dry-run by default)
+  backfill-premise-cast Show the cast playing the premise characters first, then
+                        fill to three by TMDB billing
+                        (dry-run by default)
+  generate-connections  Pair every catalogue book with up to three Library Common
+                        Threads per mode (BOOK and MOVIE) via LLM; dry-run by
+                        default, --apply writes new connections directly
+  upload-connections    Upload the connections from the last reviewed
+                        generate-connections dry run
+  backfill-book-covers  Add validated ISBNdb, Google Books, or Open Library covers to catalogue rows
+                        after Haiku visual verification (dry-run by default)
+  purge-isbndb-covers   Remove ISBNdb-derived cover objects and catalogue URLs
+                        (dry-run by default; requires --apply)
+  backfill-cover-publishers
+                        Backfill publisher attribution from the selected cover edition
+  audit-book-covers     Audit stored covers with Haiku at low effort; report only
   reshuffle-schedule    Rebalance book dates while preserving bonus eligibility
   rebalance-threads     Move bonuses to prioritize prior book exposure
   backfill-premise-puzzles Generate tailored premise answers, two decoys + keyword hints; dry-run by default
   catalog-expansion     Expand fully playable adaptations toward a target; dry-run by default
   hybrid-schedule       Rebuild future days with 3 recent + 2 older; dry-run by default
   generate-schedule-threads Fill missing Common Threads in the future schedule manifest
+  generate-adaptation-comparisons Draft spoiler-aware book/movie comparisons
+  upload-adaptation-comparisons Upload only editorially approved comparison drafts
+  prepare-production-promotion  Read-only production content/cover diff; never applies changes
 
 Options:
   --limit <n>           Max items to process (dev mode; default 500 for fetch-wikidata)
+  --catalogue           Backfill cast avatars across playable catalogue rows
+  --libraries           Backfill cast avatars across all saved library books
   --target <n>          catalog-expansion: total adapted row target (default 1000)
+  --target-covers <n>   backfill-book-covers: apply until n covers succeed
   --batch-size <n>       catalog-expansion: accepted rows per review batch (default 100)
   --count <n>           generate-threads: number of pairs to produce (default 50)
   --start-date <date>   schedule-and-upload: first puzzle date YYYY-MM-DD (default: tomorrow CET)
   --all-languages       fetch-wikidata: include non-English-language books
   --apply               Apply verified metadata/imports
   --refresh-decoys      backfill-premise-puzzles: review and replace existing decoys
+  --refresh-covers      backfill-book-covers: revalidate existing cover URLs
+  --recent-release      backfill-book-covers --catalogue: prioritize newest film release years
+  --refresh-isbndb-originals
+                        backfill-book-covers: replace ISBNdb covers with cached originals
+  --open-library-only   backfill-book-covers: try only Open Library for rows without a cover
+  --retry-source-failures
+                        generate-adaptation-comparisons: retry remembered source failures
   --isbn <isbn13>       Restrict metadata backfill to one ISBN-13
+  --isbns <csv>         generate-adaptation-comparisons: restrict to an ISBN-13 list
+  --one-sided           generate-connections: only fill a mode that is empty while the
+                        other mode has a thread, using that thread as a hint
   --dry-run             Preview schedule-and-upload without writing to Supabase
-  --film-year-from <n>  popular-catalog-batch: minimum film release year
+  --film-year-from <n>  popular-catalog-batch/catalog-expansion: minimum film release year
   --film-year-to <n>    popular-catalog-batch: maximum film release year
   --end-date <date>     reshuffle-schedule: final puzzle date YYYY-MM-DD
   --seed <text>          Deterministic reshuffle seed
@@ -63,16 +108,27 @@ async function main() {
     allowPositionals: true,
     options: {
       limit: { type: "string" },
+      "target-covers": { type: "string" },
       target: { type: "string" },
       "batch-size": { type: "string" },
       days: { type: "string" },
+      catalogue: { type: "boolean", default: false },
+      libraries: { type: "boolean", default: false },
       count: { type: "string" },
       "start-date": { type: "string" },
       "all-languages": { type: "boolean", default: false },
       apply: { type: "boolean", default: false },
       "dry-run": { type: "boolean", default: false },
       "refresh-decoys": { type: "boolean", default: false },
+      "refresh-covers": { type: "boolean", default: false },
+      "recent-release": { type: "boolean", default: false },
+      "isbndb-only": { type: "boolean", default: false },
+      "open-library-only": { type: "boolean", default: false },
+      "refresh-isbndb-originals": { type: "boolean", default: false },
+      "retry-source-failures": { type: "boolean", default: false },
+      "one-sided": { type: "boolean", default: false },
       isbn: { type: "string" },
+      isbns: { type: "string" },
       "film-year-from": { type: "string" },
       "film-year-to": { type: "string" },
       "end-date": { type: "string" },
@@ -87,6 +143,20 @@ async function main() {
     process.exit(1);
   }
   const count = values.count ? Number.parseInt(values.count, 10) : undefined;
+  const targetCovers = values["target-covers"]
+    ? Number.parseInt(values["target-covers"], 10)
+    : undefined;
+  if (
+    values["target-covers"] &&
+    (!Number.isFinite(targetCovers) || targetCovers! <= 0)
+  ) {
+    console.error("--target-covers must be a positive integer");
+    process.exit(1);
+  }
+  if (targetCovers !== undefined && !values.apply) {
+    console.error("--target-covers requires --apply");
+    process.exit(1);
+  }
   const target = values.target ? Number.parseInt(values.target, 10) : 1_000;
   const batchSize = values["batch-size"]
     ? Number.parseInt(values["batch-size"], 10)
@@ -151,6 +221,76 @@ async function main() {
         filmYearTo,
       });
       break;
+    case "backfill-popular-cast-avatars":
+      await backfillPopularCastAvatars({
+        apply: values.apply,
+        limit,
+        isbn13: values.isbn,
+        isbn13s: values.isbns?.split(",").map((isbn13) => isbn13.trim()),
+        catalogue: values.catalogue,
+        libraries: values.libraries,
+      });
+      break;
+    case "backfill-premise-cast":
+      await backfillPremiseCast({
+        apply: values.apply,
+        limit,
+        isbn13: values.isbn,
+        isbn13s: values.isbns?.split(",").map((isbn13) => isbn13.trim()),
+      });
+      break;
+    case "generate-connections":
+      await generateConnections({
+        apply: values.apply,
+        limit,
+        isbn13s: values.isbn
+          ? [values.isbn]
+          : values.isbns?.split(",").map((isbn13) => isbn13.trim()),
+        oneSided: values["one-sided"],
+      });
+      break;
+    case "upload-connections":
+      await uploadConnections();
+      break;
+    case "prepare-production-promotion":
+      await prepareProductionPromotion({ apply: values.apply });
+      break;
+    case "backfill-book-covers":
+      await backfillGoogleBookCovers({
+        apply: values.apply,
+        limit,
+        isbn13: values.isbn,
+        libraries: values.libraries,
+        catalogue: values.catalogue,
+        refresh: values["refresh-covers"],
+        recentRelease: values["recent-release"],
+        isbnDbOnly: values["isbndb-only"],
+        openLibraryOnly: values["open-library-only"],
+        refreshIsbnDbOriginals: values["refresh-isbndb-originals"],
+        targetCovers,
+      });
+      break;
+    case "purge-isbndb-covers":
+      await purgeIsbnDbCovers({
+        apply: values.apply,
+        limit,
+        isbn13: values.isbn,
+      });
+      break;
+    case "backfill-cover-publishers":
+      await backfillBookCoverPublishers({
+        apply: values.apply,
+        limit,
+        isbn13: values.isbn,
+      });
+      break;
+    case "audit-book-covers":
+      await auditBookCovers({
+        limit,
+        isbn13: values.isbn,
+        libraries: values.libraries,
+      });
+      break;
     case "reshuffle-schedule":
       if (!values["start-date"] || !values["end-date"]) {
         throw new Error(
@@ -194,7 +334,12 @@ async function main() {
       ) {
         throw new Error("--target and --batch-size must be positive integers");
       }
-      await expandCatalog({ target, batchSize, apply: values.apply });
+      await expandCatalog({
+        target,
+        batchSize,
+        filmYearFrom,
+        apply: values.apply,
+      });
       break;
     case "hybrid-schedule":
       if (
@@ -212,6 +357,23 @@ async function main() {
     case "generate-schedule-threads":
       await generateScheduleThreads({ limit });
       break;
+    case "generate-adaptation-comparisons":
+      await generateAdaptationComparisons({
+        limit,
+        isbn13: values.isbn,
+        isbn13s: values.isbns
+          ? values.isbns.split(",").map((isbn13) => isbn13.trim()).filter(Boolean)
+          : undefined,
+        retrySourceFailures: values["retry-source-failures"],
+      });
+      break;
+    case "upload-adaptation-comparisons": {
+      const result = await uploadApprovedAdaptationComparisons({
+        apply: values.apply,
+      });
+      console.log(`Uploaded ${result.uploaded}; skipped ${result.skipped} unapproved drafts.`);
+      break;
+    }
     default:
       console.log(USAGE);
       process.exit(step ? 1 : 0);

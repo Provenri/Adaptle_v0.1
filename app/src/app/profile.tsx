@@ -6,7 +6,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { OpenBookArchAppIcon } from '@/components/OpenBookArchAppIcon';
 import { ThemedText } from '@/components/themed-text';
 import { PageTransition } from '@/components/page-transition';
-import { BottomTabInset, Depth, MaxContentWidth, Spacing } from '@/constants/theme';
+import { BottomTabInset, Colors, Depth, MaxContentWidth, Spacing } from '@/constants/theme';
 import {
   createGuestAlias,
   getGuestIdentity,
@@ -19,6 +19,7 @@ import { useScores } from '@/providers/app-data-provider';
 const PROFILE_LINKS = [
   { label: 'Contact', href: '/contact' },
   { label: 'Privacy Policy', href: '/privacy' },
+  { label: 'Attributions', href: '/attributions' },
   { label: 'Impressum', href: '/impressum' },
 ] as const;
 
@@ -112,7 +113,10 @@ export default function ProfileScreen() {
               </View>
             </View>
             <View style={styles.practicePointsRow}>
-              <ThemedText type="smallBold" themeColor="textSecondary" style={styles.practicePointsLabel}>
+              <ThemedText
+                type="smallBold"
+                themeColor="textSecondary"
+                style={styles.practicePointsLabel}>
                 Practice total points
               </ThemedText>
               <ThemedText type="subtitle" style={styles.practicePointsValue}>
@@ -183,7 +187,9 @@ export default function ProfileScreen() {
                     accessibilityRole="button"
                     onPress={() => {
                       if (!isValidGuestAlias(aliasDraft)) {
-                        setAliasError('Use 3–24 letters, numbers, spaces, apostrophes, or hyphens.');
+                        setAliasError(
+                          'Use 3–24 letters, numbers, spaces, apostrophes, or hyphens.'
+                        );
                         return;
                       }
                       if (!identity) return;
@@ -318,7 +324,7 @@ const styles = StyleSheet.create({
   statsRow: { flexDirection: 'row', gap: Spacing.two },
   stat: {
     alignItems: 'center',
-    backgroundColor: '#F8F4EE',
+    backgroundColor: Colors.light.surface,
     borderRadius: 14,
     flex: 1,
     padding: Spacing.two,
@@ -327,7 +333,7 @@ const styles = StyleSheet.create({
   statLabel: { textAlign: 'center' },
   practicePointsRow: {
     alignItems: 'center',
-    backgroundColor: '#F8F4EE',
+    backgroundColor: Colors.light.surface,
     borderRadius: 14,
     flexDirection: 'row',
     gap: Spacing.three,
@@ -351,7 +357,7 @@ const styles = StyleSheet.create({
   userId: { color: '#163C32', flexShrink: 1 },
   links: {
     ...Depth.raised,
-    backgroundColor: '#F8F4EE',
+    backgroundColor: Colors.light.surface,
     borderRadius: 18,
     overflow: 'hidden',
   },

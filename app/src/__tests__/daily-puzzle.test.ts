@@ -60,7 +60,10 @@ const thread: ThreadRow = {
 };
 
 describe('practice premise choices', () => {
-  function mockCatalog(target: CatalogRow, fallback: { data: CatalogRow[] | null; error: unknown }) {
+  function mockCatalog(
+    target: CatalogRow,
+    fallback: { data: CatalogRow[] | null; error: unknown }
+  ) {
     const targetQuery = {
       eq: jest.fn().mockReturnThis(),
       abortSignal: jest.fn().mockReturnThis(),
@@ -103,6 +106,55 @@ describe('practice premise choices', () => {
     expect(practice.choices).toHaveLength(3);
   });
 
+  it('builds practice from a prepared catalogue target without a network request', async () => {
+    const target = {
+      ...books[0],
+      premise_decoys: ['A different premise.', 'Another different premise.'],
+    };
+    const from = jest.fn();
+    mockGetSupabaseClient.mockReturnValue({ from });
+    const practice = await fetchAdaptationPractice(
+      target.isbn13,
+      target.book_title,
+      target.author,
+      target.tmdb_id ?? undefined,
+      {
+        isbn13: target.isbn13,
+        title: target.book_title,
+        author: target.author,
+        publicationYear: target.publication_year,
+        genre: target.genre,
+        coverTheme: target.cover_theme,
+        tmdbId: target.tmdb_id ?? undefined,
+        movieTitle: target.movie_title ?? undefined,
+        releaseYear: target.release_year,
+        director: target.director ?? undefined,
+        moviePosterPath: target.movie_poster_path,
+        leadActors: Array.isArray(target.lead_actors)
+          ? target.lead_actors.filter((value): value is string => typeof value === 'string')
+          : undefined,
+        leadCharacters: Array.isArray(target.lead_characters)
+          ? target.lead_characters.filter((value): value is string => typeof value === 'string')
+          : undefined,
+        settingHint: target.setting_hint ?? undefined,
+        characterHint: target.character_hint ?? undefined,
+        storyPremise: target.story_premise ?? undefined,
+        premiseShort: target.premise_short ?? undefined,
+        premiseDecoys: target.premise_decoys as string[],
+        premiseKeywords: Array.isArray(target.premise_keywords)
+          ? target.premise_keywords.filter((value): value is string => typeof value === 'string')
+          : undefined,
+        numberOfPages: null,
+        subjects: [],
+        source: 'openlibrary_manual',
+      }
+    );
+
+    expect(from).not.toHaveBeenCalled();
+    expect(practice.correctChoiceId).toBe(`${target.isbn13}-premise`);
+    expect(practice.choices).toHaveLength(3);
+  });
+
   it.each([
     null,
     ['Same alternative', ' same  alternative '],
@@ -140,7 +192,9 @@ describe('production daily puzzle mapping', () => {
       )
     ).toBe(true);
     expect(
-      shouldResolvePracticeAdaptation(new PuzzleUnavailableError('Practice choices are not ready yet.'))
+      shouldResolvePracticeAdaptation(
+        new PuzzleUnavailableError('Practice choices are not ready yet.')
+      )
     ).toBe(false);
   });
 

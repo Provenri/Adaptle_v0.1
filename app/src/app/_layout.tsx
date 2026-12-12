@@ -11,7 +11,13 @@ SplashScreen.preventAutoHideAsync();
 export default function TabLayout() {
   const colorScheme = useColorScheme();
   const pathname = usePathname();
-  const isStandaloneRoute = ['/privacy', '/contact', '/impressum', '/practice'].includes(pathname);
+  const isStandaloneRoute = [
+    '/privacy',
+    '/contact',
+    '/attributions',
+    '/impressum',
+    '/practice',
+  ].includes(pathname);
 
   return (
     <AppDataProvider>

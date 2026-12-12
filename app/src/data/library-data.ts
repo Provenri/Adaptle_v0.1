@@ -2,6 +2,48 @@ import type { CoverTheme } from '@/components/typographic-cover';
 
 export type Recommendation = 'BOOK' | 'MOVIE' | 'BOTH';
 
+export const adaptationArchetypes = [
+  'TWIST_TRAP',
+  'GLOW_UP',
+  'REMIX',
+  'LORE_ICEBERG',
+  'FAITHFUL_CONDENSED',
+  'VIBE_SHIFT',
+] as const;
+export type AdaptationArchetype = (typeof adaptationArchetypes)[number];
+
+export const recommendedOrders = ['BOOK_FIRST', 'MOVIE_FIRST', 'EITHER'] as const;
+export type RecommendedOrder = (typeof recommendedOrders)[number];
+
+export type AdaptationComparison = {
+  archetype: AdaptationArchetype;
+  badgeLabel: string;
+  recommendedOrder: RecommendedOrder;
+  readFirstIf: string;
+  watchFirstIf: string;
+  oneLineVerdict: string;
+  contentVersion: number;
+};
+
+export function isAdaptationComparison(value: unknown): value is AdaptationComparison {
+  if (!value || typeof value !== 'object') return false;
+  const comparison = value as Record<string, unknown>;
+  return (
+    adaptationArchetypes.includes(comparison.archetype as AdaptationArchetype) &&
+    recommendedOrders.includes(comparison.recommendedOrder as RecommendedOrder) &&
+    typeof comparison.badgeLabel === 'string' &&
+    comparison.badgeLabel.trim().length > 0 &&
+    typeof comparison.readFirstIf === 'string' &&
+    comparison.readFirstIf.trim().length > 0 &&
+    typeof comparison.watchFirstIf === 'string' &&
+    comparison.watchFirstIf.trim().length > 0 &&
+    typeof comparison.oneLineVerdict === 'string' &&
+    comparison.oneLineVerdict.trim().length > 0 &&
+    Number.isInteger(comparison.contentVersion) &&
+    Number(comparison.contentVersion) > 0
+  );
+}
+
 export function isRecommendation(value: unknown): value is Recommendation {
   return value === 'BOOK' || value === 'MOVIE' || value === 'BOTH';
 }
@@ -13,6 +55,8 @@ export type LibraryBook = {
   publicationYear?: number;
   genre: string | null;
   coverTheme: CoverTheme;
+  bookCoverUrl?: string | null;
+  bookCoverPublisher?: string | null;
   recommendation?: Recommendation | null;
   savedAt?: number;
   tmdbId?: number;
@@ -22,18 +66,31 @@ export type LibraryBook = {
   director?: string;
   leadActors?: string[];
   leadCharacters?: string[];
+  leadProfilePaths?: (string | null)[];
+  leadActorGenders?: number[];
   settingHint?: string;
   characterHint?: string;
   storyPremise?: string;
   premiseShort?: string;
   premiseDecoys?: string[];
   premiseKeywords?: string[];
+  premiseAvailable?: boolean;
+  adaptationComparison?: AdaptationComparison;
 };
 
 export type BookCandidate = Omit<
   LibraryBook,
-  'recommendation' | 'publicationYear' | 'movieTitle' | 'movieYear' | 'tmdbId' | 'moviePosterPath'
+  | 'recommendation'
+  | 'publicationYear'
+  | 'movieTitle'
+  | 'movieYear'
+  | 'tmdbId'
+  | 'moviePosterPath'
+  | 'bookCoverUrl'
+  | 'bookCoverPublisher'
 > & {
+  bookCoverUrl?: string | null;
+  bookCoverPublisher?: string | null;
   hasAdaptation?: boolean;
   tmdbId?: number;
   movieTitle?: string;
@@ -42,6 +99,8 @@ export type BookCandidate = Omit<
   moviePosterPath?: string | null;
   leadActors?: string[];
   leadCharacters?: string[];
+  leadProfilePaths?: (string | null)[];
+  leadActorGenders?: number[];
   storyPremise?: string;
   premiseShort?: string;
   premiseDecoys?: string[];
@@ -76,15 +135,39 @@ export function hasPlayableAdaptation(
   );
 }
 
+type LibraryMatchIndex = {
+  byIsbn: Map<string, LibraryBook>;
+  byIdentity?: Map<string, LibraryBook>;
+};
+
+// Shelf arrays and their books are immutable; obsolete indexes can be garbage-collected with them.
+const libraryMatchIndexes = new WeakMap<readonly LibraryBook[], LibraryMatchIndex>();
+
 export function findExistingLibraryMatch(
-  books: LibraryBook[],
+  books: readonly LibraryBook[],
   candidate: Pick<BookCandidate, 'isbn13' | 'title' | 'author'>
 ): LibraryBook | undefined {
-  const exact = books.find((book) => book.isbn13 === candidate.isbn13);
+  let index = libraryMatchIndexes.get(books);
+  if (!index) {
+    const byIsbn = new Map<string, LibraryBook>();
+    for (const book of books) {
+      if (!byIsbn.has(book.isbn13)) byIsbn.set(book.isbn13, book);
+    }
+    index = { byIsbn };
+    libraryMatchIndexes.set(books, index);
+  }
+  const exact = index.byIsbn.get(candidate.isbn13);
   if (exact) return exact;
 
-  const identity = normalizeBookIdentity(candidate.title, candidate.author);
-  return books.find((book) => normalizeBookIdentity(book.title, book.author) === identity);
+  if (!index.byIdentity) {
+    const byIdentity = new Map<string, LibraryBook>();
+    for (const book of books) {
+      const identity = normalizeBookIdentity(book.title, book.author);
+      if (!byIdentity.has(identity)) byIdentity.set(identity, book);
+    }
+    index.byIdentity = byIdentity;
+  }
+  return index.byIdentity.get(normalizeBookIdentity(candidate.title, candidate.author));
 }
 
 export function canUpdateSavedBook(

@@ -1,14 +1,17 @@
 import * as Haptics from 'expo-haptics';
-import { useState } from 'react';
-import { Alert, Modal, Pressable, View } from 'react-native';
-import Svg, { Path, Polygon } from 'react-native-svg';
+import { useRef, useState } from 'react';
+import { Alert, Dimensions, Modal, Pressable, View } from 'react-native';
+import Svg, { Circle, Path, Polygon } from 'react-native-svg';
 import { CompactWorkSummary } from '@/components/compact-work-summary';
 import { BookPosterCover } from '@/components/book-poster-cover';
 import { ThemedText } from '@/components/themed-text';
 import type { LibraryBook, Recommendation } from '@/data/library-data';
+import type { CommonThreadMode } from '@/lib/supabase';
 import { useLibraryData } from '@/providers/app-data-provider';
 import { recommendationColors, styles } from './library-styles';
-import { PremiseDialog } from './premise-dialog';
+import { AdaptationComparisonDialog, PremiseDialog } from './premise-dialog';
+import { CommonThreadDialog } from './common-thread-dialog';
+import { BottomTabInset, Spacing } from '@/constants/theme';
 
 export function LibrarySyncNotice() {
   const { books, libraryError, pendingUpdateBooks, retrySync, cancelPendingUpdate } =
@@ -109,21 +112,10 @@ export function RecommendationDialog({
               accessibilityState={{ disabled: pendingUpdate }}
               disabled={pendingUpdate}
               onPress={() =>
-                Alert.alert(
-                  'Remove from library?',
-                  `Remove “${book.title}” from your shelf? You can add it again later.`,
-                  [
-                    { text: 'Cancel', style: 'cancel' },
-                    {
-                      text: 'Remove',
-                      style: 'destructive',
-                      onPress: () => {
-                        removeBook(book.isbn13);
-                        onClose();
-                      },
-                    },
-                  ]
-                )
+                confirmLibraryBookRemoval(book, () => {
+                  removeBook(book.isbn13);
+                  onClose();
+                })
               }
               style={[styles.dialogTextButton, pendingUpdate && styles.disabledControl]}>
               <ThemedText style={styles.removeText}>Remove from library</ThemedText>
@@ -142,6 +134,17 @@ export function RecommendationDialog({
   );
 }
 
+export function confirmLibraryBookRemoval(book: Pick<LibraryBook, 'title'>, onRemove: () => void) {
+  Alert.alert(
+    'Remove from library?',
+    `Remove “${book.title}” from your shelf? You can add it again later.`,
+    [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Remove', style: 'destructive', onPress: onRemove },
+    ]
+  );
+}
+
 export function CompactBookCard({
   book,
   onRecommend,
@@ -152,13 +155,32 @@ export function CompactBookCard({
   onSummaryPressOut,
   leadingAction,
   premiseAvailable,
+  directPremiseAction = false,
   layout = 'list',
+  listOverflow = false,
+  listMenuOpen = false,
+  onListMenuOpenChange,
+  enableArtworkPreview = false,
+  commonThread = false,
+  onCommonThread,
 }: {
   book: Pick<
     LibraryBook,
     'title' | 'movieTitle' | 'movieYear' | 'moviePosterPath' | 'recommendation'
   > &
-    Pick<Partial<LibraryBook>, 'isbn13' | 'storyPremise'>;
+    Pick<
+      Partial<LibraryBook>,
+      | 'isbn13'
+      | 'author'
+      | 'publicationYear'
+      | 'storyPremise'
+      | 'adaptationComparison'
+      | 'bookCoverUrl'
+      | 'bookCoverPublisher'
+      | 'director'
+      | 'coverTheme'
+      | 'genre'
+    >;
   onRecommend?: () => void;
   recommendationHint?: string;
   onPractice?: () => void;
@@ -167,35 +189,207 @@ export function CompactBookCard({
   onSummaryPressOut?: React.ComponentProps<typeof Pressable>['onPressOut'];
   leadingAction?: React.ReactNode;
   premiseAvailable?: boolean;
+  directPremiseAction?: boolean;
   layout?: 'list' | 'grid';
+  listOverflow?: boolean;
+  listMenuOpen?: boolean;
+  onListMenuOpenChange?: (open: boolean) => void;
+  enableArtworkPreview?: boolean;
+  commonThread?: boolean;
+  onCommonThread?: (initialMode: CommonThreadMode) => void;
 }) {
   const [premiseOpen, setPremiseOpen] = useState(false);
+  const [commonThreadOpen, setCommonThreadOpen] = useState(false);
+  const [comparisonOpen, setComparisonOpen] = useState(false);
+  const [artworkPreviewOpen, setArtworkPreviewOpen] = useState(false);
+  const [showBookCover, setShowBookCover] = useState(false);
+  const [internalMenuOpen, setInternalMenuOpen] = useState(false);
+  const [menuAnchor, setMenuAnchor] = useState<{ left: number; top: number } | null>(null);
+  const menuButtonRef = useRef<React.ComponentRef<typeof View>>(null);
   const canViewPremise = premiseAvailable ?? Boolean(book.storyPremise?.trim());
+  const canViewComparison = Boolean(book.adaptationComparison) || Boolean(premiseAvailable);
+  const canPreviewArtwork = Boolean(book.moviePosterPath || book.bookCoverUrl);
+  const previewShowsBook = Boolean(book.bookCoverUrl && (showBookCover || !book.moviePosterPath));
+  const actionIconColor = book.recommendation
+    ? recommendationColors[book.recommendation]
+    : '#858783';
+  const showCommonThread = commonThread && Boolean(book.isbn13);
+  const actionMenuOpen = onListMenuOpenChange ? listMenuOpen : internalMenuOpen;
+  const setActionMenuOpen = (open: boolean) => {
+    if (onListMenuOpenChange) onListMenuOpenChange(open);
+    else setInternalMenuOpen(open);
+  };
+  const openPremise = () => {
+    if (!canViewPremise) return;
+    void Haptics.selectionAsync().catch((error) =>
+      console.warn('Unable to provide premise haptic feedback', error)
+    );
+    setPremiseOpen(true);
+  };
+  const openComparison = () => {
+    if (!canViewComparison) return;
+    void Haptics.selectionAsync().catch((error) =>
+      console.warn('Unable to provide comparison haptic feedback', error)
+    );
+    setComparisonOpen(true);
+  };
+  const toggleActionMenu = () => {
+    if (actionMenuOpen) {
+      setActionMenuOpen(false);
+      return;
+    }
+    const window = Dimensions.get('window');
+    setMenuAnchor({
+      left: Math.max(Spacing.three, window.width - 192),
+      top: 96,
+    });
+    menuButtonRef.current?.measureInWindow((x, y, width, height) => {
+      const menuWidth = 176;
+      const menuHeight = showCommonThread ? 186 : 140;
+      setMenuAnchor({
+        left: Math.max(
+          Spacing.three,
+          Math.min(window.width - menuWidth - Spacing.three, x + width - menuWidth)
+        ),
+        top:
+          y + height + menuHeight <= window.height - BottomTabInset
+            ? y + height + Spacing.one
+            : Math.max(Spacing.three, y - menuHeight - Spacing.one),
+      });
+    });
+    setActionMenuOpen(true);
+  };
+  const recommendationButton = (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`Recommendation for ${book.title}: ${book.recommendation?.toLowerCase() ?? 'unrated'}`}
+      accessibilityHint={
+        recommendationHint ??
+        (onRecommend ? 'Choose a recommendation' : 'Save this book before recommending it')
+      }
+      accessibilityState={{ disabled: !onRecommend }}
+      disabled={!onRecommend}
+      hitSlop={layout === 'grid' ? 8 : undefined}
+      onPress={() => {
+        setActionMenuOpen(false);
+        void Haptics.selectionAsync().catch((error) =>
+          console.warn('Unable to provide recommendation haptic feedback', error)
+        );
+        onRecommend?.();
+      }}
+      style={({ pressed }) => [
+        styles.recommendationHeart,
+        layout === 'grid' && styles.libraryGridActionButton,
+        !onRecommend && styles.disabledControl,
+        pressed && styles.pressed,
+      ]}>
+      <View style={listOverflow && styles.libraryListHeartIcon}>
+        <LibraryIcon
+          name={book.recommendation ? 'heart' : 'heart-outline'}
+          color={book.recommendation ? recommendationColors[book.recommendation] : '#858783'}
+          size={22}
+        />
+      </View>
+    </Pressable>
+  );
+  const moreButton =
+    !directPremiseAction && (layout === 'grid' || listOverflow) ? (
+      <Pressable
+        ref={menuButtonRef}
+        accessibilityRole="button"
+        accessibilityLabel={`More actions for ${book.title}`}
+        accessibilityHint={
+          showCommonThread
+            ? 'Open Premise, Play, Which first?, and Common Thread actions'
+            : 'Open Premise, Play, and Which first? actions'
+        }
+        accessibilityState={{ expanded: actionMenuOpen }}
+        hitSlop={layout === 'grid' ? 8 : 4}
+        onPress={() => {
+          void Haptics.selectionAsync().catch((error) =>
+            console.warn('Unable to provide Library menu haptic feedback', error)
+          );
+          toggleActionMenu();
+        }}
+        style={({ pressed }) => [
+          styles.libraryMore,
+          layout === 'grid' && styles.libraryGridActionButton,
+          pressed && styles.pressed,
+        ]}>
+        <LibraryIcon name="more" color="#173E32" size={22} />
+      </Pressable>
+    ) : null;
+  const premiseButton = directPremiseAction ? (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`Premise for ${book.title}`}
+      accessibilityState={{ disabled: !canViewPremise }}
+      disabled={!canViewPremise}
+      onPress={openPremise}
+      style={({ pressed }) => [
+        styles.libraryMore,
+        styles.findPremiseActionSpacing,
+        !canViewPremise && styles.disabledControl,
+        pressed && canViewPremise && styles.pressed,
+      ]}>
+      <LibraryIcon name="book" color="#173E32" size={22} />
+    </Pressable>
+  ) : null;
   return (
     <>
-      <View style={layout === 'grid' ? styles.libraryGridCard : styles.bookCard}>
+      <View style={[layout === 'grid' ? styles.libraryGridCard : styles.bookCard]}>
         <Pressable
-          accessibilityLabel={`View premise for ${book.title}`}
+          accessibilityLabel={
+            book.moviePosterPath && book.bookCoverUrl
+              ? `${showBookCover ? 'Show movie poster' : 'Show book cover'} for ${book.title}`
+              : book.title
+          }
           accessibilityHint={
             onSummaryLongPress
               ? 'Long press and drag to reorder this card'
-              : canViewPremise
-                ? 'View the story premise'
-                : 'Premise is not available yet'
+              : enableArtworkPreview
+                ? book.moviePosterPath && book.bookCoverUrl
+                  ? 'Tap to rotate the artwork, or long press to enlarge it'
+                  : 'Long press to enlarge the artwork'
+                : book.moviePosterPath && book.bookCoverUrl
+                  ? 'Tap to rotate between the movie poster and book cover'
+                  : undefined
           }
           accessibilityRole="button"
-          accessibilityState={{ disabled: !canViewPremise && !onSummaryLongPress }}
-          disabled={!canViewPremise && !onSummaryLongPress}
+          accessibilityState={{
+            disabled:
+              !onSummaryLongPress &&
+              (enableArtworkPreview
+                ? !canPreviewArtwork
+                : !book.moviePosterPath || !book.bookCoverUrl),
+          }}
+          disabled={
+            !onSummaryLongPress &&
+            (enableArtworkPreview
+              ? !canPreviewArtwork
+              : !book.moviePosterPath || !book.bookCoverUrl)
+          }
           onPress={() => {
             if (onSummaryPress?.() === false) return;
-            if (canViewPremise) {
+            setActionMenuOpen(false);
+            if (book.moviePosterPath && book.bookCoverUrl) {
               void Haptics.selectionAsync().catch((error) =>
-                console.warn('Unable to provide premise preview haptic feedback', error)
+                console.warn('Unable to provide cover rotation haptic feedback', error)
               );
-              setPremiseOpen(true);
+              setShowBookCover((visible) => !visible);
             }
           }}
-          onLongPress={onSummaryLongPress}
+          onLongPress={
+            enableArtworkPreview
+              ? () => {
+                  void Haptics.selectionAsync().catch((error) =>
+                    console.warn('Unable to provide artwork preview haptic feedback', error)
+                  );
+                  setActionMenuOpen(false);
+                  setArtworkPreviewOpen(true);
+                }
+              : onSummaryLongPress
+          }
           onPressOut={onSummaryPressOut}
           style={({ pressed }) => [
             layout === 'grid' ? styles.libraryGridPoster : styles.libraryCardSummary,
@@ -206,70 +400,174 @@ export function CompactBookCard({
               title={book.title}
               moviePosterPath={book.moviePosterPath}
               movieTitle={book.movieTitle}
+              bookCoverUrl={book.bookCoverUrl}
+              bookCoverPublisher={book.bookCoverPublisher}
+              showBookCover={showBookCover}
+              interactive={false}
               width="100%"
               fallbackVariant="compact"
+              actionBandAttached
             />
           ) : (
             <CompactWorkSummary
               title={book.title}
               moviePosterPath={book.moviePosterPath}
+              bookCoverUrl={book.bookCoverUrl}
+              bookCoverPublisher={book.bookCoverPublisher}
               movieTitle={book.movieTitle}
               movieYear={book.movieYear}
+              showBookCover={showBookCover}
             />
           )}
         </Pressable>
-        <View style={[styles.libraryCardActions, layout === 'grid' && styles.libraryGridActions]}>
-          {leadingAction ?? (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={`Practice ${book.title}`}
-              accessibilityHint={
-                onPractice ? 'Play this adaptation' : 'Practice is unavailable for this book'
-              }
-              accessibilityState={{ disabled: !onPractice }}
-              disabled={!onPractice}
-              onPress={() => {
-                void Haptics.selectionAsync().catch((error) =>
-                  console.warn('Unable to provide practice haptic feedback', error)
-                );
-                onPractice?.();
-              }}
-              style={({ pressed }) => [
-                styles.libraryPlay,
-                layout === 'grid' && styles.libraryGridPlay,
-                !onPractice && styles.disabledControl,
-                pressed && styles.pressed,
-              ]}>
-              <LibraryIcon name="play" color="#173E32" size={22} />
-            </Pressable>
-          )}
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={`Recommendation for ${book.title}: ${book.recommendation?.toLowerCase() ?? 'unrated'}`}
-            accessibilityHint={
-              recommendationHint ??
-              (onRecommend ? 'Choose a recommendation' : 'Save this book before recommending it')
-            }
-            accessibilityState={{ disabled: !onRecommend }}
-            disabled={!onRecommend}
-            onPress={() => {
-              void Haptics.selectionAsync().catch((error) =>
-                console.warn('Unable to provide recommendation haptic feedback', error)
-              );
-              onRecommend?.();
-            }}
-            style={({ pressed }) => [
-              styles.recommendationHeart,
-              !onRecommend && styles.disabledControl,
-              pressed && styles.pressed,
-            ]}>
-            <LibraryIcon
-              name={book.recommendation ? 'heart' : 'heart-outline'}
-              color={book.recommendation ? recommendationColors[book.recommendation] : '#858783'}
-              size={28}
-            />
-          </Pressable>
-        </View>
+        {layout === 'grid' ? (
+          <View
+            testID={`library-grid-action-band-${book.isbn13 ?? book.title}`}
+            style={styles.libraryGridActionBand}>
+            {directPremiseAction ? premiseButton : recommendationButton}
+            {directPremiseAction ? leadingAction : (premiseButton ?? moreButton)}
+          </View>
+        ) : (
+          <View style={styles.libraryCardActions}>
+            {directPremiseAction
+              ? premiseButton
+              : !listOverflow
+                ? (leadingAction ?? (
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel={`Practice ${book.title}`}
+                      accessibilityHint={
+                        onPractice
+                          ? 'Play this adaptation'
+                          : 'Practice is unavailable for this book'
+                      }
+                      accessibilityState={{ disabled: !onPractice }}
+                      disabled={!onPractice}
+                      onPress={() => {
+                        void Haptics.selectionAsync().catch((error) =>
+                          console.warn('Unable to provide practice haptic feedback', error)
+                        );
+                        onPractice?.();
+                      }}
+                      style={({ pressed }) => [
+                        styles.libraryPlay,
+                        !onPractice && styles.disabledControl,
+                        pressed && styles.pressed,
+                      ]}>
+                      <LibraryIcon name="play" color={actionIconColor} size={22} />
+                    </Pressable>
+                  ))
+                : null}
+            {directPremiseAction ? leadingAction : recommendationButton}
+            {!directPremiseAction ? (premiseButton ?? moreButton) : null}
+          </View>
+        )}
+        {!directPremiseAction &&
+        (layout === 'grid' || listOverflow) &&
+        actionMenuOpen &&
+        menuAnchor ? (
+          <Modal
+            animationType="fade"
+            transparent
+            visible
+            onRequestClose={() => setActionMenuOpen(false)}>
+            <View style={styles.libraryActionMenuOverlay}>
+              <Pressable
+                accessibilityLabel={`Close actions for ${book.title}`}
+                onPress={() => setActionMenuOpen(false)}
+                style={styles.libraryActionMenuBackdrop}
+              />
+              <View
+                accessibilityLabel={`Actions for ${book.title}`}
+                style={[styles.libraryActionMenu, menuAnchor]}>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={`Premise for ${book.title}`}
+                  accessibilityState={{ disabled: !canViewPremise }}
+                  disabled={!canViewPremise}
+                  onPress={() => {
+                    setActionMenuOpen(false);
+                    openPremise();
+                  }}
+                  style={({ pressed }) => [
+                    styles.libraryActionMenuRow,
+                    !canViewPremise && styles.disabledControl,
+                    pressed && styles.pressed,
+                  ]}>
+                  <LibraryIcon name="book" color={actionIconColor} size={20} />
+                  <ThemedText type="smallBold" style={styles.libraryActionMenuText}>
+                    Premise
+                  </ThemedText>
+                </Pressable>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={`Play ${book.title}`}
+                  accessibilityState={{ disabled: !onPractice }}
+                  disabled={!onPractice}
+                  onPress={() => {
+                    setActionMenuOpen(false);
+                    void Haptics.selectionAsync().catch((error) =>
+                      console.warn('Unable to provide practice haptic feedback', error)
+                    );
+                    onPractice?.();
+                  }}
+                  style={({ pressed }) => [
+                    styles.libraryActionMenuRow,
+                    !onPractice && styles.disabledControl,
+                    pressed && styles.pressed,
+                  ]}>
+                  <LibraryIcon name="play" color={actionIconColor} size={20} />
+                  <ThemedText type="smallBold" style={styles.libraryActionMenuText}>
+                    Play
+                  </ThemedText>
+                </Pressable>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={`Which first? ${book.title}`}
+                  accessibilityState={{ disabled: !canViewComparison }}
+                  disabled={!canViewComparison}
+                  onPress={() => {
+                    setActionMenuOpen(false);
+                    openComparison();
+                  }}
+                  style={({ pressed }) => [
+                    styles.libraryActionMenuRow,
+                    !showCommonThread && styles.libraryActionMenuLastRow,
+                    !canViewComparison && styles.disabledControl,
+                    pressed && styles.pressed,
+                  ]}>
+                  <LibraryIcon name="bookmark" color={actionIconColor} size={20} />
+                  <ThemedText type="smallBold" style={styles.libraryActionMenuText}>
+                    Which first?
+                  </ThemedText>
+                </Pressable>
+                {showCommonThread ? (
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={`Common Thread for ${book.title}`}
+                    onPress={() => {
+                      setActionMenuOpen(false);
+                      void Haptics.selectionAsync().catch((error) =>
+                        console.warn('Unable to provide Common Thread haptic feedback', error)
+                      );
+                      if (onCommonThread) onCommonThread(previewShowsBook ? 'BOOK' : 'MOVIE');
+                      else setCommonThreadOpen(true);
+                    }}
+                    style={({ pressed }) => [
+                      styles.libraryActionMenuRow,
+                      styles.libraryActionMenuLastRow,
+                      pressed && styles.pressed,
+                    ]}>
+                    <LibraryIcon name="thread" color={actionIconColor} size={20} />
+                    <ThemedText type="smallBold" style={styles.libraryActionMenuText}>
+                      Common Thread
+                    </ThemedText>
+                  </Pressable>
+                ) : null}
+              </View>
+            </View>
+          </Modal>
+        ) : null}
       </View>
       {premiseOpen ? (
         <PremiseDialog
@@ -280,6 +578,86 @@ export function CompactBookCard({
           onClose={() => setPremiseOpen(false)}
         />
       ) : null}
+      {!onCommonThread && commonThreadOpen && book.isbn13 ? (
+        <CommonThreadDialog
+          book={book}
+          isbn13={book.isbn13}
+          initialMode={previewShowsBook ? 'BOOK' : 'MOVIE'}
+          onClose={() => setCommonThreadOpen(false)}
+        />
+      ) : null}
+      {comparisonOpen ? (
+        <AdaptationComparisonDialog
+          title={book.title}
+          movieTitle={book.movieTitle}
+          moviePosterPath={book.moviePosterPath}
+          bookCoverUrl={book.bookCoverUrl}
+          isbn13={book.isbn13}
+          comparison={book.adaptationComparison}
+          visible
+          onClose={() => setComparisonOpen(false)}
+        />
+      ) : null}
+      <Modal
+        animationType="fade"
+        transparent
+        visible={artworkPreviewOpen}
+        onRequestClose={() => setArtworkPreviewOpen(false)}>
+        {artworkPreviewOpen ? (
+          <Pressable
+            accessibilityLabel={`Close artwork preview for ${book.title}`}
+            accessibilityRole="button"
+            onPress={() => setArtworkPreviewOpen(false)}
+            style={styles.libraryArtworkPreviewBackdrop}>
+            <View
+              accessibilityLabel={`Artwork preview for ${book.title}`}
+              accessibilityViewIsModal
+              testID={`artwork-preview-${book.isbn13 ?? book.title}`}
+              style={styles.libraryArtworkPreviewDialog}>
+              <BookPosterCover
+                title={book.title}
+                moviePosterPath={book.moviePosterPath}
+                movieTitle={book.movieTitle}
+                bookCoverUrl={book.bookCoverUrl}
+                bookCoverPublisher={book.bookCoverPublisher}
+                showBookCover={showBookCover}
+                interactive={false}
+                showFlipHint={false}
+                showAttribution
+                width={240}
+              />
+              <View style={styles.libraryArtworkPreviewDetails}>
+                <ThemedText type="smallBold" style={styles.libraryArtworkPreviewMedium}>
+                  {previewShowsBook ? 'Book' : 'Movie'}
+                </ThemedText>
+                <ThemedText type="smallBold" style={styles.libraryArtworkPreviewTitle}>
+                  {previewShowsBook ? book.title : (book.movieTitle ?? book.title)}
+                </ThemedText>
+                {previewShowsBook ? (
+                  book.author || book.publicationYear ? (
+                    <ThemedText type="small" style={styles.libraryArtworkPreviewMetadata}>
+                      {[book.author, book.publicationYear].filter(Boolean).join(' · ')}
+                    </ThemedText>
+                  ) : null
+                ) : book.director || book.movieYear ? (
+                  <ThemedText type="small" style={styles.libraryArtworkPreviewMetadata}>
+                    {[book.director, book.movieYear].filter(Boolean).join(' · ')}
+                  </ThemedText>
+                ) : null}
+              </View>
+              <Pressable
+                accessibilityLabel={`Close enlarged artwork for ${book.title}`}
+                accessibilityRole="button"
+                onPress={() => setArtworkPreviewOpen(false)}
+                style={styles.dialogClose}>
+                <ThemedText type="smallBold" style={styles.dialogSecondaryText}>
+                  Close
+                </ThemedText>
+              </Pressable>
+            </View>
+          </Pressable>
+        ) : null}
+      </Modal>
     </>
   );
 }
@@ -297,7 +675,7 @@ function LibraryIcon({
   color,
   size = 20,
 }: {
-  name: 'heart' | 'heart-outline' | 'play';
+  name: 'book' | 'bookmark' | 'heart' | 'heart-outline' | 'more' | 'play' | 'thread';
   color: string;
   size?: number;
 }) {
@@ -312,8 +690,42 @@ function LibraryIcon({
           strokeWidth={2}
           strokeLinejoin="round"
         />
+      ) : name === 'book' ? (
+        <Path
+          testID="premise-book-icon"
+          d="M3.5 5.5c3-1.2 5.8-.7 8.5 1.5v13c-2.7-2.2-5.5-2.7-8.5-1.5ZM20.5 5.5c-3-1.2-5.8-.7-8.5 1.5v13c2.7-2.2 5.5-2.7 8.5-1.5Z"
+          fill="none"
+          stroke={color}
+          strokeWidth={1.7}
+          strokeLinejoin="round"
+        />
+      ) : name === 'bookmark' ? (
+        <Path
+          d="M6.5 3.5h11v17l-5.5-4-5.5 4Z"
+          fill="none"
+          stroke={color}
+          strokeWidth={1.8}
+          strokeLinejoin="round"
+        />
+      ) : name === 'thread' ? (
+        <>
+          <Circle cx={8.5} cy={12} r={5} fill="none" stroke={color} strokeWidth={1.8} />
+          <Circle cx={15.5} cy={12} r={5} fill="none" stroke={color} strokeWidth={1.8} />
+        </>
+      ) : name === 'more' ? (
+        <>
+          <Circle cx={12} cy={5} r={1.7} fill={color} />
+          <Circle cx={12} cy={12} r={1.7} fill={color} />
+          <Circle cx={12} cy={19} r={1.7} fill={color} />
+        </>
       ) : (
-        <Polygon points="6,3 21,12 6,21" fill={color} />
+        <Polygon
+          points="6,3 21,12 6,21"
+          fill="none"
+          stroke={color}
+          strokeWidth={1.8}
+          strokeLinejoin="round"
+        />
       )}
     </Svg>
   );

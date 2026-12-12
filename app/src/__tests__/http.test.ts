@@ -8,11 +8,12 @@ describe('fetchJson', () => {
   });
 
   it('returns the response and parsed payload', async () => {
-    globalThis.fetch = jest.fn(async () =>
-      new Response(JSON.stringify({ ok: true }), {
-        headers: { 'Content-Type': 'application/json' },
-        status: 200,
-      })
+    globalThis.fetch = jest.fn(
+      async () =>
+        new Response(JSON.stringify({ ok: true }), {
+          headers: { 'Content-Type': 'application/json' },
+          status: 200,
+        })
     ) as typeof fetch;
 
     const result = await fetchJson('https://example.test/test');

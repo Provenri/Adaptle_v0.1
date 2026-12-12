@@ -148,6 +148,119 @@ Match each build profile and Expo Update channel to its intended environment.
 
 ---
 
+## Future Feature — Book vs. Movie Adaptation Comparison
+
+> **Implementation status:** The v1 schema, offline generation/review workflow, app data layer, and Library/Find comparison UI are implemented on `staging`. Approved editorial content is still required before the feature is populated; production promotion remains gated on human review and preview QA.
+
+### Goal
+
+Offer a spoiler-aware, story-specific comparison between a book and its screen adaptation. The comparison should help users decide whether to read first, watch first, or use either order, while explaining meaningful differences in plot, tone, structure, themes, and omitted material.
+
+Do not present subjective taste as objective fact. The feature should compare versions rather than simply declare that one medium is better.
+
+### Product behavior
+
+- Reuse card taps in Library and Find rather than add a new bottom tab.
+- Show the comparison from Library, search, Surprise, and Popular result cards.
+- Keep a comparison entry point secondary to active play; expose it only in completed Puzzle or Practice reveals if added there.
+- Reuse the existing premise-dialog interaction for an `AdaptationComparisonDialog`, with the current premise preview retained as the fallback for records without approved comparison content.
+- Preserve Play, recommendation, save, swipe-dismiss, and long-press reorder controls.
+
+### V1 content model
+
+Classify each adaptation into exactly one of six relationships:
+
+1. `TWIST_TRAP` — one medium can spoil the other.
+2. `GLOW_UP` — the film substantially streamlines or reworks the source.
+3. `REMIX` — the versions share identity or premise but diverge substantially.
+4. `LORE_ICEBERG` — the film helps orient viewers before dense world-building.
+5. `FAITHFUL_CONDENSED` — the film follows the story while trimming subplots.
+6. `VIBE_SHIFT` — similar story material is presented with a materially different tone or message.
+
+Store a structured comparison containing:
+
+- `archetype`
+- `badge_label`
+- `recommended_order` (`BOOK_FIRST`, `MOVIE_FIRST`, or `EITHER`)
+- `read_first_if`
+- `watch_first_if`
+- `one_line_verdict`
+- editorial status and content version
+
+Use neutral user-facing labels and copy. Internal names such as `GLOW_UP` may remain stable while avoiding claims that an adaptation is objectively superior.
+Internal enum names are database/generator concerns only and must never appear in the client UI.
+
+### Database and security
+
+- Add a forward-only Supabase migration for an `adaptation_comparisons` table keyed to `catalog_items.isbn13`.
+- Include draft/approved/rejected editorial state, version, generation timestamp, and review timestamp.
+- Permit authenticated reads for approved comparisons across the full catalogue, including future, unscheduled, and not-yet-played adaptations.
+- Never expose future-scheduled puzzle hints or answers through comparison reads; comparison text is loaded independently from catalogue puzzle content.
+- Keep generation and approval service-role-only; do not allow clients to generate, approve, or overwrite comparison text.
+
+### Offline seeding and editorial review
+
+- Add a dedicated `generate-adaptation-comparisons` command to `/seeding`.
+- Reuse the provider-isolated LLM client, provide trusted book title, author, film title, and release year, and add a truncated book description plus TMDB overview as source evidence for factual grounding.
+- Fetch book descriptions from Google Books, then Open Library, then ISBNdb as the final fallback; fetch movie synopsis text directly from TMDB during offline comparison generation.
+- Send the raw source prose only to the offline generation provider. Do not persist it in the checkpoint or Supabase, display it in the app, or reuse it in other puzzle features.
+- Require both a usable book description and TMDB overview; skip generation when either source is missing rather than falling back to LLM memory.
+- Use structured JSON Schema plus Zod validation.
+- Require the model to select one archetype and write story-specific comparisons.
+- Ban generic medium clichés such as “internal monologue,” “deeper character development,” “faster pacing,” “visual spectacle,” and “imagination.”
+- Validate field lengths, distinctness, neutral wording, spoiler risk, and the permitted enum values.
+- Write candidates to reviewable checkpoints before upload.
+- Require human review for factual accuracy, adaptation relationship, spoilers, archetype, ordering advice, and specificity.
+- Upload only `APPROVED` records.
+
+AI output is a draft, never directly publishable app content.
+
+### App data layer
+
+- Add shared comparison types to `app/src/data/library-data.ts`.
+- Extend Supabase catalogue and Library mappings so approved comparisons travel with saved and discovered books.
+- Preserve approved comparison data in local/MMKV state for offline use.
+- Add a focused comparison fetch function and TanStack Query cache for records not already present locally.
+- Do not require live generation or include third-party summaries in client requests.
+
+### UI implementation
+
+- Create reusable comparison-specific components within the existing React Native component system.
+- Use `ThemedText`, `ThemedView`, `StyleSheet`, existing parchment surfaces, forest/teal/terracotta colors, and the repository spacing rules from [DESIGN.md](./DESIGN.md).
+- Show:
+  - work and film titles
+  - archetype badge
+  - recommended order
+  - `Read first if…`
+  - `Watch first if…`
+  - short verdict
+  - existing story premise where useful
+- Handle loading, unavailable, error, retry, offline, long-copy, dark-mode, enlarged-text, TalkBack, and close-focus states.
+- Keep all interactive touch targets and card behavior consistent with current Library and Find patterns.
+
+### Testing and rollout
+
+- Add seeding tests for schema, enum, length, banned-language, and output-validation failures.
+- Add database tests for approved-only reads across all catalogue schedules and isolation of future puzzle hints/answers.
+- Add app tests for data mapping, cached/offline behavior, modal accessibility, loading/error states, and fallback premise previews.
+- Review a representative sample spanning every archetype before enabling the feature.
+- Apply and validate the migration against the staging Supabase project first.
+- Generate and approve 10–20 representative comparisons for preview QA.
+- Test small phones, long titles and copy, dark mode, TalkBack, offline access, and cards with missing comparison data.
+- Add external QA cases to `EXTERNAL_TEST_BOOK.md`.
+- Match the EAS preview profile to staging Supabase and promote to production only after backend, editorial, client, and release checks pass.
+
+### V1 exclusions
+
+- No live generation from a user device.
+- No user-generated comparison drafts.
+- No voting on accuracy or subjective ranking.
+- No archetype filtering or browsing.
+- No comparison of multiple adaptations for one book.
+- No replacement of the existing recommendation heart with a quality score.
+
+---
+
 ## Historical Todos
 
 These are the original planning dependencies, not a live task list or evidence of current completion.

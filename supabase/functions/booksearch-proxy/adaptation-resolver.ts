@@ -75,6 +75,10 @@ async function fetchTmdbFacts(tmdbId: number) {
         .replace(/\s*\((?:voice|uncredited|archive footage)\)\s*/gi, '')
         .trim()
     ),
+    leadProfilePaths: cast.map((member) =>
+      typeof member.profile_path === 'string' ? member.profile_path : null
+    ),
+    leadActorGenders: cast.map((member) => typeof member.gender === 'number' ? member.gender : 0),
   };
 }
 

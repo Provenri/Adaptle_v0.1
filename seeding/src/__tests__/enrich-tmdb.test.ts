@@ -24,9 +24,9 @@ describe('extractMovieFacts', () => {
         { name: 'Ridley Scott', job: 'Director' },
       ],
       cast: [
-        { name: 'Sean Young', character: 'Rachael', order: 1 },
-        { name: 'Harrison Ford', character: 'Rick Deckard', order: 0 },
-        { name: 'Rutger Hauer', character: 'Roy Batty', order: 2 },
+        { name: 'Sean Young', character: 'Rachael', order: 1, profile_path: '/s.jpg', gender: 1 },
+        { name: 'Harrison Ford', character: 'Rick Deckard', order: 0, profile_path: '/h.jpg', gender: 2 },
+        { name: 'Rutger Hauer', character: 'Roy Batty', order: 2, gender: 2 },
       ],
     },
   };
@@ -40,6 +40,11 @@ describe('extractMovieFacts', () => {
       posterPath: '/p.jpg',
       leadCharacters: ['Rick Deckard', 'Rachael'],
       leadActors: ['Harrison Ford', 'Sean Young'],
+      leadProfilePaths: ['/h.jpg', '/s.jpg'],
+      leadActorGenders: [2, 1],
+      thirdCastCandidates: [
+        { actor: 'Rutger Hauer', character: 'Roy Batty', displayOrder: 2, gender: 2, profilePath: null },
+      ],
     });
   });
 
@@ -67,6 +72,9 @@ describe('extractMovieFacts', () => {
       posterPath: null,
       leadCharacters: [],
       leadActors: [],
+      leadProfilePaths: [],
+      leadActorGenders: [],
+      thirdCastCandidates: [],
     });
   });
 });

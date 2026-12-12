@@ -1,7 +1,7 @@
 import { Image } from 'expo-image';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { DimensionValue } from 'react-native';
-import { StyleSheet, View } from 'react-native';
+import { Animated, Pressable, StyleSheet, View } from 'react-native';
 
 import { ThemedText } from './themed-text';
 
@@ -11,28 +11,154 @@ export function BookPosterCover({
   title,
   width,
   fallbackVariant = 'default',
+  actionBandAttached = false,
+  bookCoverUrl,
+  bookCoverPublisher,
+  showBookCover: controlledBookCover,
+  interactive = true,
+  showFlipHint = true,
+  showAttribution,
 }: {
   moviePosterPath?: string | null;
   movieTitle?: string | null;
   title: string;
   width: DimensionValue;
   fallbackVariant?: 'default' | 'compact' | 'question';
+  actionBandAttached?: boolean;
+  bookCoverUrl?: string | null;
+  bookCoverPublisher?: string | null;
+  showBookCover?: boolean;
+  interactive?: boolean;
+  showFlipHint?: boolean;
+  showAttribution?: boolean;
 }) {
-  const [failed, setFailed] = useState(false);
+  const [posterFailed, setPosterFailed] = useState(false);
+  const [bookCoverFailed, setBookCoverFailed] = useState(false);
+  const [internalBookCover, setInternalBookCover] = useState(false);
+  const hasPoster = Boolean(moviePosterPath && !posterFailed);
+  const hasBookCover = Boolean(bookCoverUrl && !bookCoverFailed);
+  const showBookCover = hasBookCover && (!hasPoster || (controlledBookCover ?? internalBookCover));
+  const canFlip = hasPoster && hasBookCover;
+  const [rotation] = useState(() => new Animated.Value(showBookCover ? 1 : 0));
+
+  useEffect(() => {
+    Animated.timing(rotation, {
+      duration: 240,
+      toValue: showBookCover ? 1 : 0,
+      useNativeDriver: true,
+    }).start();
+  }, [rotation, showBookCover]);
+
+  const toggle = () => {
+    if (!canFlip) return;
+    if (controlledBookCover === undefined) setInternalBookCover((visible) => !visible);
+  };
+
   const unavailableText = movieTitle
     ? 'Screen poster unavailable'
     : 'No screen adaptation available';
-  if (moviePosterPath && !failed) {
-    return (
-      <View style={[styles.poster, { width }]}>
-        <Image
-          accessibilityLabel={`${movieTitle ?? title} poster`}
-          contentFit="cover"
-          onError={() => setFailed(true)}
-          source={{ uri: `https://image.tmdb.org/t/p/w342${moviePosterPath}` }}
-          style={styles.image}
-        />
+  if (hasPoster || hasBookCover) {
+    const content = (
+      <View style={[styles.coverColumn, { width }]}>
+        <View
+          testID={`poster-frame-${title}`}
+          style={[styles.poster, actionBandAttached && styles.actionBandAttached, { width }]}>
+          {hasPoster ? (
+            <Animated.View
+              accessibilityElementsHidden={showBookCover}
+              importantForAccessibility={showBookCover ? 'no-hide-descendants' : 'auto'}
+              style={[
+                styles.face,
+                {
+                  opacity: rotation.interpolate({
+                    inputRange: [0, 0.5, 1],
+                    outputRange: [1, 0, 0],
+                  }),
+                  transform: [
+                    {
+                      rotateY: rotation.interpolate({
+                        inputRange: [0, 1],
+                        outputRange: ['0deg', '180deg'],
+                      }),
+                    },
+                  ],
+                },
+              ]}>
+              <Image
+                accessibilityLabel={`${movieTitle ?? title} poster`}
+                cachePolicy="memory-disk"
+                contentFit="cover"
+                onError={() => setPosterFailed(true)}
+                source={{ uri: `https://image.tmdb.org/t/p/w342${moviePosterPath}` }}
+                style={[styles.image, actionBandAttached && styles.imageActionBandAttached]}
+              />
+            </Animated.View>
+          ) : null}
+          {hasBookCover ? (
+            <Animated.View
+              accessibilityElementsHidden={!showBookCover}
+              importantForAccessibility={showBookCover ? 'auto' : 'no-hide-descendants'}
+              style={[
+                styles.face,
+                styles.bookCoverFace,
+                {
+                  opacity: rotation.interpolate({
+                    inputRange: [0, 0.5, 1],
+                    outputRange: [0, 0, 1],
+                  }),
+                  transform: [
+                    {
+                      rotateY: rotation.interpolate({
+                        inputRange: [0, 1],
+                        outputRange: ['180deg', '360deg'],
+                      }),
+                    },
+                  ],
+                },
+              ]}>
+              <Image
+                accessibilityLabel={`${title} book cover`}
+                cachePolicy="memory-disk"
+                contentFit="contain"
+                onError={() => {
+                  setBookCoverFailed(true);
+                  setInternalBookCover(false);
+                }}
+                source={{ uri: bookCoverUrl! }}
+                style={[styles.image, actionBandAttached && styles.imageActionBandAttached]}
+              />
+            </Animated.View>
+          ) : null}
+        </View>
+        {showAttribution && (showBookCover ? Boolean(bookCoverPublisher?.trim()) : hasPoster) ? (
+          <ThemedText
+            numberOfLines={1}
+            type="small"
+            style={[
+              styles.attribution,
+              fallbackVariant === 'compact' && styles.compactAttribution,
+            ]}>
+            {showBookCover ? `Publisher: ${bookCoverPublisher!.trim()}` : 'Source: TMDB'}
+          </ThemedText>
+        ) : null}
+        {canFlip && showFlipHint ? (
+          <ThemedText
+            type="small"
+            style={[styles.flipHint, fallbackVariant === 'compact' && styles.compactFlipHint]}>
+            {showBookCover ? 'Tap to see movie poster' : 'Tap to see book cover'}
+          </ThemedText>
+        ) : null}
       </View>
+    );
+    if (!interactive || !canFlip) return content;
+    return (
+      <Pressable
+        accessibilityLabel={`${showBookCover ? 'Show movie poster' : 'Show book cover'} for ${title}`}
+        accessibilityRole="button"
+        onPress={toggle}
+        style={({ pressed }) => pressed && styles.pressed}>
+        {content}
+      </Pressable>
     );
   }
   return (
@@ -41,6 +167,7 @@ export function BookPosterCover({
       accessibilityRole="image"
       style={[
         styles.unavailable,
+        actionBandAttached && styles.actionBandAttached,
         fallbackVariant === 'compact' && styles.compactUnavailable,
         fallbackVariant === 'question' && styles.questionUnavailable,
         fallbackVariant === 'question' &&
@@ -61,8 +188,35 @@ export function BookPosterCover({
 }
 
 const styles = StyleSheet.create({
-  poster: { aspectRatio: 2 / 3, borderRadius: 8, overflow: 'hidden' },
-  image: { height: '100%', width: '100%' },
+  coverColumn: { alignItems: 'stretch' },
+  poster: {
+    aspectRatio: 2 / 3,
+    borderRadius: 8,
+    elevation: 7,
+    overflow: 'visible',
+    shadowColor: '#173E32',
+    shadowOffset: { height: 5, width: 0 },
+    shadowOpacity: 0.2,
+    shadowRadius: 10,
+  },
+  face: {
+    backfaceVisibility: 'hidden',
+    bottom: 0,
+    left: 0,
+    position: 'absolute',
+    right: 0,
+    top: 0,
+  },
+  bookCoverFace: { backgroundColor: '#F4EEE6' },
+  image: { borderRadius: 8, height: '100%', width: '100%', overflow: 'hidden' },
+  imageActionBandAttached: {
+    borderBottomLeftRadius: 0,
+    borderBottomRightRadius: 0,
+  },
+  actionBandAttached: {
+    borderBottomLeftRadius: 0,
+    borderBottomRightRadius: 0,
+  },
   unavailable: {
     alignItems: 'center',
     aspectRatio: 2 / 3,
@@ -72,10 +226,32 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     justifyContent: 'center',
     padding: 12,
+    elevation: 7,
+    shadowColor: '#173E32',
+    shadowOffset: { height: 5, width: 0 },
+    shadowOpacity: 0.2,
+    shadowRadius: 10,
   },
   unavailableText: { color: '#60646C', textAlign: 'center' },
   compactUnavailable: { padding: 2 },
   compactUnavailableText: { fontSize: 9, lineHeight: 11 },
   questionUnavailable: { padding: 4 },
   questionUnavailableText: { fontSize: 11, lineHeight: 14 },
+  flipHint: {
+    color: '#60646C',
+    fontSize: 10,
+    lineHeight: 13,
+    paddingTop: 1,
+    textAlign: 'center',
+  },
+  attribution: {
+    color: '#60646C',
+    fontSize: 9,
+    lineHeight: 12,
+    paddingTop: 4,
+    textAlign: 'center',
+  },
+  compactAttribution: { fontSize: 8, lineHeight: 10 },
+  compactFlipHint: { fontSize: 9, lineHeight: 11 },
+  pressed: { opacity: 0.72 },
 });

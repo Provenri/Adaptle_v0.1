@@ -1,4 +1,4 @@
-import { QueryClientProvider, useQuery } from '@tanstack/react-query';
+import { QueryClientProvider, replaceEqualDeep, useQuery } from '@tanstack/react-query';
 import {
   type ReactNode,
   createContext,
@@ -14,6 +14,7 @@ import { AppState, Platform } from 'react-native';
 import {
   canUpdateSavedBook,
   findExistingLibraryMatch,
+  isAdaptationComparison,
   isRecommendation,
   type BookCandidate,
   type LibraryBook,
@@ -29,8 +30,9 @@ import {
   removeOfflineMutation,
   type OfflineMutation,
 } from '@/lib/offline-queue';
-import { persistQueryCache, queryClient } from '@/lib/query-client';
+import { persistQueryCacheOnChange, queryClient } from '@/lib/query-client';
 import { localStorage, removeLegacyReactions } from '@/lib/local-storage';
+import { createLibraryStorage } from '@/lib/library-storage';
 import {
   fetchDailyScores,
   fetchPracticeScores,
@@ -43,10 +45,14 @@ import {
   initializeAnonymousSession,
   syncOfflineMutation,
 } from '@/lib/supabase';
-import { calculateStreak, mergeDailyScores, type DailyScore } from '@/lib/scores';
+import {
+  calculateStreak,
+  currentPuzzleDate,
+  mergeDailyScores,
+  type DailyScore,
+} from '@/lib/scores';
 import { mergePracticeScores, type PracticeScore } from '@/lib/practice-scores';
 
-const LIBRARY_KEY = 'library-v1';
 const SCORES_KEY = 'daily-scores-v1';
 const PRACTICE_SCORES_KEY = 'practice-scores-v1';
 
@@ -87,9 +93,16 @@ type ScoresContextValue = {
 const LibraryContext = createContext<LibraryContextValue | null>(null);
 const ScoresContext = createContext<ScoresContextValue | null>(null);
 
-export function removeLegacyBookStatus(book: LibraryBook & { status?: unknown }): LibraryBook {
+export function removeLegacyBookStatus(
+  book: LibraryBook & { status?: unknown; googleBooksCoverUrl?: string | null }
+): LibraryBook {
+  if (!('status' in book) && !('googleBooksCoverUrl' in book)) return book;
   const cleaned = { ...book };
+  if (book.bookCoverUrl !== undefined || book.googleBooksCoverUrl !== undefined) {
+    cleaned.bookCoverUrl = book.bookCoverUrl ?? book.googleBooksCoverUrl ?? null;
+  }
   delete cleaned.status;
+  delete cleaned.googleBooksCoverUrl;
   return cleaned;
 }
 
@@ -102,10 +115,9 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
 }
 
 function LibraryProvider({ children }: { children: ReactNode }) {
+  const [libraryStorage] = useState(createLibraryStorage);
   const [books, setBooks] = useState<LibraryBook[]>(() =>
-    Platform.OS === 'web'
-      ? []
-      : (localStorage.get<LibraryBook[]>(LIBRARY_KEY) ?? []).map(removeLegacyBookStatus)
+    Platform.OS === 'web' ? [] : libraryStorage.read().map(removeLegacyBookStatus)
   );
   const [libraryError, setLibraryError] = useState<string | null>(null);
   const [isLibraryLoading, setIsLibraryLoading] = useState(process.env.NODE_ENV !== 'test');
@@ -118,18 +130,33 @@ function LibraryProvider({ children }: { children: ReactNode }) {
   const localDataHydratedRef = useRef(Platform.OS !== 'web');
   const booksRef = useRef(books);
   const booksRevisionRef = useRef(0);
-  const [queueVersion, setQueueVersion] = useState(0);
+  const [pendingUpdates, setPendingUpdates] = useState(readPendingLibraryUpdates);
+  const { pendingUpdateIsbns, pendingUpdateBooks } = pendingUpdates;
   const syncTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const syncRef = useRef<() => void>(() => undefined);
   const syncRunningRef = useRef(false);
   const cancellingUpdateRef = useRef(false);
 
-  const commitBooks = useCallback((update: (current: LibraryBook[]) => LibraryBook[]) => {
-    const next = update(booksRef.current);
-    if (localDataHydratedRef.current) localStorage.set(LIBRARY_KEY, next);
-    booksRef.current = next;
-    booksRevisionRef.current += 1;
-    setBooks(next);
+  const commitBooks = useCallback(
+    (update: (current: LibraryBook[]) => LibraryBook[]) => {
+      const current = booksRef.current;
+      const previousByIsbn = new Map(current.map((book) => [book.isbn13, book]));
+      const next = update(current).map((book) =>
+        replaceEqualDeep(previousByIsbn.get(book.isbn13), book)
+      );
+      if (next.length === current.length && next.every((book, index) => book === current[index]))
+        return;
+      if (localDataHydratedRef.current) libraryStorage.write(next);
+      booksRef.current = next;
+      booksRevisionRef.current += 1;
+      setBooks(next);
+    },
+    [libraryStorage]
+  );
+
+  const refreshPendingUpdates = useCallback(() => {
+    const pending = readPendingLibraryUpdates();
+    setPendingUpdates((previous) => replaceEqualDeep(previous, pending));
   }, []);
 
   useEffect(() => {
@@ -143,22 +170,20 @@ function LibraryProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (Platform.OS !== 'web') return;
     queueMicrotask(() => {
-      const saved = (localStorage.get<LibraryBook[]>(LIBRARY_KEY) ?? []).map(
-        removeLegacyBookStatus
-      );
+      const saved = libraryStorage.read().map(removeLegacyBookStatus);
       booksRef.current = saved;
       booksRevisionRef.current += 1;
       setBooks(saved);
       setScores(localStorage.get<DailyScore[]>(SCORES_KEY) ?? []);
       setPracticeScores(localStorage.get<PracticeScore[]>(PRACTICE_SCORES_KEY) ?? []);
       localDataHydratedRef.current = true;
-      localStorage.set(LIBRARY_KEY, saved);
+      libraryStorage.write(saved);
     });
-  }, []);
+  }, [libraryStorage]);
 
   useEffect(() => {
-    if (Platform.OS !== 'web') localStorage.set(LIBRARY_KEY, booksRef.current);
-  }, []);
+    if (Platform.OS !== 'web') libraryStorage.write(booksRef.current);
+  }, [libraryStorage]);
 
   useEffect(() => {
     if (!localDataHydratedRef.current) return;
@@ -171,12 +196,11 @@ function LibraryProvider({ children }: { children: ReactNode }) {
   }, [practiceScores]);
 
   useEffect(() => {
-    const unsubscribe = queryClient.getQueryCache().subscribe(() => {
-      persistQueryCache();
-    });
+    const unsubscribe = queryClient.getQueryCache().subscribe(persistQueryCacheOnChange);
+    const puzzleDate = currentPuzzleDate();
     void queryClient.prefetchQuery({
-      queryKey: ['daily-puzzle', 'today'],
-      queryFn: ({ signal }) => fetchDailyPuzzle(signal),
+      queryKey: ['daily-puzzle', puzzleDate],
+      queryFn: ({ signal }) => fetchDailyPuzzle(signal, puzzleDate),
     });
 
     return unsubscribe;
@@ -198,6 +222,8 @@ function LibraryProvider({ children }: { children: ReactNode }) {
       try {
         await initializeAnonymousSession();
         const pending = getOfflineMutations();
+        const attempted: OfflineMutation[] = [];
+        let snapshot: { books: LibraryBook[]; revision: number } | undefined;
         if (pending.length > 0) {
           const supabase = getSupabaseClient();
           if (!supabase) throw new Error('Supabase is not configured');
@@ -210,6 +236,8 @@ function LibraryProvider({ children }: { children: ReactNode }) {
           let syncFailure: unknown;
           await flushOfflineMutations(
             async (mutation) => {
+              attempted.push(mutation);
+              if (mutation.type.startsWith('library-')) snapshot = undefined;
               await syncOfflineMutation(mutation, user.id, () => {
                 if (
                   mutation.type !== 'library-recommendation-update' ||
@@ -232,13 +260,14 @@ function LibraryProvider({ children }: { children: ReactNode }) {
                   throw new Error('The library changed while updating. Please retry sync.');
                 }
                 commitBooks((local) => reconcileCompletedLibraryUpdate(mutation, remote, local));
+                snapshot = { books: remote, revision: booksRevisionRef.current };
               }
             },
             (error) => {
               syncFailure = error;
             }
           );
-          if (!disposed) setQueueVersion((version) => version + 1);
+          if (!disposed) refreshPendingUpdates();
           if (getOfflineMutations().length > 0) {
             const detail =
               syncFailure &&
@@ -253,15 +282,20 @@ function LibraryProvider({ children }: { children: ReactNode }) {
           }
         }
         const { refreshDaily, refreshPractice, refreshLibrary } = getSyncRefreshTargets(
-          pending,
+          [...pending, ...attempted],
           refresh
         );
-        if (!refreshDaily && !refreshPractice && !refreshLibrary) return;
+        if (!refreshDaily && !refreshPractice && !refreshLibrary) {
+          if (!disposed) setLibraryError(null);
+          return;
+        }
         const libraryRevision = booksRevisionRef.current;
+        const coveredLibrary =
+          !refresh && snapshot?.revision === libraryRevision ? snapshot.books : undefined;
         const [remoteScores, remotePracticeScores, remoteLibrary] = await Promise.all([
           refreshDaily ? fetchDailyScores() : null,
           refreshPractice ? fetchPracticeScores() : null,
-          refreshLibrary ? fetchUserLibrary() : null,
+          refreshLibrary ? (coveredLibrary ?? fetchUserLibrary()) : null,
         ]);
         if (disposed) return;
         if (remoteScores) setScores((localScores) => mergeDailyScores(localScores, remoteScores));
@@ -310,7 +344,7 @@ function LibraryProvider({ children }: { children: ReactNode }) {
       if (syncTimeoutRef.current) clearTimeout(syncTimeoutRef.current);
       syncTimeoutRef.current = null;
     };
-  }, [commitBooks]);
+  }, [commitBooks, refreshPendingUpdates]);
 
   const scheduleSync = useCallback(() => {
     if (process.env.NODE_ENV === 'test') return;
@@ -320,6 +354,22 @@ function LibraryProvider({ children }: { children: ReactNode }) {
       syncRef.current();
     }, 500);
   }, []);
+
+  const removeBook = useCallback(
+    (isbn13: string) => {
+      if (getPendingUpdateIsbns().includes(isbn13)) {
+        setLibraryError('This book cannot be changed while its update is pending.');
+        return;
+      }
+      commitBooks((current) => current.filter((book) => book.isbn13 !== isbn13));
+      enqueueOfflineMutation({
+        type: 'library-delete',
+        payload: { isbn13 },
+      });
+      scheduleSync();
+    },
+    [commitBooks, scheduleSync]
+  );
 
   const refreshLibrary = useCallback(async () => {
     const revision = booksRevisionRef.current;
@@ -335,23 +385,6 @@ function LibraryProvider({ children }: { children: ReactNode }) {
       )
     );
   }, [commitBooks]);
-
-  const pendingUpdateIsbns = useMemo(() => {
-    void queueVersion;
-    return getPendingUpdateIsbns();
-  }, [queueVersion]);
-  const pendingUpdateBooks = useMemo(() => {
-    void queueVersion;
-    return getOfflineMutations().flatMap((mutation) => {
-      if (mutation.type === 'library-replace' && typeof mutation.payload.oldIsbn13 === 'string') {
-        return [mutation.payload.oldIsbn13];
-      }
-      return mutation.type === 'library-adaptation-update' &&
-        typeof mutation.payload.isbn13 === 'string'
-        ? [mutation.payload.isbn13]
-        : [];
-    });
-  }, [queueVersion]);
 
   const libraryValue = useMemo<LibraryContextValue>(
     () => ({
@@ -413,7 +446,7 @@ function LibraryProvider({ children }: { children: ReactNode }) {
             }
           }
           removeOfflineMutation(mutation.id);
-          setQueueVersion((version) => version + 1);
+          refreshPendingUpdates();
           setLibraryError(null);
         } catch (error) {
           setLibraryError(
@@ -455,7 +488,7 @@ function LibraryProvider({ children }: { children: ReactNode }) {
                 }
               : { ...candidate, oldIsbn13: existing.isbn13 },
         });
-        setQueueVersion((version) => version + 1);
+        refreshPendingUpdates();
         setLibraryError(
           getSupabaseClient()
             ? 'Book update queued. It will sync when a connection is available.'
@@ -503,18 +536,7 @@ function LibraryProvider({ children }: { children: ReactNode }) {
         });
         scheduleSync();
       },
-      removeBook: (isbn13) => {
-        if (getPendingUpdateIsbns().includes(isbn13)) {
-          setLibraryError('This book cannot be changed while its update is pending.');
-          return;
-        }
-        commitBooks((current) => current.filter((book) => book.isbn13 !== isbn13));
-        enqueueOfflineMutation({
-          type: 'library-delete',
-          payload: { isbn13 },
-        });
-        scheduleSync();
-      },
+      removeBook,
       reorderBook: (isbn13, targetIsbn13) => {
         commitBooks((current) => reorderLibraryBook(current, isbn13, targetIsbn13));
       },
@@ -527,7 +549,9 @@ function LibraryProvider({ children }: { children: ReactNode }) {
       libraryError,
       pendingUpdateIsbns,
       pendingUpdateBooks,
+      refreshPendingUpdates,
       refreshLibrary,
+      removeBook,
       scheduleSync,
     ]
   );
@@ -585,6 +609,21 @@ function LibraryProvider({ children }: { children: ReactNode }) {
   );
 }
 
+function readPendingLibraryUpdates() {
+  return {
+    pendingUpdateIsbns: getPendingUpdateIsbns(),
+    pendingUpdateBooks: getOfflineMutations().flatMap((mutation) => {
+      if (mutation.type === 'library-replace' && typeof mutation.payload.oldIsbn13 === 'string') {
+        return [mutation.payload.oldIsbn13];
+      }
+      return mutation.type === 'library-adaptation-update' &&
+        typeof mutation.payload.isbn13 === 'string'
+        ? [mutation.payload.isbn13]
+        : [];
+    }),
+  };
+}
+
 export function getPendingUpdateIsbns(): string[] {
   return getOfflineMutations().flatMap((mutation) => {
     if (mutation.type !== 'library-replace' && mutation.type !== 'library-adaptation-update') {
@@ -636,24 +675,33 @@ export function mergeRemoteLibrary(remote: LibraryBook[], local: LibraryBook[]):
     const localBook = localByIsbn.get(remoteBook.isbn13);
     if (!localBook) return remoteBook;
     const savedAt = Math.max(remoteBook.savedAt ?? 0, localBook.savedAt ?? 0);
-    return {
+    const mergedBook: LibraryBook = {
       ...remoteBook,
       ...(savedAt > 0 ? { savedAt } : {}),
       publicationYear: remoteBook.publicationYear ?? localBook.publicationYear,
       tmdbId: remoteBook.tmdbId ?? localBook.tmdbId,
       moviePosterPath: remoteBook.moviePosterPath ?? localBook.moviePosterPath,
+      bookCoverUrl: remoteBook.bookCoverUrl,
+      bookCoverPublisher: remoteBook.bookCoverPublisher,
       movieTitle: remoteBook.movieTitle ?? localBook.movieTitle,
       movieYear: remoteBook.movieYear ?? localBook.movieYear,
       director: remoteBook.director ?? localBook.director,
       leadActors: remoteBook.leadActors ?? localBook.leadActors,
       leadCharacters: remoteBook.leadCharacters ?? localBook.leadCharacters,
+      leadProfilePaths: remoteBook.leadProfilePaths ?? localBook.leadProfilePaths,
+      leadActorGenders: remoteBook.leadActorGenders ?? localBook.leadActorGenders,
       settingHint: remoteBook.settingHint ?? localBook.settingHint,
       characterHint: remoteBook.characterHint ?? localBook.characterHint,
       storyPremise: remoteBook.storyPremise ?? localBook.storyPremise,
       premiseShort: remoteBook.premiseShort ?? localBook.premiseShort,
       premiseDecoys: remoteBook.premiseDecoys ?? localBook.premiseDecoys,
       premiseKeywords: remoteBook.premiseKeywords ?? localBook.premiseKeywords,
+      adaptationComparison: remoteBook.adaptationComparison ?? localBook.adaptationComparison,
     };
+    for (const [key, value] of Object.entries(mergedBook)) {
+      if (value === undefined && !(key in localBook)) Reflect.deleteProperty(mergedBook, key);
+    }
+    return replaceEqualDeep(localBook, mergedBook);
   });
   for (const localBook of local) {
     if (!remoteByIsbn.has(localBook.isbn13)) merged.push(localBook);
@@ -764,6 +812,14 @@ export function overlayPendingLibraryMutations(remote: LibraryBook[]): LibraryBo
           typeof payload.publicationYear === 'number' ? payload.publicationYear : undefined,
         genre: typeof payload.genre === 'string' ? payload.genre : null,
         coverTheme: payload.coverTheme as LibraryBook['coverTheme'],
+        bookCoverUrl:
+          typeof payload.bookCoverUrl === 'string'
+            ? payload.bookCoverUrl
+            : typeof payload.googleBooksCoverUrl === 'string'
+              ? payload.googleBooksCoverUrl
+              : null,
+        bookCoverPublisher:
+          typeof payload.bookCoverPublisher === 'string' ? payload.bookCoverPublisher : undefined,
         savedAt: mutation.createdAt,
         tmdbId: typeof payload.tmdbId === 'number' ? payload.tmdbId : undefined,
         moviePosterPath:
@@ -790,6 +846,20 @@ export function overlayPendingLibraryMutations(remote: LibraryBook[]): LibraryBo
         leadCharacters: Array.isArray(payload.leadCharacters)
           ? payload.leadCharacters.filter((value): value is string => typeof value === 'string')
           : undefined,
+        leadProfilePaths: Array.isArray(payload.leadProfilePaths)
+          ? payload.leadProfilePaths.map((value) =>
+              typeof value === 'string' && value.length > 0 ? value : null
+            )
+          : undefined,
+        leadActorGenders: Array.isArray(payload.leadActorGenders)
+          ? payload.leadActorGenders.filter(
+              (value): value is number =>
+                typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= 3
+            )
+          : undefined,
+        adaptationComparison: isAdaptationComparison(payload.adaptationComparison)
+          ? payload.adaptationComparison
+          : undefined,
       });
     }
   }
@@ -812,10 +882,28 @@ export function useScores(): ScoresContextValue {
   return context;
 }
 
-export function useDailyPuzzle() {
+export function useCurrentPuzzleDate(): string {
+  const [puzzleDate, setPuzzleDate] = useState(currentPuzzleDate);
+
+  useEffect(() => {
+    const refresh = () => setPuzzleDate(currentPuzzleDate());
+    const interval = setInterval(refresh, 30 * 1000);
+    const subscription = AppState.addEventListener('change', (nextState) => {
+      if (nextState === 'active') refresh();
+    });
+    return () => {
+      clearInterval(interval);
+      subscription.remove();
+    };
+  }, []);
+
+  return puzzleDate;
+}
+
+export function useDailyPuzzle(puzzleDate = currentPuzzleDate()) {
   return useQuery<ProductionDailyPuzzle>({
-    queryKey: ['daily-puzzle', 'today'],
-    queryFn: ({ signal }) => fetchDailyPuzzle(signal),
+    queryKey: ['daily-puzzle', puzzleDate],
+    queryFn: ({ signal }) => fetchDailyPuzzle(signal, puzzleDate),
     staleTime: 10 * 60 * 1000,
   });
 }

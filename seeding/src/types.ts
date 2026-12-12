@@ -47,6 +47,15 @@ export const EnrichedBookSchema = WikidataPairSchema.extend({
 });
 export type EnrichedBook = z.infer<typeof EnrichedBookSchema>;
 
+export const TmdbCastCandidateSchema = z.object({
+  actor: z.string().min(1),
+  character: z.string().min(1),
+  displayOrder: z.number().int().nonnegative(),
+  gender: z.number().int().min(0).max(3),
+  profilePath: z.string().nullable(),
+});
+export type TmdbCastCandidate = z.infer<typeof TmdbCastCandidateSchema>;
+
 /**
  * Movie facts from TMDB — for app display only (reveal card, hangman hint).
  * TMDB-origin fields are prefixed `tmdb` and must never reach an LLM prompt;
@@ -60,10 +69,20 @@ export const TmdbEnrichedSchema = EnrichedBookSchema.extend({
   /** TMDB credits director (display only). */
   director: z.string().nullable(),
   moviePosterPath: z.string().nullable(),
-  /** Two lead character names from TMDB credits, e.g. ["Rick Deckard", "Rachael"]. */
-  leadCharacters: z.array(z.string().min(1)).length(2),
+  /** Lead character names from TMDB credits, e.g. ["Rick Deckard", "Rachael"]. */
+  leadCharacters: z.array(z.string().min(1)).min(2).max(3),
   /** Lead actor names for the reveal card. */
-  leadActors: z.array(z.string().min(1)),
+  leadActors: z.array(z.string().min(1)).min(2).max(3),
+  /** TMDB gender values aligned with leadActors: 0 unknown, 1 female, 2 male, 3 non-binary. */
+  leadActorGenders: z
+    .array(z.number().int().min(0).max(3))
+    .min(2)
+    .max(3)
+    .default([0, 0]),
+  /** TMDB profile paths aligned with leadActors; null means no portrait is available. */
+  leadProfilePaths: z.array(z.string().nullable()).min(2).max(3),
+  /** Later billed credits used to match premise characters to the cast shown. */
+  tmdbThirdCastCandidates: z.array(TmdbCastCandidateSchema).max(13).default([]),
 });
 export type TmdbEnriched = z.infer<typeof TmdbEnrichedSchema>;
 
@@ -85,6 +104,57 @@ export const HintedBookSchema = TmdbEnrichedSchema.extend({
   { message: "Premise answer and decoys must be distinct" },
 );
 export type HintedBook = z.infer<typeof HintedBookSchema>;
+
+export const ADAPTATION_ARCHETYPES = [
+  "TWIST_TRAP",
+  "GLOW_UP",
+  "REMIX",
+  "LORE_ICEBERG",
+  "FAITHFUL_CONDENSED",
+  "VIBE_SHIFT",
+] as const;
+export const AdaptationArchetypeSchema = z.enum(ADAPTATION_ARCHETYPES);
+export type AdaptationArchetype = z.infer<
+  typeof AdaptationArchetypeSchema
+>;
+
+export const RECOMMENDED_ORDERS = [
+  "BOOK_FIRST",
+  "MOVIE_FIRST",
+  "EITHER",
+] as const;
+export const RecommendedOrderSchema = z.enum(RECOMMENDED_ORDERS);
+export type RecommendedOrder = z.infer<typeof RecommendedOrderSchema>;
+
+export const AdaptationComparisonSchema = z
+  .object({
+    isbn13: z.string().regex(/^\d{13}$/),
+    bookTitle: z.string().min(1),
+    author: z.string().min(1),
+    movieTitle: z.string().min(1),
+    releaseYear: z.number().int().nullable(),
+    bookSource: z.enum(["GOOGLE_BOOKS", "OPEN_LIBRARY", "ISBNDB"]),
+    movieSource: z.literal("TMDB"),
+    sourcesRetrievedAt: z.string().datetime(),
+    archetype: AdaptationArchetypeSchema,
+    badgeLabel: z.string().trim().min(1).max(40),
+    recommendedOrder: RecommendedOrderSchema,
+    readFirstIf: z.string().trim().min(8).max(150),
+    watchFirstIf: z.string().trim().min(8).max(150),
+    oneLineVerdict: z.string().trim().min(8).max(120),
+    editorialStatus: z.enum(["DRAFT", "APPROVED", "REJECTED"]),
+    contentVersion: z.number().int().positive().default(1),
+    generatedAt: z.string().datetime(),
+    reviewedAt: z.string().datetime().nullable(),
+  })
+  .refine(
+    (comparison) =>
+      comparison.editorialStatus !== "APPROVED" || comparison.reviewedAt !== null,
+    { message: "Approved comparisons require a reviewedAt timestamp" },
+  );
+export type AdaptationComparison = z.infer<
+  typeof AdaptationComparisonSchema
+>;
 
 export const THREAD_CATEGORIES = [
   "The Setting",

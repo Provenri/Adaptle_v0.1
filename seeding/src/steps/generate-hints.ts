@@ -9,6 +9,7 @@ import {
   type HintedBook,
 } from "../types.js";
 import { hasComparableLength, reviewPremiseDecoys } from "./premise-quality.js";
+import { composePremiseCast, identifyPremiseCast } from "./premise-cast.js";
 
 /** Parallel LLM calls; comfortably within OpenAI rate limits. */
 const CONCURRENCY = 8;
@@ -146,6 +147,28 @@ export async function generateHints(options: {
         hints.setting_hint,
         hints.character_hint,
       );
+      const credits = [
+        ...book.leadActors.map((actor, index) => ({
+          actor,
+          character: book.leadCharacters[index]!,
+          displayOrder: index,
+          gender: book.leadActorGenders[index] ?? 0,
+          profilePath: book.leadProfilePaths[index] ?? null,
+        })),
+        ...book.tmdbThirdCastCandidates,
+      ];
+      const cast = composePremiseCast(
+        credits,
+        await identifyPremiseCast(
+          client,
+          {
+            bookTitle: book.bookTitle,
+            author: book.author,
+            premise: hints.story_premise,
+          },
+          credits,
+        ),
+      ).members;
       return HintedBookSchema.parse({
         ...book,
         storyPremise: hints.story_premise,
@@ -154,6 +177,10 @@ export async function generateHints(options: {
         premiseShort: hints.premise_short,
         premiseDecoys,
         premiseKeywords: hints.premise_keywords,
+        leadActors: cast.map((member) => member.actor),
+        leadCharacters: cast.map((member) => member.character),
+        leadProfilePaths: cast.map((member) => member.profilePath),
+        leadActorGenders: cast.map((member) => member.gender),
       });
     },
     (completed, failed) => {

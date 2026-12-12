@@ -1,5 +1,6 @@
 import {
   fetchPopularBooks,
+  fetchDailyDiscovery,
   fetchUserLibrary,
   restoreLibraryBookForPractice,
   searchBookCatalog,
@@ -132,13 +133,31 @@ describe('catalogue-only discovery client', () => {
     premiseKeywords: ['One', 'Two'],
   };
 
-  it('uses only catalogue text search and excludes external or unplayable legacy results', async () => {
+  it('returns catalogue adaptations even before their premise content is published', async () => {
     const signal = new AbortController().signal;
+    const futureBook = {
+      ...book,
+      isbn13: '9780000000002',
+      hasAdaptation: true,
+      premiseAvailable: false,
+      settingHint: undefined,
+      characterHint: undefined,
+      premiseShort: undefined,
+      premiseDecoys: undefined,
+      premiseKeywords: undefined,
+    };
     jest.mocked(fetchJson).mockResolvedValueOnce({
       response: new Response(),
-      payload: { items: [book, { ...book, inCatalog: false }, { ...book, tmdbId: undefined }] },
+      payload: {
+        items: [
+          book,
+          futureBook,
+          { ...book, inCatalog: false },
+          { ...book, tmdbId: undefined, hasAdaptation: false },
+        ],
+      },
     });
-    expect(await searchBookCatalog('  Film  ', signal)).toEqual([book]);
+    expect(await searchBookCatalog('  Film  ', signal)).toEqual([book, futureBook]);
     expect(fetchJson).toHaveBeenCalledWith(
       'https://test.invalid/functions/v1/booksearch-proxy?action=search&q=Film',
       expect.objectContaining({ signal })
@@ -168,6 +187,83 @@ describe('catalogue-only discovery client', () => {
     expect(await fetchPopularBooks(null)).toEqual([
       expect.objectContaining({ isbn13: book.isbn13, readerCount: 6, rankingSource: 'organic' }),
     ]);
+  });
+
+  it('loads the shared daily snapshot and maps future catalogue metadata without a publication filter', async () => {
+    const row = {
+      isbn13: book.isbn13,
+      book_title: book.title,
+      author: book.author,
+      cover_theme: book.coverTheme,
+      tmdb_id: 42,
+      movie_title: 'Film',
+      publication_year: 2020,
+      release_year: 2030,
+      book_cover_url: null,
+      google_books_cover_url: 'https://example.invalid/cover.jpg',
+      book_cover_publisher: 'A publisher',
+    };
+    const abortSignal = jest.fn();
+    mockRpc.mockReturnValueOnce(
+      Object.assign(
+        Promise.resolve({
+          data: { pick_date: '2026-12-12', picks: [row] },
+          error: null,
+        }),
+        { abortSignal }
+      )
+    );
+    const signal = new AbortController().signal;
+    expect(await fetchDailyDiscovery(signal)).toEqual({
+      pickDate: '2026-12-12',
+      books: [
+        expect.objectContaining({
+          isbn13: book.isbn13,
+          title: book.title,
+          releaseYear: 2030,
+          bookCoverUrl: 'https://example.invalid/cover.jpg',
+          bookCoverPublisher: 'A publisher',
+        }),
+      ],
+    });
+    expect(mockRpc).toHaveBeenCalledWith('get_daily_discovery');
+    expect(abortSignal).toHaveBeenCalledWith(signal);
+  });
+
+  it.each([
+    null,
+    { pick_date: '2026-02-31', picks: [] },
+    { pick_date: '2026-12-12', picks: null },
+    { pick_date: '2026-12-12', picks: [{}] },
+  ])('rejects invalid daily snapshots rather than showing an empty success', async (data) => {
+    mockRpc.mockResolvedValueOnce({ data, error: null });
+    await expect(fetchDailyDiscovery()).rejects.toThrow('Invalid daily discovery response');
+  });
+
+  it('surfaces daily snapshot backend failures', async () => {
+    mockRpc.mockResolvedValueOnce({ data: null, error: new Error('Daily picks unavailable') });
+    await expect(fetchDailyDiscovery()).rejects.toThrow('Daily picks unavailable');
+  });
+
+  it('rejects duplicate and oversized daily selections', async () => {
+    const row = {
+      isbn13: '9780000000001',
+      book_title: 'Book',
+      author: 'Author',
+      cover_theme: 'scifi_teal',
+      tmdb_id: 42,
+      movie_title: 'Film',
+    };
+    for (const picks of [
+      [row, row],
+      Array.from({ length: 7 }, (_, index) => ({
+        ...row,
+        isbn13: `978000000000${index}`,
+      })),
+    ]) {
+      mockRpc.mockResolvedValueOnce({ data: { pick_date: '2026-12-12', picks }, error: null });
+      await expect(fetchDailyDiscovery()).rejects.toThrow('Invalid daily discovery response');
+    }
   });
 });
 

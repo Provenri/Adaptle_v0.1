@@ -31,6 +31,7 @@ type SparqlResponse = {
 const ExpansionStateSchema = z.object({
   target: z.number().int().min(1),
   batchSize: z.number().int().min(1),
+  filmYearFrom: z.number().int().min(1800).nullable().optional(),
   productionCountAtStart: z.number().int().min(0),
   sourceFingerprint: z.string(),
   processedIsbns: z.array(z.string()),
@@ -48,6 +49,7 @@ type ExpansionState = z.infer<typeof ExpansionStateSchema>;
 export async function expandCatalog(options: {
   target: number;
   batchSize: number;
+  filmYearFrom?: number;
   apply: boolean;
 }): Promise<void> {
   const baseUrl = requireEnv("SUPABASE_URL").replace(/\/$/, "");
@@ -70,16 +72,27 @@ export async function expandCatalog(options: {
   }
 
   if (options.apply) {
-    await applyReviewedBatch(baseUrl, serviceKey, options.target, needed);
+    await applyReviewedBatch(
+      baseUrl,
+      serviceKey,
+      options.target,
+      needed,
+      options.filmYearFrom,
+    );
     return;
   }
 
-  const existingState = readExistingState(options.target, options.batchSize);
+  const existingState = readExistingState(
+    options.target,
+    options.batchSize,
+    options.filmYearFrom,
+  );
   let sourcePairs = existingState
     ? readCheckpoint("01-wikidata-pairs-full", WikidataPairSchema)
-    : await fetchSourceCandidates();
+    : await fetchSourceCandidates(options.filmYearFrom);
   if (
     existingState &&
+    options.filmYearFrom === undefined &&
     recentCount(existingState.accepted) < Math.round(options.batchSize * 0.8)
   ) {
     sourcePairs = [
@@ -98,6 +111,7 @@ export async function expandCatalog(options: {
     options.batchSize,
     adaptedCount,
     sourceFingerprint,
+    options.filmYearFrom,
   );
   const retryableRejects = new Set(
     state.rejected
@@ -107,7 +121,10 @@ export async function expandCatalog(options: {
         const rejectionCount = state.rejected.filter(
           (item) => item.isbn13 === rejection.isbn13 && item.stage === "premise",
         ).length;
-        return (source?.movieReleaseYear ?? 0) >= 1996 && rejectionCount < 2;
+        return (
+          (source?.movieReleaseYear ?? 0) >= (options.filmYearFrom ?? 1996) &&
+          rejectionCount < 2
+        );
       })
       .map((rejection) => rejection.isbn13),
   );
@@ -135,19 +152,63 @@ export async function expandCatalog(options: {
       freshByWork.set(identity, freshByWork.get(identity) ?? pair);
     }
   }
-  const candidates = [...freshByWork.values()].filter(
-    (pair) =>
-      !productionIsbns.has(pair.isbn13) &&
-      !acceptedIsbns.has(pair.isbn13) &&
-      !state.processedIsbns.includes(pair.isbn13),
+  let candidates = selectFreshCandidates(
+    freshByWork,
+    productionIsbns,
+    acceptedIsbns,
+    state.processedIsbns,
   );
+  const filmYearFrom = options.filmYearFrom;
+  let olderFallbackLoaded =
+    filmYearFrom === undefined ||
+    sourcePairs.some(
+      (pair) => (pair.movieReleaseYear ?? 0) < filmYearFrom,
+    );
 
   const requested = Math.min(options.batchSize, needed);
   let cursor = 0;
-  while (
-    !isHybridMixReady(state.accepted, requested) &&
-    cursor < candidates.length
-  ) {
+  while (!isExpansionBatchReady(state.accepted, requested, options.filmYearFrom)) {
+    if (cursor >= candidates.length) {
+      if (filmYearFrom === undefined || olderFallbackLoaded) break;
+      const olderPairs = await fetchOlderSourceCandidates(filmYearFrom);
+      sourcePairs = [
+        ...new Map(
+          [...sourcePairs, ...olderPairs].map((pair) => [pair.isbn13, pair]),
+        ).values(),
+      ];
+      olderFallbackLoaded = true;
+      state.sourceFingerprint = fingerprint(
+        sourcePairs.map((pair) => pair.isbn13),
+      );
+      writeCheckpoint("01-wikidata-pairs-full", sourcePairs);
+      writeCheckpoint("01-wikidata-pairs", olderPairs);
+      const refreshedFreshByWork = new Map<
+        string,
+        (typeof sourcePairs)[number]
+      >();
+      for (const pair of sourcePairs) {
+        const identity = normalizeWork(pair.bookTitle, pair.author);
+        if (
+          !productionIsbns.has(pair.isbn13) &&
+          !productionWorks.has(identity) &&
+          !acceptedIsbns.has(pair.isbn13) &&
+          !state.processedIsbns.includes(pair.isbn13)
+        ) {
+          refreshedFreshByWork.set(
+            identity,
+            refreshedFreshByWork.get(identity) ?? pair,
+          );
+        }
+      }
+      candidates = selectFreshCandidates(
+        refreshedFreshByWork,
+        productionIsbns,
+        acceptedIsbns,
+        state.processedIsbns,
+      );
+      cursor = 0;
+      continue;
+    }
     const window = candidates.slice(
       cursor,
       cursor + options.batchSize * WINDOW_SIZE_MULTIPLIER,
@@ -157,20 +218,36 @@ export async function expandCatalog(options: {
     writeCheckpoint("08-catalog-expansion-state", [state]);
   }
 
-  if (!isHybridMixReady(state.accepted, requested)) {
-    throw new Error(
-      `Hybrid mix is not ready: ${recentCount(state.accepted)} recent and ${
-        state.accepted.length - recentCount(state.accepted)
-      } classic accepted books. Need ${Math.round(requested * 0.8)} recent and ${
-        requested - Math.round(requested * 0.8)
-      } classic.`,
-    );
+  if (!isExpansionBatchReady(state.accepted, requested, options.filmYearFrom)) {
+    if (options.filmYearFrom !== undefined) {
+      if (state.accepted.length === 0) {
+        throw new Error(
+          `Recent-first batch is not ready: no accepted books after exhausting recent and older candidates.`,
+        );
+      }
+      console.log(
+        `Recent-first source pools exhausted: preparing the verified ${state.accepted.length}/${requested} accepted subset.`,
+      );
+    } else {
+      throw new Error(
+        `Hybrid mix is not ready: ${recentCount(state.accepted)} recent and ${
+          state.accepted.length - recentCount(state.accepted)
+        } classic accepted books. Need ${Math.round(requested * 0.8)} recent and ${
+          requested - Math.round(requested * 0.8)
+        } classic.`,
+      );
+    }
   }
 
-  const batch = selectHybridBatch(state.accepted, requested);
+  const batch = selectExpansionBatch(
+    state.accepted,
+    requested,
+    options.filmYearFrom,
+  );
   writeCheckpoint("04-hinted-books", batch);
   const report = {
     target: options.target,
+    filmYearFrom: options.filmYearFrom ?? null,
     productionAdaptedAtStart: adaptedCount,
     requested: requested,
     accepted: batch.length,
@@ -201,12 +278,14 @@ async function applyReviewedBatch(
   serviceKey: string,
   target: number,
   needed: number,
+  filmYearFrom?: number,
 ): Promise<void> {
   const [report] = readCheckpoint(
     "08-catalog-expansion-report",
     z
       .object({
         target: z.number(),
+        filmYearFrom: z.number().nullable().optional(),
         requested: z.number(),
         accepted: z.number(),
         acceptedRows: z.array(z.object({ isbn13: z.string() })).optional(),
@@ -221,6 +300,11 @@ async function applyReviewedBatch(
   if (report.target !== target) {
     throw new Error(
       `Reviewed batch target ${report.target} does not match ${target}.`,
+    );
+  }
+  if ((report.filmYearFrom ?? undefined) !== filmYearFrom) {
+    throw new Error(
+      `Reviewed batch film year ${report.filmYearFrom ?? "none"} does not match ${filmYearFrom ?? "none"}.`,
     );
   }
   const batch = readCheckpoint("04-hinted-books", HintedBookSchema);
@@ -266,11 +350,12 @@ async function applyReviewedBatch(
   );
 }
 
-async function fetchSourceCandidates() {
+async function fetchSourceCandidates(filmYearFrom?: number) {
   const query = buildSparqlQuery({
     limit: SOURCE_LIMIT,
     englishOnly: true,
     popularFirst: true,
+    filmYearFrom,
   });
   const response = await fetchJson<SparqlResponse>(
     `${SPARQL_ENDPOINT}?query=${encodeURIComponent(query)}`,
@@ -285,6 +370,25 @@ async function fetchSourceCandidates() {
   writeCheckpoint("01-wikidata-pairs-full", pairs);
   writeCheckpoint("01-wikidata-pairs", pairs);
   return pairs;
+}
+
+async function fetchOlderSourceCandidates(filmYearFrom: number) {
+  const query = buildSparqlQuery({
+    limit: SOURCE_LIMIT,
+    englishOnly: true,
+    popularFirst: true,
+    filmYearTo: filmYearFrom - 1,
+  });
+  const response = await fetchJson<SparqlResponse>(
+    `${SPARQL_ENDPOINT}?query=${encodeURIComponent(query)}`,
+    {
+      headers: { Accept: "application/sparql-results+json" },
+      retries: 4,
+      retryDelayMs: 3_000,
+    },
+  );
+  if (!response) throw new Error("Wikidata returned no older expansion candidates.");
+  return parseSparqlResults(response);
 }
 
 async function fetchRecentSourceCandidates() {
@@ -433,6 +537,8 @@ async function applyCatalogBatch(
         movie_poster_path: book.moviePosterPath,
         lead_characters: book.leadCharacters,
         lead_actors: book.leadActors,
+        lead_profile_paths: book.leadProfilePaths,
+        lead_actor_genders: book.leadActorGenders,
         setting_hint: book.settingHint,
         character_hint: book.characterHint,
         story_premise: book.storyPremise,
@@ -446,21 +552,28 @@ async function applyCatalogBatch(
 }
 
 async function readProductionRows(baseUrl: string, serviceKey: string) {
-  return (
-    (await fetchJson<
-      Array<{
-        isbn13: string;
-        book_title: string;
-        author: string;
-        tmdb_id: number | null;
-      }>
-    >(
-      `${baseUrl}/rest/v1/catalog_items?select=isbn13,book_title,author,tmdb_id`,
-      {
-        headers: { apikey: serviceKey, Authorization: `Bearer ${serviceKey}` },
-      },
-    )) ?? []
-  );
+  type ProductionRow = {
+    isbn13: string;
+    book_title: string;
+    author: string;
+    tmdb_id: number | null;
+  };
+  const rows: ProductionRow[] = [];
+  const pageSize = 1_000;
+  for (let offset = 0; ; offset += pageSize) {
+    const page =
+      (await fetchJson<ProductionRow[]>(
+        `${baseUrl}/rest/v1/catalog_items?select=isbn13,book_title,author,tmdb_id&order=isbn13&offset=${offset}&limit=${pageSize}`,
+        {
+          headers: {
+            apikey: serviceKey,
+            Authorization: `Bearer ${serviceKey}`,
+          },
+        },
+      )) ?? [];
+    rows.push(...page);
+    if (page.length < pageSize) return rows;
+  }
 }
 
 function readOrCreateState(
@@ -468,13 +581,17 @@ function readOrCreateState(
   batchSize: number,
   productionCountAtStart: number,
   sourceFingerprint: string,
+  filmYearFrom?: number,
 ): ExpansionState {
   try {
     const [state] = readCheckpoint(
       "08-catalog-expansion-state",
       ExpansionStateSchema,
     );
-    if (state && state.target === target && state.batchSize === batchSize) {
+    if (
+      state &&
+      isExpansionStateCompatible(state, target, batchSize, filmYearFrom)
+    ) {
       state.sourceFingerprint = sourceFingerprint;
       const seenWorks = new Set<string>();
       state.accepted = state.accepted.filter((book) => {
@@ -494,6 +611,7 @@ function readOrCreateState(
   const state: ExpansionState = {
     target,
     batchSize,
+    filmYearFrom: filmYearFrom ?? null,
     productionCountAtStart,
     sourceFingerprint,
     processedIsbns: [],
@@ -509,13 +627,15 @@ function readOrCreateState(
 function readExistingState(
   target: number,
   batchSize: number,
+  filmYearFrom?: number,
 ): ExpansionState | null {
   try {
     const [state] = readCheckpoint(
       "08-catalog-expansion-state",
       ExpansionStateSchema,
     );
-    return state?.target === target && state.batchSize === batchSize
+    return state &&
+      isExpansionStateCompatible(state, target, batchSize, filmYearFrom)
       ? state
       : null;
   } catch {
@@ -576,6 +696,76 @@ export function selectHybridBatch(
 
   return selected.sort(
     (a, b) => hybridExpansionScore(b) - hybridExpansionScore(a),
+  );
+}
+
+export function selectRecentFirstBatch(
+  books: HintedBook[],
+  requested: number,
+  filmYearFrom: number,
+): HintedBook[] {
+  return books
+    .slice()
+    .sort((a, b) => {
+      const aYear = a.releaseYear ?? a.movieReleaseYear ?? 0;
+      const bYear = b.releaseYear ?? b.movieReleaseYear ?? 0;
+      const aRecent = aYear >= filmYearFrom ? 1 : 0;
+      const bRecent = bYear >= filmYearFrom ? 1 : 0;
+      if (aRecent !== bRecent) return bRecent - aRecent;
+      if (aYear !== bYear) return bYear - aYear;
+      return hybridExpansionScore(b) - hybridExpansionScore(a);
+    })
+    .slice(0, requested);
+}
+
+export function isExpansionStateCompatible(
+  state: {
+    target: number;
+    batchSize: number;
+    filmYearFrom?: number | null;
+  },
+  target: number,
+  batchSize: number,
+  filmYearFrom?: number,
+): boolean {
+  return (
+    state.target === target &&
+    state.batchSize === batchSize &&
+    (state.filmYearFrom ?? null) === (filmYearFrom ?? null)
+  );
+}
+
+export function selectExpansionBatch(
+  books: HintedBook[],
+  requested: number,
+  filmYearFrom?: number,
+): HintedBook[] {
+  return filmYearFrom === undefined
+    ? selectHybridBatch(books, requested)
+    : selectRecentFirstBatch(books, requested, filmYearFrom);
+}
+
+export function isExpansionBatchReady(
+  books: HintedBook[],
+  requested: number,
+  filmYearFrom?: number,
+): boolean {
+  return filmYearFrom === undefined
+    ? isHybridMixReady(books, requested)
+    : books.length >= requested;
+}
+
+function selectFreshCandidates(
+  freshByWork: ReadonlyMap<string, z.infer<typeof WikidataPairSchema>>,
+  productionIsbns: ReadonlySet<string>,
+  acceptedIsbns: ReadonlySet<string>,
+  processedIsbns: readonly string[],
+): Array<z.infer<typeof WikidataPairSchema>> {
+  return [...freshByWork.values()].filter(
+    (pair) =>
+      !productionIsbns.has(pair.isbn13) &&
+      !acceptedIsbns.has(pair.isbn13) &&
+      !processedIsbns.includes(pair.isbn13),
   );
 }
 

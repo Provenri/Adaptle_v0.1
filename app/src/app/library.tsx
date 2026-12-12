@@ -1,11 +1,13 @@
 import * as Haptics from 'expo-haptics';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { usePathname } from 'expo-router';
+import { memo, useCallback, useMemo, useState } from 'react';
 import { Animated, FlatList, Modal, PanResponder, Pressable, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Svg, { Path, Rect } from 'react-native-svg';
 
 import {
   CompactBookCard,
+  confirmLibraryBookRemoval,
   LibrarySyncNotice,
   RecommendationDialog,
 } from '@/components/library-card';
@@ -14,348 +16,338 @@ import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { OpenBookArchAppIcon } from '@/components/OpenBookArchAppIcon';
 import { TabFindIcon } from '@/components/tab-icons';
-import { BottomTabInset } from '@/constants/theme';
-import { hasPlayableAdaptation, type LibraryBook } from '@/data/library-data';
+import { hasPlayableAdaptation, type BookCandidate, type LibraryBook } from '@/data/library-data';
 import { useLibraryData } from '@/providers/app-data-provider';
 import { AdaptationPractice } from '@/components/adaptation-practice';
+import { CommonThreadDialog } from '@/components/common-thread-dialog';
+import type { CommonThreadMode } from '@/lib/supabase';
 
 type LibraryFilter = 'ALL' | 'UNRATED' | 'BOOK' | 'MOVIE';
+const LIBRARY_BATCH_SIZE = 12;
 
 export default function LibraryScreen() {
-  const { books, isLibraryLoading, libraryError, reorderBook } = useLibraryData();
-  const [filter, setFilter] = useState<LibraryFilter>('ALL');
-  const [recommendationIsbn, setRecommendationIsbn] = useState<string | null>(null);
-  const [query, setQuery] = useState('');
-  const [searchOpen, setSearchOpen] = useState(false);
-  const [viewMode, setViewMode] = useState<'list' | 'grid'>('list');
-  const [draggingIsbn, setDraggingIsbn] = useState<string | null>(null);
-  const listRef = useRef<FlatList<LibraryBook>>(null);
-  const viewportRef = useRef<React.ComponentRef<typeof View>>(null);
-  const cardRefs = useRef(new Map<string, React.ComponentRef<typeof View>>());
-  const scrollOffset = useRef(0);
-  const contentHeight = useRef(0);
-  const viewport = useRef({ top: 0, height: 0 });
-  const drag = useRef<{
-    startY: number;
-    pageY: number;
-    startOffset: number;
-    moved: boolean;
-  } | null>(null);
-  const dragGeneration = useRef(0);
-  const scrollTimer = useRef<ReturnType<typeof setInterval> | null>(null);
-  const translateY = useRef(new Animated.Value(0)).current;
-  const stopAutoScroll = useCallback(() => {
-    if (scrollTimer.current) clearInterval(scrollTimer.current);
-    scrollTimer.current = null;
-  }, []);
-  useEffect(
-    () => () => {
-      dragGeneration.current += 1;
-      stopAutoScroll();
-    },
-    [stopAutoScroll]
-  );
+  const library = useLibraryData();
+  const pathname = usePathname();
+  return <LibraryContent library={library} active={pathname === '/library'} />;
+}
 
-  const startDrag = (isbn13: string, pageY: number) => {
-    dragGeneration.current += 1;
-    viewportRef.current?.measureInWindow((_x, top, _width, height) => {
-      viewport.current = { top, height };
-    });
-    drag.current = { startY: pageY, pageY, startOffset: scrollOffset.current, moved: false };
-    setDraggingIsbn(isbn13);
-    stopAutoScroll();
-    scrollTimer.current = setInterval(() => {
-      const current = drag.current;
-      const { top, height } = viewport.current;
-      if (!current?.moved || height <= 0) return;
-      const edge = 64;
-      const bottom = top + height - BottomTabInset;
-      const direction = current.pageY < top + edge ? -1 : current.pageY > bottom - edge ? 1 : 0;
-      if (!direction) return;
-      const maxOffset = Math.max(0, contentHeight.current - height);
-      const next = Math.max(0, Math.min(maxOffset, scrollOffset.current + direction * 12));
-      listRef.current?.scrollToOffset({ offset: next, animated: false });
-    }, 50);
-  };
-
-  const moveDrag = (pageY: number) => {
-    if (!drag.current) return;
-    drag.current.pageY = pageY;
-    drag.current.moved = true;
-    translateY.setValue(
-      pageY - drag.current.startY + scrollOffset.current - drag.current.startOffset
-    );
-  };
-
-  const endDrag = (isbn13: string, pageY: number | null) => {
-    stopAutoScroll();
-    drag.current = null;
-    translateY.setValue(0);
-    setDraggingIsbn(null);
-    if (pageY === null) return;
-    const generation = dragGeneration.current;
-    const measurements = [...cardRefs.current.entries()].map(
-      ([id, view]) =>
-        new Promise<{ id: string; center: number }>((resolve) => {
-          view.measureInWindow((_x, y, _width, height) => resolve({ id, center: y + height / 2 }));
-        })
-    );
-    void Promise.all(measurements).then((positions) => {
-      if (generation !== dragGeneration.current) return;
-      const closest = positions.reduce<{ id: string; distance: number } | null>(
-        (best, position) => {
-          const distance = Math.abs(position.center - pageY);
-          return !best || distance < best.distance ? { id: position.id, distance } : best;
+const LibraryContent = memo(
+  function LibraryContent({
+    library: { books, isLibraryLoading, libraryError, removeBook },
+  }: {
+    library: ReturnType<typeof useLibraryData>;
+    active: boolean;
+  }) {
+    const [filter, setFilter] = useState<LibraryFilter>('ALL');
+    const [recommendationIsbn, setRecommendationIsbn] = useState<string | null>(null);
+    const [query, setQuery] = useState('');
+    const [visibleCount, setVisibleCount] = useState(LIBRARY_BATCH_SIZE);
+    const [searchOpen, setSearchOpen] = useState(false);
+    const [viewMode, setViewMode] = useState<'list' | 'grid'>('grid');
+    const [listActionsIsbn, setListActionsIsbn] = useState<string | null>(null);
+    const [commonThread, setCommonThread] = useState<{
+      book: LibraryBook;
+      initialMode: CommonThreadMode;
+    } | null>(null);
+    const openCommonThread = useCallback((book: LibraryBook, initialMode: CommonThreadMode) => {
+      setCommonThread({ book, initialMode });
+    }, []);
+    const [practiceBook, setPracticeBook] = useState<{
+      isbn13: string;
+      title: string;
+      author: string;
+      tmdbId?: number;
+      recommendation?: LibraryBook['recommendation'];
+      preparedTarget: BookCandidate;
+    } | null>(null);
+    const openPractice = useCallback((book: LibraryBook) => {
+      setPracticeBook({
+        isbn13: book.isbn13,
+        title: book.title,
+        author: book.author,
+        tmdbId: book.tmdbId,
+        recommendation: book.recommendation,
+        preparedTarget: {
+          ...book,
+          publicationYear: book.publicationYear ?? null,
+          releaseYear: book.movieYear ?? null,
+          numberOfPages: null,
+          subjects: [],
+          source: 'openlibrary_manual',
         },
-        null
-      );
-      if (closest) reorderBook(isbn13, closest.id);
-    });
-  };
-  const [practiceBook, setPracticeBook] = useState<{
-    isbn13: string;
-    title: string;
-    author: string;
-    tmdbId?: number;
-    recommendation?: LibraryBook['recommendation'];
-  } | null>(null);
-  const counts = useMemo(
-    () => ({
-      ALL: books.length,
-      UNRATED: books.filter((book) => !book.recommendation).length,
-      BOOK: books.filter((book) => book.recommendation === 'BOOK' || book.recommendation === 'BOTH')
-        .length,
-      MOVIE: books.filter(
-        (book) => book.recommendation === 'MOVIE' || book.recommendation === 'BOTH'
-      ).length,
-    }),
-    [books]
-  );
-  const visibleBooks = useMemo(() => {
-    const normalizedQuery = query.trim().toLowerCase();
-    return books.filter(
-      (book) =>
-        (filter === 'ALL' ||
-          (filter === 'UNRATED'
-            ? !book.recommendation
-            : book.recommendation === filter || book.recommendation === 'BOTH')) &&
-        (!normalizedQuery || `${book.title} ${book.author}`.toLowerCase().includes(normalizedQuery))
+      });
+    }, []);
+    const changeListMenu = useCallback((isbn13: string, open: boolean) => {
+      setListActionsIsbn(open ? isbn13 : null);
+    }, []);
+    const changeQuery = (value: string) => {
+      if (value !== query) setVisibleCount(LIBRARY_BATCH_SIZE);
+      setQuery(value);
+    };
+    const counts = useMemo(
+      () => ({
+        ALL: books.length,
+        UNRATED: books.filter((book) => !book.recommendation).length,
+        BOOK: books.filter(
+          (book) => book.recommendation === 'BOOK' || book.recommendation === 'BOTH'
+        ).length,
+        MOVIE: books.filter(
+          (book) => book.recommendation === 'MOVIE' || book.recommendation === 'BOTH'
+        ).length,
+      }),
+      [books]
     );
-  }, [books, filter, query]);
-  const recommendationBook = books.find((book) => book.isbn13 === recommendationIsbn);
+    const matchingBooks = useMemo(() => {
+      const normalizedQuery = query.trim().toLowerCase();
+      return books.filter(
+        (book) =>
+          (filter === 'ALL' ||
+            (filter === 'UNRATED'
+              ? !book.recommendation
+              : book.recommendation === filter || book.recommendation === 'BOTH')) &&
+          (!normalizedQuery ||
+            `${book.title} ${book.author} ${book.movieTitle ?? ''}`
+              .toLowerCase()
+              .includes(normalizedQuery))
+      );
+    }, [books, filter, query]);
+    const visibleBooks = useMemo(
+      () => matchingBooks.slice(0, visibleCount),
+      [matchingBooks, visibleCount]
+    );
+    const rows = useMemo(() => {
+      const columns = viewMode === 'grid' ? 3 : 1;
+      return Array.from({ length: Math.ceil(visibleBooks.length / columns) }, (_, index) =>
+        visibleBooks.slice(index * columns, (index + 1) * columns)
+      );
+    }, [visibleBooks, viewMode]);
+    const nextBatchCount = Math.min(LIBRARY_BATCH_SIZE, matchingBooks.length - visibleBooks.length);
+    const recommendationBook = books.find((book) => book.isbn13 === recommendationIsbn);
 
-  return (
-    <ThemedView style={styles.root}>
-      <SafeAreaView ref={viewportRef} style={styles.safeArea}>
-        <FlatList
-          key={viewMode}
-          ref={listRef}
-          testID="library-list"
-          numColumns={viewMode === 'grid' ? 3 : 1}
-          contentContainerStyle={styles.content}
-          keyboardShouldPersistTaps="handled"
-          onContentSizeChange={(_width, height) => {
-            contentHeight.current = height;
-          }}
-          onScroll={(event) => {
-            scrollOffset.current = event.nativeEvent.contentOffset.y;
-            if (drag.current?.moved) {
-              translateY.setValue(
-                drag.current.pageY -
-                  drag.current.startY +
-                  scrollOffset.current -
-                  drag.current.startOffset
-              );
-            }
-          }}
-          scrollEventThrottle={16}
-          scrollEnabled={draggingIsbn === null}
-          showsVerticalScrollIndicator={false}
-          data={visibleBooks}
-          keyExtractor={(book) => book.isbn13}
-          renderItem={({ item: book }) => {
-            const onPractice = hasPlayableAdaptation(book)
-              ? () =>
-                  setPracticeBook({
-                    isbn13: book.isbn13,
-                    title: book.title,
-                    author: book.author,
-                    tmdbId: book.tmdbId,
-                    recommendation: book.recommendation,
-                  })
-              : undefined;
-            return viewMode === 'grid' ? (
-              <View style={styles.libraryGridItem} testID={`library-book-${book.isbn13}`}>
-                <CompactBookCard
-                  layout="grid"
-                  book={book}
-                  premiseAvailable={Boolean(
-                    book.storyPremise?.trim() || hasPlayableAdaptation(book)
-                  )}
-                  onRecommend={() => setRecommendationIsbn(book.isbn13)}
-                  onPractice={onPractice}
-                />
-              </View>
-            ) : (
-              <LibraryBookCard
-                book={book}
-                dragging={draggingIsbn === book.isbn13}
-                translateY={translateY}
-                onCardRef={(view) => {
-                  if (view) cardRefs.current.set(book.isbn13, view);
-                  else cardRefs.current.delete(book.isbn13);
-                }}
-                onDragEnd={(pageY) => endDrag(book.isbn13, pageY)}
-                onDragMove={moveDrag}
-                onDragStart={(pageY) => startDrag(book.isbn13, pageY)}
-                onRecommend={() => setRecommendationIsbn(book.isbn13)}
-                onPractice={onPractice}
-              />
-            );
-          }}
-          ListHeaderComponent={
-            <>
-              <View style={styles.headingRow}>
-                <View style={styles.brandRow}>
-                  <View style={styles.headerLogoSlot}>
-                    <OpenBookArchAppIcon size={48} />
-                  </View>
-                  <ThemedText numberOfLines={1} style={styles.headerTitle} type="subtitle">
-                    Library
-                  </ThemedText>
-                </View>
-                <View style={styles.libraryHeaderActions}>
-                  <Pressable
-                    accessibilityLabel={viewMode === 'list' ? 'Show grid view' : 'Show list view'}
-                    accessibilityRole="button"
-                    onPress={() => {
-                      dragGeneration.current += 1;
-                      stopAutoScroll();
-                      drag.current = null;
-                      setDraggingIsbn(null);
-                      translateY.setValue(0);
-                      scrollOffset.current = 0;
-                      setViewMode((mode) => (mode === 'list' ? 'grid' : 'list'));
-                    }}
-                    style={({ pressed }) => [styles.libraryViewButton, pressed && styles.pressed]}>
-                    <Svg
-                      aria-hidden
-                      width={24}
-                      height={24}
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="#163C32"
-                      strokeWidth={1.8}>
-                      {viewMode === 'list' ? (
-                        <>
-                          <Rect x={3} y={3} width={7} height={7} rx={1} />
-                          <Rect x={14} y={3} width={7} height={7} rx={1} />
-                          <Rect x={3} y={14} width={7} height={7} rx={1} />
-                          <Rect x={14} y={14} width={7} height={7} rx={1} />
-                        </>
-                      ) : (
-                        <Path d="M3 5h18M3 12h18M3 19h18" strokeLinecap="round" />
-                      )}
-                    </Svg>
-                  </Pressable>
-                  <Pressable
-                    accessibilityLabel={
-                      searchOpen ? 'Close search my library' : 'Search my library'
-                    }
-                    accessibilityRole="button"
-                    accessibilityState={{ expanded: searchOpen }}
-                    onPress={() => {
-                      setSearchOpen((open) => !open);
-                      if (searchOpen) setQuery('');
-                    }}
-                    style={({ pressed }) => [styles.libraryViewButton, pressed && styles.pressed]}>
-                    <TabFindIcon color="#163C32" size={28} />
-                  </Pressable>
-                </View>
-              </View>
-
-              <View style={styles.filters}>
-                {(['ALL', 'UNRATED', 'BOOK', 'MOVIE'] as const).map((option) => (
-                  <ShelfFilterButton
-                    count={counts[option]}
-                    key={option}
-                    option={option}
-                    label={{ ALL: 'All', UNRATED: 'Unrated', BOOK: 'Book', MOVIE: 'Movie' }[option]}
-                    selected={filter === option}
-                    onPress={() => setFilter(option)}
+    return (
+      <ThemedView style={styles.root}>
+        <SafeAreaView style={styles.safeArea}>
+          <FlatList
+            key={viewMode}
+            testID="library-list"
+            initialNumToRender={viewMode === 'grid' ? 3 : 8}
+            maxToRenderPerBatch={viewMode === 'grid' ? 3 : 8}
+            windowSize={7}
+            contentContainerStyle={styles.content}
+            keyboardShouldPersistTaps="handled"
+            showsVerticalScrollIndicator={false}
+            data={rows}
+            keyExtractor={(row, index) => {
+              // Stable row slots preserve ISBN-keyed cards only within the same row.
+              return viewMode === 'grid' ? `row-${index}` : row[0].isbn13;
+            }}
+            renderItem={({ item: row }) => (
+              <View style={viewMode === 'grid' ? styles.libraryGridRow : undefined}>
+                {row.map((book) => (
+                  <LibraryShelfItem
+                    key={book.isbn13}
+                    book={book}
+                    viewMode={viewMode}
+                    listMenuOpen={listActionsIsbn === book.isbn13}
+                    onListMenuOpenChange={changeListMenu}
+                    onRecommend={setRecommendationIsbn}
+                    onRemove={removeBook}
+                    onPractice={openPractice}
+                    onCommonThread={openCommonThread}
                   />
                 ))}
               </View>
-
-              {searchOpen ? (
-                <View style={styles.shelfSearchRow}>
-                  <TextInput
-                    accessibilityLabel="Search my library"
-                    autoFocus
-                    onChangeText={setQuery}
-                    placeholder="Search my shelf…"
-                    placeholderTextColor="#60646C"
-                    style={[styles.searchInput, styles.shelfSearchInput]}
-                    value={query}
-                  />
-                  <Pressable
-                    accessibilityLabel="Clear and close shelf search"
-                    accessibilityRole="button"
-                    onPress={() => {
-                      setQuery('');
-                      setSearchOpen(false);
-                    }}
-                    style={styles.shelfSearchClose}>
-                    <ThemedText type="subtitle">×</ThemedText>
-                  </Pressable>
+            )}
+            ListHeaderComponent={
+              <>
+                <View style={styles.headingRow}>
+                  <View style={styles.brandRow}>
+                    <View style={styles.headerLogoSlot}>
+                      <OpenBookArchAppIcon size={48} />
+                    </View>
+                    <ThemedText numberOfLines={1} style={styles.headerTitle} type="subtitle">
+                      Library
+                    </ThemedText>
+                  </View>
+                  <View style={styles.libraryHeaderActions}>
+                    <Pressable
+                      accessibilityLabel={viewMode === 'list' ? 'Show grid view' : 'Show list view'}
+                      accessibilityRole="button"
+                      onPress={() => {
+                        setListActionsIsbn(null);
+                        setViewMode((mode) => (mode === 'list' ? 'grid' : 'list'));
+                      }}
+                      style={({ pressed }) => [
+                        styles.libraryViewButton,
+                        pressed && styles.pressed,
+                      ]}>
+                      <Svg
+                        aria-hidden
+                        width={24}
+                        height={24}
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="#163C32"
+                        strokeWidth={1.8}>
+                        {viewMode === 'list' ? (
+                          <>
+                            <Rect x={3} y={3} width={7} height={7} rx={1} />
+                            <Rect x={14} y={3} width={7} height={7} rx={1} />
+                            <Rect x={3} y={14} width={7} height={7} rx={1} />
+                            <Rect x={14} y={14} width={7} height={7} rx={1} />
+                          </>
+                        ) : (
+                          <Path d="M3 5h18M3 12h18M3 19h18" strokeLinecap="round" />
+                        )}
+                      </Svg>
+                    </Pressable>
+                    <Pressable
+                      accessibilityLabel={
+                        searchOpen ? 'Close search my library' : 'Search my library'
+                      }
+                      accessibilityRole="button"
+                      accessibilityState={{ expanded: searchOpen }}
+                      onPress={() => {
+                        setListActionsIsbn(null);
+                        setSearchOpen((open) => !open);
+                        if (searchOpen) changeQuery('');
+                      }}
+                      style={({ pressed }) => [
+                        styles.libraryViewButton,
+                        pressed && styles.pressed,
+                      ]}>
+                      <TabFindIcon color="#163C32" size={28} />
+                    </Pressable>
+                  </View>
                 </View>
-              ) : null}
 
-              {isLibraryLoading && books.length === 0 ? (
-                <ThemedText type="small" themeColor="textSecondary" style={styles.centered}>
-                  Loading your shelf…
+                <View style={styles.filters}>
+                  {(['ALL', 'UNRATED', 'BOOK', 'MOVIE'] as const).map((option) => (
+                    <ShelfFilterButton
+                      count={counts[option]}
+                      key={option}
+                      option={option}
+                      label={
+                        { ALL: 'All', UNRATED: 'Unrated', BOOK: 'Book', MOVIE: 'Movie' }[option]
+                      }
+                      selected={filter === option}
+                      onPress={() => {
+                        setListActionsIsbn(null);
+                        if (option !== filter) setVisibleCount(LIBRARY_BATCH_SIZE);
+                        setFilter(option);
+                      }}
+                    />
+                  ))}
+                </View>
+
+                <ThemedText
+                  type="small"
+                  themeColor="textSecondary"
+                  style={styles.libraryArtworkHelper}>
+                  Tap a card to flip the artwork. Long-press to enlarge.
                 </ThemedText>
-              ) : (
-                <LibrarySyncNotice />
-              )}
-            </>
-          }
-          ListEmptyComponent={
-            isLibraryLoading && books.length === 0 ? undefined : libraryError &&
-              books.length === 0 ? undefined : (
-              <EmptyShelf query={query} filtered={filter !== 'ALL' && books.length > 0} />
-            )
-          }
-        />
 
-        <RecommendationDialog
-          book={recommendationBook}
-          onClose={() => setRecommendationIsbn(null)}
-        />
+                {searchOpen ? (
+                  <View style={styles.shelfSearchRow}>
+                    <TextInput
+                      accessibilityLabel="Search my library"
+                      autoFocus
+                      onChangeText={(value) => {
+                        setListActionsIsbn(null);
+                        changeQuery(value);
+                      }}
+                      placeholder="Search my shelf…"
+                      placeholderTextColor="#60646C"
+                      style={[styles.searchInput, styles.shelfSearchInput]}
+                      value={query}
+                    />
+                    <Pressable
+                      accessibilityLabel="Clear and close shelf search"
+                      accessibilityRole="button"
+                      onPress={() => {
+                        setListActionsIsbn(null);
+                        changeQuery('');
+                        setSearchOpen(false);
+                      }}
+                      style={styles.shelfSearchClose}>
+                      <ThemedText type="subtitle">×</ThemedText>
+                    </Pressable>
+                  </View>
+                ) : null}
 
-        <Modal
-          animationType="slide"
-          onRequestClose={() => setPracticeBook(null)}
-          presentationStyle="fullScreen"
-          visible={practiceBook !== null}>
-          {practiceBook ? (
-            <SafeAreaView style={styles.modalSafeArea}>
-              <AdaptationPractice
-                isbn13={practiceBook.isbn13}
-                title={practiceBook.title}
-                author={practiceBook.author}
-                tmdbId={practiceBook.tmdbId}
-                savedInLibrary
-                recommendation={practiceBook.recommendation}
-                onClose={() => setPracticeBook(null)}
-              />
-            </SafeAreaView>
+                {isLibraryLoading && books.length === 0 ? (
+                  <ThemedText type="small" themeColor="textSecondary" style={styles.centered}>
+                    Loading your shelf…
+                  </ThemedText>
+                ) : (
+                  <LibrarySyncNotice />
+                )}
+              </>
+            }
+            ListEmptyComponent={
+              isLibraryLoading && books.length === 0 ? undefined : libraryError &&
+                books.length === 0 ? undefined : (
+                <EmptyShelf query={query} filtered={filter !== 'ALL' && books.length > 0} />
+              )
+            }
+            ListFooterComponent={
+              nextBatchCount > 0 ? (
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={() => {
+                    setListActionsIsbn(null);
+                    setVisibleCount((count) => count + LIBRARY_BATCH_SIZE);
+                  }}
+                  style={({ pressed }) => [styles.findShowMoreAction, pressed && styles.pressed]}>
+                  <ThemedText type="smallBold" style={styles.dialogSecondaryText}>
+                    Show {nextBatchCount} more
+                  </ThemedText>
+                </Pressable>
+              ) : undefined
+            }
+          />
+
+          <RecommendationDialog
+            book={recommendationBook}
+            onClose={() => setRecommendationIsbn(null)}
+          />
+
+          {commonThread ? (
+            <CommonThreadDialog
+              key={commonThread.book.isbn13}
+              book={commonThread.book}
+              isbn13={commonThread.book.isbn13}
+              initialMode={commonThread.initialMode}
+              onClose={() => setCommonThread(null)}
+            />
           ) : null}
-        </Modal>
-      </SafeAreaView>
-    </ThemedView>
-  );
-}
+
+          <Modal
+            animationType="slide"
+            onRequestClose={() => setPracticeBook(null)}
+            presentationStyle="fullScreen"
+            visible={practiceBook !== null}>
+            {practiceBook ? (
+              <SafeAreaView style={styles.modalSafeArea}>
+                <AdaptationPractice
+                  isbn13={practiceBook.isbn13}
+                  title={practiceBook.title}
+                  author={practiceBook.author}
+                  tmdbId={practiceBook.tmdbId}
+                  savedInLibrary
+                  recommendation={practiceBook.recommendation}
+                  preparedTarget={practiceBook.preparedTarget}
+                  onClose={() => setPracticeBook(null)}
+                />
+              </SafeAreaView>
+            ) : null}
+          </Modal>
+        </SafeAreaView>
+      </ThemedView>
+    );
+  },
+  (previous, next) => !next.active || previous.library === next.library
+);
 
 function ShelfFilterButton({
   count,
@@ -399,96 +391,141 @@ function ShelfFilterButton({
   );
 }
 
+const LibraryShelfItem = memo(function LibraryShelfItem({
+  book,
+  viewMode,
+  listMenuOpen,
+  onListMenuOpenChange,
+  onRecommend,
+  onRemove,
+  onPractice,
+  onCommonThread,
+}: {
+  book: LibraryBook;
+  viewMode: 'grid' | 'list';
+  listMenuOpen: boolean;
+  onListMenuOpenChange: (isbn13: string, open: boolean) => void;
+  onRecommend: (isbn13: string) => void;
+  onRemove: (isbn13: string) => void;
+  onPractice: (book: LibraryBook) => void;
+  onCommonThread: (book: LibraryBook, initialMode: CommonThreadMode) => void;
+}) {
+  const practice = hasPlayableAdaptation(book) ? () => onPractice(book) : undefined;
+  return viewMode === 'grid' ? (
+    <View style={styles.libraryGridItem} testID={`library-book-${book.isbn13}`}>
+      <CompactBookCard
+        layout="grid"
+        book={book}
+        enableArtworkPreview
+        commonThread
+        onCommonThread={(initialMode) => onCommonThread(book, initialMode)}
+        listMenuOpen={listMenuOpen}
+        onListMenuOpenChange={(open) => onListMenuOpenChange(book.isbn13, open)}
+        premiseAvailable={Boolean(book.storyPremise?.trim() || hasPlayableAdaptation(book))}
+        onRecommend={() => onRecommend(book.isbn13)}
+        onPractice={practice}
+      />
+    </View>
+  ) : (
+    <LibraryBookCard
+      book={book}
+      listMenuOpen={listMenuOpen}
+      onListMenuOpenChange={(open) => onListMenuOpenChange(book.isbn13, open)}
+      onRecommend={() => onRecommend(book.isbn13)}
+      onRemove={() => confirmLibraryBookRemoval(book, () => onRemove(book.isbn13))}
+      onPractice={practice}
+      onCommonThread={(initialMode) => onCommonThread(book, initialMode)}
+    />
+  );
+});
+
 function LibraryBookCard({
   book,
   onRecommend,
+  onRemove,
   onPractice,
-  dragging,
-  translateY,
-  onCardRef,
-  onDragEnd,
-  onDragMove,
-  onDragStart,
+  listMenuOpen,
+  onListMenuOpenChange,
+  onCommonThread,
 }: {
   book: LibraryBook;
   onRecommend: () => void;
+  onRemove: () => void;
   onPractice?: () => void;
-  dragging: boolean;
-  translateY: Animated.Value;
-  onCardRef: (view: React.ComponentRef<typeof View> | null) => void;
-  onDragEnd: (pageY: number | null) => void;
-  onDragMove: (pageY: number) => void;
-  onDragStart: (pageY: number) => void;
+  listMenuOpen: boolean;
+  onListMenuOpenChange: (open: boolean) => void;
+  onCommonThread: (initialMode: CommonThreadMode) => void;
 }) {
-  const dragStarted = useRef(false);
-  const panActive = useRef(false);
-  const callbacks = useRef({ onDragEnd, onDragMove });
-  useEffect(() => {
-    callbacks.current = { onDragEnd, onDragMove };
-  }, [onDragEnd, onDragMove]);
-  useEffect(
-    () => () => {
-      if (dragStarted.current) callbacks.current.onDragEnd(null);
-    },
-    []
-  );
-  const [panResponder, setPanResponder] = useState<ReturnType<typeof PanResponder.create> | null>(
-    null
-  );
-  useEffect(() => {
-    setPanResponder(
+  const [translateX] = useState(() => new Animated.Value(0));
+  const panResponder = useMemo(
+    () =>
       PanResponder.create({
         onMoveShouldSetPanResponder: (_event, gesture) =>
-          dragStarted.current && Math.abs(gesture.dy) > 4,
-        onPanResponderGrant: () => {
-          panActive.current = true;
+          gesture.dx < -8 && Math.abs(gesture.dx) > Math.abs(gesture.dy),
+        onPanResponderMove: (_event, gesture) => {
+          translateX.setValue(Math.max(-112, Math.min(0, gesture.dx)));
         },
-        onPanResponderMove: (event) => callbacks.current.onDragMove(event.nativeEvent.pageY),
-        onPanResponderRelease: (event) => {
-          dragStarted.current = false;
-          panActive.current = false;
-          callbacks.current.onDragEnd(event.nativeEvent.pageY);
+        onPanResponderRelease: (_event, gesture) => {
+          Animated.spring(translateX, {
+            toValue: 0,
+            speed: 24,
+            bounciness: 0,
+            useNativeDriver: true,
+          }).start();
+          if (shouldRemoveLibraryCardOnSwipe(gesture.dx, gesture.vx)) {
+            void Haptics.selectionAsync().catch(() => undefined);
+            onRemove();
+          }
         },
         onPanResponderTerminate: () => {
-          dragStarted.current = false;
-          panActive.current = false;
-          callbacks.current.onDragEnd(null);
+          Animated.spring(translateX, {
+            toValue: 0,
+            speed: 24,
+            bounciness: 0,
+            useNativeDriver: true,
+          }).start();
         },
-      })
-    );
-  }, []);
+      }),
+    [onRemove, translateX]
+  );
   return (
-    <View ref={onCardRef} collapsable={false} testID={`library-book-${book.isbn13}`}>
-      <Animated.View
-        {...panResponder?.panHandlers}
-        testID={`library-drag-${book.isbn13}`}
-        style={[dragging && styles.bookCardDragging, dragging && { transform: [{ translateY }] }]}>
-        <CompactBookCard
-          book={book}
-          premiseAvailable={Boolean(book.storyPremise?.trim() || hasPlayableAdaptation(book))}
-          onRecommend={onRecommend}
-          onPractice={onPractice}
-          onSummaryPress={() => {
-            return !dragStarted.current;
-          }}
-          onSummaryLongPress={(event) => {
-            dragStarted.current = true;
-            void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => undefined);
-            onDragStart(event.nativeEvent.pageY);
-          }}
-          onSummaryPressOut={() => {
-            if (!dragStarted.current || panActive.current) return;
-            setTimeout(() => {
-              if (dragStarted.current && !panActive.current) {
-                dragStarted.current = false;
-                callbacks.current.onDragEnd(null);
-              }
-            }, 0);
-          }}
-        />
-      </Animated.View>
+    <View testID={`library-book-${book.isbn13}`}>
+      <View style={styles.librarySwipeContainer}>
+        <View
+          pointerEvents="none"
+          style={styles.libraryRemoveTarget}
+          testID={`library-remove-target-${book.isbn13}`}>
+          <ThemedText type="smallBold" style={styles.libraryRemoveText}>
+            Remove
+          </ThemedText>
+        </View>
+        <Animated.View
+          {...panResponder.panHandlers}
+          testID={`library-swipe-${book.isbn13}`}
+          style={[styles.librarySwipeCard, { transform: [{ translateX }] }]}>
+          <CompactBookCard
+            book={book}
+            enableArtworkPreview
+            premiseAvailable={Boolean(book.storyPremise?.trim() || hasPlayableAdaptation(book))}
+            commonThread
+            onCommonThread={onCommonThread}
+            onRecommend={onRecommend}
+            onPractice={onPractice}
+            listOverflow
+            listMenuOpen={listMenuOpen}
+            onListMenuOpenChange={onListMenuOpenChange}
+            onSummaryPress={() => {
+              onListMenuOpenChange(false);
+            }}
+          />
+        </Animated.View>
+      </View>
     </View>
   );
+}
+
+export function shouldRemoveLibraryCardOnSwipe(dx: number, vx: number) {
+  return dx <= -96 || vx <= -0.75;
 }
 
 function EmptyShelf({ query, filtered }: { query: string; filtered: boolean }) {

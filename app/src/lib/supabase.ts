@@ -2,14 +2,20 @@ import { createClient, FunctionsHttpError, type SupabaseClient } from '@supabase
 
 import { mmkvSupabaseStorage } from './local-storage';
 import type { OfflineMutation } from './offline-queue';
-import { enqueueOfflineMutation, getOfflineMutations, PermanentMutationError } from './offline-queue';
+import {
+  enqueueOfflineMutation,
+  getOfflineMutations,
+  PermanentMutationError,
+} from './offline-queue';
 import { fetchJson } from './http';
 import type { DailyScore } from './scores';
 import type { PracticeScore } from './practice-scores';
 import {
   hasPlayableAdaptation,
+  isAdaptationComparison,
   isRecommendation,
   type BookCandidate,
+  type AdaptationComparison,
   type LibraryBook,
   type Recommendation,
 } from '@/data/library-data';
@@ -134,6 +140,14 @@ export async function syncOfflineMutation(
           author: requiredString(mutation.payload.author, 'author'),
           genre: optionalString(mutation.payload.genre),
           cover_theme: requiredString(mutation.payload.coverTheme, 'coverTheme'),
+          book_cover_url:
+            typeof mutation.payload.bookCoverUrl === 'string'
+              ? mutation.payload.bookCoverUrl
+              : null,
+          book_cover_publisher:
+            typeof mutation.payload.bookCoverPublisher === 'string'
+              ? mutation.payload.bookCoverPublisher
+              : null,
           metadata_source: optionalString(mutation.payload.source) ?? 'openlibrary_manual',
           publication_year:
             typeof mutation.payload.publicationYear === 'number'
@@ -155,6 +169,12 @@ export async function syncOfflineMutation(
             : null,
           lead_characters: Array.isArray(mutation.payload.leadCharacters)
             ? mutation.payload.leadCharacters
+            : null,
+          lead_profile_paths: Array.isArray(mutation.payload.leadProfilePaths)
+            ? mutation.payload.leadProfilePaths
+            : null,
+          lead_actor_genders: Array.isArray(mutation.payload.leadActorGenders)
+            ? mutation.payload.leadActorGenders
             : null,
           premise_short:
             typeof mutation.payload.premiseShort === 'string'
@@ -411,7 +431,7 @@ export async function fetchUserLibrary(): Promise<LibraryBook[]> {
     supabase
       .from('user_library')
       .select(
-        'isbn13,saved_at,library_recommendations(recommendation),catalog_items(isbn13,book_title,author,genre,cover_theme,publication_year,tmdb_id,movie_title,release_year,director,movie_poster_path,lead_actors,lead_characters,setting_hint,character_hint,story_premise,premise_short,premise_decoys,premise_keywords)'
+        'isbn13,saved_at,library_recommendations(recommendation),catalog_items(isbn13,book_title,author,genre,cover_theme,book_cover_url,book_cover_publisher,google_books_cover_url,publication_year,tmdb_id,movie_title,release_year,director,movie_poster_path,lead_actors,lead_characters,lead_profile_paths,lead_actor_genders,setting_hint,character_hint,story_premise,premise_short,premise_decoys,premise_keywords,adaptation_comparisons(archetype,badge_label,recommended_order,read_first_if,watch_first_if,one_line_verdict,content_version))'
       )
       .order('saved_at', { ascending: false })
       .order('isbn13', { ascending: false })
@@ -438,6 +458,8 @@ export async function fetchUserLibrary(): Promise<LibraryBook[]> {
       publicationYear: catalog.publication_year ?? undefined,
       genre: catalog.genre,
       coverTheme: catalog.cover_theme,
+      bookCoverUrl: catalog.book_cover_url ?? catalog.google_books_cover_url ?? null,
+      bookCoverPublisher: catalog.book_cover_publisher ?? null,
       recommendation: isRecommendation(recommendationRow?.recommendation)
         ? recommendationRow.recommendation
         : null,
@@ -449,6 +471,8 @@ export async function fetchUserLibrary(): Promise<LibraryBook[]> {
       moviePosterPath: catalog.movie_poster_path ?? null,
       leadActors: Array.isArray(catalog.lead_actors) ? catalog.lead_actors : undefined,
       leadCharacters: Array.isArray(catalog.lead_characters) ? catalog.lead_characters : undefined,
+      leadProfilePaths: readProfilePaths(catalog.lead_profile_paths),
+      leadActorGenders: readGenders(catalog.lead_actor_genders),
       settingHint: catalog.setting_hint ?? undefined,
       characterHint: catalog.character_hint ?? undefined,
       storyPremise: catalog.story_premise ?? undefined,
@@ -461,6 +485,7 @@ export async function fetchUserLibrary(): Promise<LibraryBook[]> {
             (value): value is string => typeof value === 'string' && value.length > 0
           )
         : undefined,
+      adaptationComparison: mapAdaptationComparison(catalog.adaptation_comparisons) ?? undefined,
     });
   }
 
@@ -500,8 +525,7 @@ export async function restoreLibraryBookForPractice(
       if (
         !getOfflineMutations().some(
           (mutation) =>
-            mutation.type === 'library-recommendation-update' &&
-            mutation.payload.isbn13 === isbn13
+            mutation.type === 'library-recommendation-update' && mutation.payload.isbn13 === isbn13
         )
       ) {
         enqueueOfflineMutation({
@@ -532,6 +556,9 @@ type PopularBookRow = {
   publication_year: number | null;
   genre: string | null;
   cover_theme: BookCandidate['coverTheme'];
+  book_cover_url: string | null;
+  book_cover_publisher: string | null;
+  google_books_cover_url: string | null;
   tmdb_id: number | null;
   movie_title: string | null;
   release_year: number | null;
@@ -539,6 +566,8 @@ type PopularBookRow = {
   movie_poster_path: string | null;
   lead_actors: unknown;
   lead_characters: unknown;
+  lead_profile_paths: unknown;
+  lead_actor_genders: unknown;
   setting_hint: string | null;
   character_hint: string | null;
   story_premise: string | null;
@@ -548,6 +577,45 @@ type PopularBookRow = {
   source: string;
   reader_count: number | null;
 };
+
+type CatalogBookRow = Omit<PopularBookRow, 'source' | 'reader_count'>;
+
+function mapCatalogBookRow(row: CatalogBookRow): BookCandidate {
+  return {
+    isbn13: row.isbn13,
+    title: row.book_title,
+    author: row.author,
+    publicationYear: row.publication_year,
+    genre: row.genre,
+    coverTheme: row.cover_theme,
+    bookCoverUrl: row.book_cover_url ?? row.google_books_cover_url,
+    bookCoverPublisher: row.book_cover_publisher,
+    numberOfPages: null,
+    subjects: [],
+    source: 'openlibrary_manual',
+    inCatalog: true,
+    hasAdaptation: Boolean(row.tmdb_id && row.movie_title),
+    tmdbId: row.tmdb_id ?? undefined,
+    movieTitle: row.movie_title ?? undefined,
+    releaseYear: row.release_year,
+    moviePosterPath: row.movie_poster_path,
+    director: row.director ?? undefined,
+    leadActors: Array.isArray(row.lead_actors) ? row.lead_actors : undefined,
+    leadCharacters: Array.isArray(row.lead_characters) ? row.lead_characters : undefined,
+    leadProfilePaths: readProfilePaths(row.lead_profile_paths),
+    leadActorGenders: readGenders(row.lead_actor_genders),
+    settingHint: row.setting_hint ?? undefined,
+    characterHint: row.character_hint ?? undefined,
+    storyPremise: row.story_premise ?? undefined,
+    premiseShort: row.premise_short ?? undefined,
+    premiseDecoys: Array.isArray(row.premise_decoys)
+      ? row.premise_decoys.filter((value): value is string => typeof value === 'string')
+      : undefined,
+    premiseKeywords: Array.isArray(row.premise_keywords)
+      ? row.premise_keywords.filter((value): value is string => typeof value === 'string')
+      : undefined,
+  };
+}
 
 export async function fetchPopularBooks(
   periodDays: number | null,
@@ -566,38 +634,94 @@ export async function fetchPopularBooks(
 
   return ((data ?? []) as PopularBookRow[])
     .map((row): PopularBook => ({
-      isbn13: row.isbn13,
-      title: row.book_title,
-      author: row.author,
-      publicationYear: row.publication_year,
-      genre: row.genre,
-      coverTheme: row.cover_theme,
-      numberOfPages: null,
-      subjects: [],
-      source: 'openlibrary_manual',
-      inCatalog: true,
-      hasAdaptation: Boolean(row.tmdb_id && row.movie_title),
-      tmdbId: row.tmdb_id ?? undefined,
-      movieTitle: row.movie_title ?? undefined,
-      releaseYear: row.release_year,
-      moviePosterPath: row.movie_poster_path,
-      director: row.director ?? undefined,
-      leadActors: Array.isArray(row.lead_actors) ? row.lead_actors : undefined,
-      leadCharacters: Array.isArray(row.lead_characters) ? row.lead_characters : undefined,
-      settingHint: row.setting_hint ?? undefined,
-      characterHint: row.character_hint ?? undefined,
-      storyPremise: row.story_premise ?? undefined,
-      premiseShort: row.premise_short ?? undefined,
-      premiseDecoys: Array.isArray(row.premise_decoys)
-        ? row.premise_decoys.filter((value): value is string => typeof value === 'string')
-        : undefined,
-      premiseKeywords: Array.isArray(row.premise_keywords)
-        ? row.premise_keywords.filter((value): value is string => typeof value === 'string')
-        : undefined,
+      ...mapCatalogBookRow(row),
       rankingSource: row.source === 'organic' ? 'organic' : 'curated',
       readerCount: typeof row.reader_count === 'number' ? row.reader_count : null,
     }))
     .filter(hasPlayableAdaptation);
+}
+
+export type DailyDiscovery = {
+  pickDate: string;
+  books: BookCandidate[];
+};
+
+export async function fetchDailyDiscovery(signal?: AbortSignal): Promise<DailyDiscovery> {
+  const supabase = getSupabaseClient();
+  if (!supabase) throw new Error('Supabase is not configured');
+  await initializeAnonymousSession();
+  const request = supabase.rpc('get_daily_discovery');
+  if (signal) request.abortSignal(signal);
+  const { data, error } = await request;
+  if (error) throw error;
+  if (
+    !data ||
+    typeof data.pick_date !== 'string' ||
+    !/^\d{4}-\d{2}-\d{2}$/.test(data.pick_date) ||
+    !Number.isFinite(Date.parse(data.pick_date)) ||
+    new Date(data.pick_date).toISOString().slice(0, 10) !== data.pick_date ||
+    !Array.isArray(data.picks) ||
+    data.picks.length > 6 ||
+    data.picks.some(
+      (row: CatalogBookRow) =>
+        !row ||
+        typeof row.isbn13 !== 'string' ||
+        !/^\d{13}$/.test(row.isbn13) ||
+        typeof row.book_title !== 'string' ||
+        typeof row.author !== 'string' ||
+        typeof row.cover_theme !== 'string' ||
+        !Number.isInteger(row.tmdb_id) ||
+        Number(row.tmdb_id) <= 0 ||
+        typeof row.movie_title !== 'string' ||
+        !row.movie_title.trim()
+    ) ||
+    new Set(data.picks.map((row: CatalogBookRow) => row.isbn13)).size !== data.picks.length
+  ) {
+    throw new Error('Invalid daily discovery response');
+  }
+  return {
+    pickDate: data.pick_date,
+    books: (data.picks as CatalogBookRow[]).map(mapCatalogBookRow),
+  };
+}
+
+export type CommonThreadMode = 'BOOK' | 'MOVIE';
+
+export type CommonThreadConnection = {
+  mode: CommonThreadMode;
+  category: string;
+  detail: string;
+  partner: BookCandidate;
+};
+
+type BookConnectionRow = CatalogBookRow & {
+  mode: string;
+  connection_category: string;
+  connection_detail: string;
+};
+
+export async function fetchBookCommonThreads(
+  isbn13: string,
+  signal?: AbortSignal
+): Promise<CommonThreadConnection[]> {
+  const supabase = getSupabaseClient();
+  if (!supabase) throw new Error('Supabase is not configured');
+  await initializeAnonymousSession();
+  const request = supabase.rpc('get_unified_book_connections', { p_isbn13: isbn13 });
+  if (signal) request.abortSignal(signal);
+  const { data, error } = await request;
+  if (error) throw error;
+  const threads: CommonThreadConnection[] = [];
+  for (const row of (data ?? []) as BookConnectionRow[]) {
+    if (row.mode !== 'BOOK' && row.mode !== 'MOVIE') continue;
+    threads.push({
+      mode: row.mode,
+      category: row.connection_category,
+      detail: row.connection_detail,
+      partner: mapCatalogBookRow(row),
+    });
+  }
+  return threads;
 }
 
 export type TmdbProviders = {
@@ -678,13 +802,69 @@ export async function fetchCatalogStoryPremise(
   if (!supabase) throw new Error('Supabase is not configured');
   await initializeAnonymousSession();
   const { data, error } = await supabase
-    .from('catalog_items')
+    .from('find_catalogue_adaptations')
     .select('story_premise')
     .eq('isbn13', isbn13)
     .abortSignal(signal)
     .maybeSingle();
   if (error) throw error;
   return data?.story_premise?.trim() || null;
+}
+
+export type CatalogAdaptationPreview = {
+  storyPremise: string | null;
+  adaptationComparison: AdaptationComparison | null;
+};
+
+function firstRelation(value: unknown): unknown {
+  return Array.isArray(value) ? value[0] : value;
+}
+
+function mapAdaptationComparison(value: unknown): AdaptationComparison | null {
+  const row = firstRelation(value);
+  if (!row || typeof row !== 'object') return null;
+  const candidate = row as Record<string, unknown>;
+  const comparison = {
+    archetype: candidate.archetype,
+    badgeLabel: candidate.badge_label ?? candidate.badgeLabel,
+    recommendedOrder: candidate.recommended_order ?? candidate.recommendedOrder,
+    readFirstIf: candidate.read_first_if ?? candidate.readFirstIf,
+    watchFirstIf: candidate.watch_first_if ?? candidate.watchFirstIf,
+    oneLineVerdict: candidate.one_line_verdict ?? candidate.oneLineVerdict,
+    contentVersion: candidate.content_version ?? candidate.contentVersion,
+  };
+  return isAdaptationComparison(comparison) ? comparison : null;
+}
+
+export async function fetchCatalogAdaptationPreview(
+  isbn13: string,
+  signal: AbortSignal
+): Promise<CatalogAdaptationPreview> {
+  const supabase = getSupabaseClient();
+  if (!supabase) throw new Error('Supabase is not configured');
+  await initializeAnonymousSession();
+  const [catalogResult, comparisonResult] = await Promise.all([
+    supabase
+      .from('find_catalogue_adaptations')
+      .select('story_premise')
+      .eq('isbn13', isbn13)
+      .abortSignal(signal)
+      .maybeSingle(),
+    supabase
+      .from('adaptation_comparisons')
+      .select(
+        'archetype,badge_label,recommended_order,read_first_if,watch_first_if,one_line_verdict,content_version'
+      )
+      .eq('isbn13', isbn13)
+      .abortSignal(signal)
+      .maybeSingle(),
+  ]);
+  if (catalogResult.error) throw catalogResult.error;
+  if (comparisonResult.error) throw comparisonResult.error;
+  return {
+    storyPremise: catalogResult.data?.story_premise?.trim() || null,
+    adaptationComparison: mapAdaptationComparison(comparisonResult.data),
+  };
 }
 
 export async function searchBookCatalog(
@@ -699,13 +879,42 @@ export async function searchBookCatalog(
     signal
   );
   return payload.items.filter(
-    (candidate) => candidate.inCatalog && hasPlayableAdaptation(candidate)
+    (candidate) =>
+      candidate.inCatalog &&
+      (candidate.hasAdaptation ?? Boolean(candidate.tmdbId && candidate.movieTitle))
+  );
+}
+
+export async function browseBookCatalog(signal?: AbortSignal): Promise<BookCandidate[]> {
+  const payload = await invokeBookSearch('?action=browse', signal);
+  return payload.items.filter(
+    (candidate) =>
+      candidate.inCatalog &&
+      (candidate.hasAdaptation ?? Boolean(candidate.tmdbId && candidate.movieTitle))
   );
 }
 
 export async function getSurpriseBook(): Promise<BookCandidate | null> {
   const payload = await invokeBookSearch('?action=random');
   return payload.items[0] ?? null;
+}
+
+export async function getSurpriseBooks(options: {
+  excludeIsbns: string[];
+  coverFilter: 'any' | 'yes' | 'no';
+  libraryFilter: 'any' | 'yes' | 'no';
+  libraryBooks: Pick<LibraryBook, 'isbn13' | 'title' | 'author'>[];
+}): Promise<BookCandidate[]> {
+  const payload = await invokeBookSearch('?action=random', undefined, options);
+  if (
+    !Array.isArray(payload.items) ||
+    payload.items.length > 3 ||
+    payload.items.some((book) => !book || typeof book.isbn13 !== 'string') ||
+    new Set(payload.items.map((book) => book.isbn13)).size !== payload.items.length
+  ) {
+    throw new Error('Invalid Surprise batch response');
+  }
+  return payload.items;
 }
 
 export async function resolvePracticeAdaptation(
@@ -758,7 +967,8 @@ export async function submitContactRequest(
 
 async function invokeBookSearch(
   queryString: string,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  batchOptions?: Parameters<typeof getSurpriseBooks>[0]
 ): Promise<{ items: BookCandidate[] }> {
   const supabase = getSupabaseClient();
   if (!supabase) throw new Error('Supabase is not configured');
@@ -777,7 +987,9 @@ async function invokeBookSearch(
     `${baseUrl}/functions/v1/booksearch-proxy${queryString}`,
     {
       signal,
+      ...(batchOptions ? { method: 'POST', body: JSON.stringify(batchOptions) } : {}),
       headers: {
+        ...(batchOptions ? { 'Content-Type': 'application/json' } : {}),
         Authorization: `Bearer ${session.access_token}`,
         apikey: process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY ?? '',
       },
@@ -812,6 +1024,18 @@ function isPermanentDatabaseError(error: { code?: string }): boolean {
 
 function optionalString(value: unknown): string | null {
   return typeof value === 'string' && value.length > 0 ? value : null;
+}
+
+function readProfilePaths(value: unknown): (string | null)[] | undefined {
+  if (!Array.isArray(value)) return undefined;
+  return value.map((item) => (typeof item === 'string' && item.trim().length > 0 ? item : null));
+}
+
+function readGenders(value: unknown): number[] | undefined {
+  if (!Array.isArray(value)) return undefined;
+  return value.map((item) =>
+    typeof item === 'number' && Number.isInteger(item) && item >= 0 && item <= 3 ? item : 0
+  );
 }
 
 function requiredNumber(value: unknown, field: string): number {

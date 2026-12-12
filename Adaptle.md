@@ -53,7 +53,8 @@ through the `adaptle://` deep link.
 2. **Open Library (Primary Bibliographic Catalog — CC0):**
    - Pulls strictly factual bibliographic metadata from Open Library's dumps/API for offline catalogue seeding, not user searches.
    - Find searches only the internal published, playable adaptation catalogue. There is no external fallback.
-   - **Strict Exclusion:** Ignore Open Library's `description` field and external cover URLs.
+   - **Strict Exclusion:** Ignore Open Library's `description` field.
+   - **Cover fallback:** After ISBNdb and Google Books, the offline cover backfill may use an Open Library cover image. It is fetched by cover ID, must pass the visual audit, and is optimized and served from Adaptle's Supabase Storage; clients never load Open Library URLs. Cover images are not covered by Open Library's CC0 data dedication.
 
 ### Catalogue discovery and popularity
 
@@ -116,7 +117,7 @@ Players choose what both works share out of **3 choices** across `The Setting`, 
 The app has four tabs:
 
 - **Play:** A daily welcome opens five premise rounds and the Common Thread bonus. Each answer reveals the result inline; regular-round reveals offer a Library save. The scorecard shows the 18-point total, breakdown, streak, and saved count, and can be shared as an image or, where image sharing is unavailable, as text.
-- **Library:** Saved books appear in list or grid view. Users can search, filter by All, Unrated, Book, or Movie, set an optional Book, Movie, or Both recommendation, preview premises, practise an adaptation, remove books, and reorder the list. Reading statuses are no longer used.
+- **Library:** Saved books appear in list or grid view. Users can search, filter by All, Unrated, Book, or Movie, set an optional Book, Movie, or Both recommendation, preview premises, practise an adaptation, reveal a Book or Movie Common Thread to another catalogue book (and save it), remove books, and reorder the list. Reading statuses are no longer used.
 - **Find:** Search the published playable catalogue by title, author, or film title; at most one best match is shown, with exact book-title matches preferred over exact film-title matches. Surprise and Popular offer additional discovery. Results can be saved to the Library.
 - **Profile:** Shows the guest alias, daily and practice points, completed puzzles, streak, user ID, and links to Privacy, Contact, and Impressum.
 
@@ -130,6 +131,7 @@ The following is an overview, not an exhaustive schema; the migrations in [supab
 
 - **`catalog_items`:** Book and adaptation metadata, artwork paths, hints, correct and tailored false premises, and optional publication schedule.
 - **`common_thread_pairs`:** Scheduled work pairs, the correct connection, and decoys.
+- **`book_connections`:** Up to three ranked Common Thread partners per book and mode (`BOOK` for book-to-book, `MOVIE` for movie-to-movie) with a category and short detail. Service-role only; `get_unified_book_connections` returns distinct partners from both modes for any catalogue book, released or scheduled, using Find's catalogue visibility (including pairs that are also a future daily bonus). The lowest rank wins for duplicates, with Book first on ties; the client includes the original scope in the detail sentence rather than a separate Books/Movies label. The older `get_book_connections` RPC remains available to existing clients. Seeded offline with `generate-connections` (dry-run report) and `upload-connections`; LLM prompts use only our own catalogue fields, never TMDB text. `EXCLUDED_PAIRS` in `generate-connections.ts` lists pairs removed after editorial review so they are never re-seeded. When a book has a thread in only one mode, the generator offers that partner as a hint for the empty mode (`generate-connections --one-sided` fills just these gaps).
 - **`user_library`:** A user's saved ISBNs and save timestamps. The former reading-status column was removed.
 - **`library_recommendations`:** Optional per-user Book, Movie, or Both recommendations, associated with saved entries.
 - **`daily_scores` and `practice_scores`:** User-owned daily results and completed practice scores.
@@ -194,7 +196,7 @@ STRICT RULES:
 ### Legal & API Compliance
 
 - **Book Data (100% CC0):** Sourced strictly from **Wikidata (`P144` / `P212`)** and **Open Library** CC0 datasets; zero publisher blurbs or copyrighted book covers stored.
-- **TMDB Rules:** TMDB overview text and other movie prose are not passed into LLM prompts. The daily reveal and privacy policy include TMDB attribution. Review TMDB's current terms and any commercial licensing requirements before introducing paid subscriptions or ads.
+- **TMDB Rules:** TMDB overview text and other movie prose are not passed into LLM prompts. Cast ordering sends only TMDB credit character names, never actor names, so cast members playing characters named in the premise appear first, followed by TMDB billing order. The daily reveal and privacy policy include TMDB attribution. Review TMDB's current terms and any commercial licensing requirements before introducing paid subscriptions or ads.
 
 ### Launch Phases
 

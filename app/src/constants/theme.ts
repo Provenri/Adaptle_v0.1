@@ -10,7 +10,8 @@ import { Platform, type ViewStyle } from 'react-native';
 export const Colors = {
   light: {
     text: '#000000',
-    background: '#ffffff',
+    background: '#FBF9F5',
+    surface: '#F5F0E8',
     backgroundElement: '#F0F0F3',
     backgroundSelected: '#E0E1E6',
     textSecondary: '#60646C',
@@ -18,6 +19,7 @@ export const Colors = {
   dark: {
     text: '#ffffff',
     background: '#000000',
+    surface: '#17191B',
     backgroundElement: '#212225',
     backgroundSelected: '#2E3135',
     textSecondary: '#B0B4BA',
@@ -62,6 +64,7 @@ export const Spacing = {
 } as const;
 
 export const BottomTabInset = Platform.select({ ios: 68, android: 72 }) ?? 0;
+export const TabCapsuleHeight = 56 + Spacing.two * 2 + 2;
 export const MaxContentWidth = 800;
 
 export const Depth = {

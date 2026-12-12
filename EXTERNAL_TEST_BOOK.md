@@ -22,7 +22,13 @@ Record these details before starting:
 - Screen size/DPI:
 - Accessibility settings used, if any:
 
-Use the latest internal Android preview or development build supplied by the release coordinator.
+Use the named Android build supplied by the release coordinator:
+
+- **Adaptle Dev** — internal development-client build using staging.
+- **Adaptle Preview** — internal preview APK using staging.
+- **Adaptle** — Google Play closed-test build using production.
+
+All three are expected to coexist on one Android device. Confirm the launcher name before testing.
 For shared-practice web checks, use a private browsing window where possible.
 
 ## 3. Test objectives
@@ -94,6 +100,22 @@ Do not use real confidential information in the contact form or notes.
 | INST-04 | Four tabs       | Inspect the bottom navigation.                 | Exactly Play, Library, Find, and Profile are visible.                                                     |
 | INST-05 | Orientation     | Rotate the device if rotation is available.    | Content remains usable; app returns cleanly to portrait. Report severe clipping or inaccessible controls. |
 | INST-06 | Return launch   | Kill and reopen the app.                       | Landing/progress state is stable and existing local data survives.                                        |
+| INST-07 | Coexisting installs | Install Dev, Preview, and closed-test Adaptle on the same Android device. | All three launcher entries remain installed and keep separate local data and anonymous sessions. |
+| INST-08 | Install isolation | Reinstall or update Preview while Dev and closed-test Adaptle remain installed. | Dev and the Play build are not replaced; Preview alone updates. |
+| INST-09 | Variant link routing | Open a shared link and Continue in Adaptle from each internal variant. | The link opens the intended build scheme, not a different installed variant. |
+
+## 7A. Book and movie adaptation comparisons
+
+| ID       | Test                  | Steps                                                                 | Expected result                                                                                                      |
+| -------- | --------------------- | --------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| COMP-01  | Approved comparison   | Open a Library or Find card known to have an approved comparison.    | A Book/Movie dialog shows one archetype badge, recommended order, read-first reason, watch-first reason, and verdict. |
+| COMP-02  | Story-specific copy   | Read every comparison field for the test adaptation.                  | Copy describes actual story differences and avoids generic “books have depth/movies have visuals” statements.         |
+| COMP-03  | Spoiler safety        | Read the comparison before finishing either version.                  | No deaths, twists, endings, secret identities, or other major outcomes are disclosed.                                |
+| COMP-04  | Premise fallback      | Open an adapted card without an approved comparison.                  | The existing story premise remains available; the dialog never displays an empty or invented comparison.              |
+| COMP-05  | Offline comparison    | Save a book with a comparison, disconnect, reopen, and tap its card.  | The previously approved comparison remains available from local Library data.                                       |
+| COMP-06  | Recommendation split  | Open a comparison and then use the separate heart control.             | Opening the comparison does not change the recommendation or remove/save the book.                                   |
+| COMP-07  | Accessibility         | Use TalkBack and enlarged text in the dialog.                         | Heading, labels, order, reasons, verdict, premise expansion, retry, and Close remain readable and actionable.         |
+| COMP-08  | Long copy             | Open comparisons with long titles, reasons, and verdicts.              | Dialog scrolls within its viewport without clipping the Close control or overlapping the tab bar.                    |
 
 ## 8. Play — Welcome and daily puzzle
 
@@ -183,7 +205,7 @@ Runtime preparation cases PREP-01–10 are retired; puzzle content is prepared o
 | LIB-03 | Filter counts            | Add unrated, Book, Movie, and Both books.       | All/Unrated/Book/Movie counts match; Both counts for Book and Movie.               |
 | LIB-04 | Filter selection         | Select each filter.                            | Correct subset appears and selected state is clear.                               |
 | LIB-05 | Shelf search             | Search within Library.                         | Matching title/author remains; clear search restores list.                        |
-| LIB-06 | Compact card             | Inspect a saved card.                          | Poster, book title, film title, practice control, and a colored or outlined recommendation heart appear. |
+| LIB-06 | Compact card             | Inspect a saved list card.                     | Poster, book title, film title, recommendation heart, and vertical More control appear; Play and Which first? are initially hidden. |
 | LIB-07 | Recommendation dialog    | Press a recommendation heart.                  | Book, Movie, Both, clear, close, and removal actions are available.               |
 | LIB-08 | Recommendation           | Choose or clear a recommendation.              | Choice persists after restart and remote sync without a reading status.           |
 | LIB-09 | Long-press reorder       | Long-press a card and drag.                    | Card moves, auto-scroll works near list edges, order persists.                    |
@@ -191,11 +213,14 @@ Runtime preparation cases PREP-01–10 are retired; puzzle content is prepared o
 | LIB-11 | Unadapted book           | Open the recommendation dialog for an unadapted book. | Movie and Both are disabled; Book remains available.                       |
 | LIB-12 | Remove                   | Remove a book and confirm.                     | Personal shelf row disappears; confirmation protects against accidental deletion. |
 | LIB-13 | Re-add                   | Re-add a removed book.                         | Book returns once without duplicate rows.                                         |
-| LIB-14 | Practice action          | Press Play on a playable saved book.           | Practice launches.                                                                |
-| LIB-15 | Incomplete adaptation    | Inspect a saved book without full puzzle data. | Practice control is disabled until content is fully playable.                     |
+| LIB-14 | Action popover           | Tap a list card's vertical More control.       | An anchored popover shows Play and Which first?; tapping More again closes it. |
+| LIB-14A | Practice action         | Open More and press Play on a playable book.   | The popover closes and Practice launches.                                         |
+| LIB-15 | Incomplete adaptation    | Open More for a book without full puzzle data. | Play is disabled until content is fully playable.                                 |
 | LIB-16 | Long title               | Test the longest available title.              | Layout remains readable without obscuring controls.                               |
-| LIB-17 | List and grid            | Toggle list/grid with filters and search applied. | Both show the same filtered books; list supports reordering and grid shows poster tiles. |
-| LIB-18 | Premise preview          | Tap a card with a story premise.               | The preview opens without changing the saved recommendation.                      |
+| LIB-17 | List and grid            | Toggle list/grid with filters and search applied. | Both show the same filtered books; list supports reordering. Grid shows translucent circular More at each poster's top-right and Heart at bottom-right. |
+| LIB-18 | Comparison action        | Open More and press Which first?.              | The popover closes and the Book/Movie comparison opens without changing the recommendation. |
+| LIB-19 | Single open menu         | Open More for one card, then another card.     | Only one action popover remains open; opening or tapping another card closes the first. |
+| LIB-20 | Premise fallback         | Tap a card with a story premise but no comparison. | The existing premise preview opens from the card; Which first? is unavailable without a comparison. |
 
 ## 13. Library practice
 

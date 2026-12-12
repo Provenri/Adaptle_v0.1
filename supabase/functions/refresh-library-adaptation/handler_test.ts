@@ -107,6 +107,8 @@ Deno.test('uses stored identity and only verified adaptation fields', async () =
     p_poster_path: null,
     p_lead_actors: ['Actor A', 'Actor B'],
     p_lead_characters: null,
+    p_lead_profile_paths: null,
+    p_lead_actor_genders: null,
   });
 });
 

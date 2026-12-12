@@ -1,4 +1,3 @@
-import { Image } from 'expo-image';
 import { useEffect, useReducer, useRef, useState, type ComponentRef, type ReactNode } from 'react';
 import {
   Modal,
@@ -13,6 +12,8 @@ import ViewShot, { captureRef, type ViewShotRef } from 'react-native-view-shot';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { TypographicCover } from '@/components/typographic-cover';
+import { BookPosterCover } from '@/components/book-poster-cover';
+import { ArtworkAttribution } from '@/components/artwork-attribution';
 import { StoryPremise } from '@/components/story-premise';
 import { PremiseQuestion } from '@/components/premise-question';
 import { ResultAnnouncement } from '@/components/result-announcement';
@@ -20,7 +21,7 @@ import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { OpenBookArchAppIcon } from '@/components/OpenBookArchAppIcon';
 import { OpenBookArchLogo } from '@/components/OpenBookArchLogo';
-import { BottomTabInset, Depth, MaxContentWidth, Spacing } from '@/constants/theme';
+import { BottomTabInset, Colors, Depth, MaxContentWidth, Spacing } from '@/constants/theme';
 import type { BonusItem, DailyRoundDetails, ProductionDailyPuzzle } from '@/lib/daily-puzzle';
 import {
   createGameState,
@@ -36,18 +37,23 @@ import {
   createScoreShareText,
   shareScoreImage,
 } from '@/lib/score-sharing';
-import { createDailyScore, currentPuzzleDate } from '@/lib/scores';
+import { createDailyScore } from '@/lib/scores';
 import { localStorage } from '@/lib/local-storage';
-import { useDailyPuzzle, useLibraryData, useScores } from '@/providers/app-data-provider';
+import {
+  useCurrentPuzzleDate,
+  useDailyPuzzle,
+  useLibraryData,
+  useScores,
+} from '@/providers/app-data-provider';
 import { CompletionAction } from '@/components/completion-action';
 import { router } from 'expo-router';
 
 export default function PlayScreen() {
-  const puzzleQuery = useDailyPuzzle();
+  const today = useCurrentPuzzleDate();
+  const puzzleQuery = useDailyPuzzle(today);
   const { currentStreak, scores } = useScores();
-  const today = currentPuzzleDate();
-  const [previousLandingDate, setPreviousLandingDate] = useState<string | null>(
-    () => (Platform.OS === 'web' ? null : localStorage.get<string>('play-landing-seen'))
+  const [previousLandingDate, setPreviousLandingDate] = useState<string | null>(() =>
+    Platform.OS === 'web' ? null : localStorage.get<string>('play-landing-seen')
   );
   const [showLanding, setShowLanding] = useState(
     () => Platform.OS === 'web' || previousLandingDate !== today
@@ -81,6 +87,7 @@ export default function PlayScreen() {
   if (puzzleQuery.data) {
     return (
       <DailyGame
+        key={puzzleQuery.data.puzzleDate}
         dailyPuzzle={puzzleQuery.data}
         onDevelopmentReplay={() => {
           localStorage.set('play-landing-seen', '2000-01-01');
@@ -191,11 +198,11 @@ function DailyGame({
   useEffect(() => {
     if (state.phase === 'complete' && !completedScoreSaved.current) {
       completedScoreSaved.current = true;
-      saveScore(createDailyScore(enginePuzzle, state));
+      saveScore(createDailyScore(enginePuzzle, state, new Date(), dailyPuzzle.puzzleDate));
     }
-  }, [enginePuzzle, saveScore, state]);
+  }, [dailyPuzzle.puzzleDate, enginePuzzle, saveScore, state]);
 
-  const completedScore = scores.find((score) => score.puzzleDate === currentPuzzleDate());
+  const completedScore = scores.find((score) => score.puzzleDate === dailyPuzzle.puzzleDate);
   if (completedScore) {
     return (
       <ThemedView style={styles.root}>
@@ -493,11 +500,6 @@ function RevealView({
   return (
     <View style={styles.stack}>
       <ResultBanner correct={correct} points={points} hintsUsed={hintsUsed} />
-      {details.characters ? (
-        <ThemedText type="small" themeColor="textSecondary">
-          Characters: {details.characters}
-        </ThemedText>
-      ) : null}
       <View style={styles.correctAnswer}>
         <ThemedText type="smallBold" style={styles.correctAnswerLabel}>
           Correct premise
@@ -505,10 +507,6 @@ function RevealView({
         <ThemedText type="small">{correctPremise}</ThemedText>
       </View>
       <StoryPremise text={details.storyPremise} />
-      <ThemedText type="small" themeColor="textSecondary" style={styles.attribution}>
-        Movie artwork supplied by TMDB. This product uses the TMDB API but is not endorsed or
-        certified by TMDB.
-      </ThemedText>
 
       <View style={styles.section}>
         <ThemedText type="smallBold" style={styles.sectionTitle}>
@@ -537,6 +535,7 @@ function RevealView({
         </Pressable>
       </View>
       <PrimaryButton label={nextLabel} onPress={onContinue} />
+      <ArtworkAttribution publisher={details.bookCoverPublisher} />
     </View>
   );
 }
@@ -581,12 +580,13 @@ function BonusView({
       <View style={styles.bonusBooks}>
         {items.map((book, index) => (
           <View key={book.title} style={styles.bonusBook}>
-            {book.kind === 'movie' && book.moviePosterPath ? (
-              <Image
-                accessibilityLabel={`${book.movieTitle ?? book.title} poster`}
-                contentFit="cover"
-                source={{ uri: `https://image.tmdb.org/t/p/w342${book.moviePosterPath}` }}
-                style={styles.bonusPoster}
+            {book.bookCoverUrl ? (
+              <BookPosterCover
+                bookCoverUrl={book.bookCoverUrl}
+                bookCoverPublisher={book.bookCoverPublisher}
+                showFlipHint={false}
+                title={book.title}
+                width="100%"
               />
             ) : (
               <TypographicCover
@@ -813,7 +813,7 @@ const styles = StyleSheet.create({
   welcomeCard: {
     ...Depth.raised,
     alignItems: 'center',
-    backgroundColor: '#F8F4EE',
+    backgroundColor: Colors.light.surface,
     borderRadius: 24,
     gap: Spacing.three,
     padding: Spacing.five,
@@ -852,7 +852,7 @@ const styles = StyleSheet.create({
   statusPanel: {
     ...Depth.raised,
     alignItems: 'center',
-    backgroundColor: '#F8F4EE',
+    backgroundColor: Colors.light.surface,
     borderRadius: 22,
     gap: Spacing.three,
     padding: Spacing.five,
@@ -969,7 +969,7 @@ const styles = StyleSheet.create({
   resultPanel: {
     ...Depth.raised,
     alignItems: 'center',
-    backgroundColor: '#F8F4EE',
+    backgroundColor: Colors.light.surface,
     borderRadius: 22,
     gap: Spacing.three,
     padding: Spacing.five,
@@ -985,10 +985,6 @@ const styles = StyleSheet.create({
     color: '#117579',
     letterSpacing: 0.8,
     textTransform: 'uppercase',
-  },
-  attribution: {
-    fontSize: 11,
-    lineHeight: 15,
   },
   resultBanner: {
     ...Depth.surface,
@@ -1066,12 +1062,6 @@ const styles = StyleSheet.create({
     maxWidth: 180,
     position: 'relative',
     width: '42%',
-  },
-  bonusPoster: {
-    ...Depth.raised,
-    aspectRatio: 2 / 3,
-    borderRadius: 4,
-    width: '100%',
   },
   connector: {
     ...Depth.surface,
