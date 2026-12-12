@@ -645,12 +645,11 @@ export async function fetchPopularBooks(
 export type CommonThreadMode = 'BOOK' | 'MOVIE';
 
 export type CommonThreadConnection = {
+  mode: CommonThreadMode;
   category: string;
   detail: string;
   partner: BookCandidate;
 };
-
-export type BookCommonThreads = Partial<Record<CommonThreadMode, CommonThreadConnection>>;
 
 type BookConnectionRow = CatalogBookRow & {
   mode: string;
@@ -661,22 +660,23 @@ type BookConnectionRow = CatalogBookRow & {
 export async function fetchBookCommonThreads(
   isbn13: string,
   signal?: AbortSignal
-): Promise<BookCommonThreads> {
+): Promise<CommonThreadConnection[]> {
   const supabase = getSupabaseClient();
   if (!supabase) throw new Error('Supabase is not configured');
   await initializeAnonymousSession();
-  const request = supabase.rpc('get_book_connections', { p_isbn13: isbn13 });
+  const request = supabase.rpc('get_unified_book_connections', { p_isbn13: isbn13 });
   if (signal) request.abortSignal(signal);
   const { data, error } = await request;
   if (error) throw error;
-  const threads: BookCommonThreads = {};
+  const threads: CommonThreadConnection[] = [];
   for (const row of (data ?? []) as BookConnectionRow[]) {
     if (row.mode !== 'BOOK' && row.mode !== 'MOVIE') continue;
-    threads[row.mode] = {
+    threads.push({
+      mode: row.mode,
       category: row.connection_category,
       detail: row.connection_detail,
       partner: mapCatalogBookRow(row),
-    };
+    });
   }
   return threads;
 }

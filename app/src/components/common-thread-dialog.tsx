@@ -1,16 +1,16 @@
 import { useQuery } from '@tanstack/react-query';
 import * as Haptics from 'expo-haptics';
-import { useState } from 'react';
-import { Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { useMemo, useState } from 'react';
+import { Modal, PanResponder, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
 import { Colors, Depth, Spacing } from '@/constants/theme';
 import {
   fetchBookCommonThreads,
+  type CommonThreadConnection,
   type CommonThreadMode,
 } from '@/lib/supabase';
 import { useLibraryData } from '@/providers/app-data-provider';
 import { BookPosterCover } from './book-poster-cover';
-import { styles as libraryStyles } from './library-styles';
 import { ThemedText } from './themed-text';
 import { TypographicCover, type CoverTheme } from './typographic-cover';
 
@@ -25,7 +25,26 @@ type ThreadWork = {
   moviePosterPath?: string | null;
 };
 
-const MODE_LABELS: Record<CommonThreadMode, string> = { BOOK: 'Book', MOVIE: 'Movie' };
+function workKey(title: string, author?: string | null): string | null {
+  const normalize = (value: string) => value.trim().replace(/\s+/g, ' ').toLowerCase();
+  return author?.trim() ? `${normalize(title)}\u0000${normalize(author)}` : null;
+}
+
+export function distinctThreadWorks(
+  threads: readonly CommonThreadConnection[],
+  source: ThreadWork
+): CommonThreadConnection[] {
+  const seen = new Set<string>();
+  const sourceKey = workKey(source.title, source.author);
+  if (sourceKey) seen.add(sourceKey);
+  return threads.filter(({ partner }) => {
+    const key = workKey(partner.title, partner.author);
+    if (!key) return true;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
 
 export function CommonThreadDialog({
   book,
@@ -39,62 +58,90 @@ export function CommonThreadDialog({
   onClose: () => void;
 }) {
   const [mode, setMode] = useState<CommonThreadMode>(initialMode);
+  const [index, setIndex] = useState(0);
   const { books, saveBook } = useLibraryData();
   const query = useQuery({
-    queryKey: ['book-common-threads', isbn13],
+    queryKey: ['book-common-threads', 'unified-v1', isbn13],
     queryFn: ({ signal }) => fetchBookCommonThreads(isbn13, signal),
     staleTime: 60 * 60 * 1000,
   });
-  const thread = query.data?.[mode];
+  const threads = useMemo(() => distinctThreadWorks(query.data ?? [], book), [query.data, book]);
+  const count = threads.length;
+  const currentIndex = Math.min(index, Math.max(0, count - 1));
+  const pan = useMemo(
+    () =>
+      PanResponder.create({
+        onMoveShouldSetPanResponder: (_event, gesture) =>
+          count > 1 &&
+          Math.abs(gesture.dx) > 15 &&
+          Math.abs(gesture.dx) > Math.abs(gesture.dy) * 1.5,
+        onPanResponderRelease: (_event, gesture) => {
+          if (gesture.dx < -50) setIndex((value) => Math.min(value + 1, count - 1));
+          if (gesture.dx > 50) setIndex((value) => Math.max(value - 1, 0));
+        },
+      }),
+    [count]
+  );
+  const thread = threads[currentIndex];
+  const detail = thread
+    ? thread.category === 'The Director' || thread.category === 'The Author'
+      ? `${thread.mode === 'BOOK' ? 'Books' : 'Movies'} ${thread.detail.charAt(0).toLowerCase()}${thread.detail.slice(1)}`
+      : `In both ${thread.mode === 'BOOK' ? 'books' : 'movies'}: ${thread.detail}`
+    : '';
   const partner = thread?.partner;
   const partnerSaved = Boolean(partner && books.some((item) => item.isbn13 === partner.isbn13));
-  const label = `${MODE_LABELS[mode]} thread`;
+  const flipArtwork = () => {
+    void Haptics.selectionAsync().catch((error) =>
+      console.warn('Unable to provide Common Thread haptic feedback', error)
+    );
+    setMode((value) => (value === 'BOOK' ? 'MOVIE' : 'BOOK'));
+  };
 
   return (
     <Modal animationType="fade" transparent visible onRequestClose={onClose}>
       <View style={styles.backdrop}>
-        <View accessibilityViewIsModal accessibilityLabel={`Common Thread for ${book.title}`} style={styles.dialog}>
+        <View
+          accessibilityViewIsModal
+          accessibilityLabel={`Common Thread for ${book.title}`}
+          style={styles.dialog}>
           <ScrollView contentContainerStyle={styles.content}>
-            <View accessibilityRole="radiogroup" style={libraryStyles.findFilterActions}>
-              {(['BOOK', 'MOVIE'] as const).map((option) => {
-                const selected = option === mode;
-                return (
-                  <Pressable
-                    key={option}
-                    accessibilityRole="radio"
-                    accessibilityLabel={`${MODE_LABELS[option]} thread`}
-                    accessibilityState={{ selected }}
-                    onPress={() => {
-                      if (selected) return;
-                      void Haptics.selectionAsync().catch((error) =>
-                        console.warn('Unable to provide Common Thread haptic feedback', error)
-                      );
-                      setMode(option);
-                    }}
-                    style={({ pressed }) => [
-                      libraryStyles.findFilterOption,
-                      selected && libraryStyles.findFilterOptionSelected,
-                      pressed && styles.pressed,
-                    ]}>
-                    <ThemedText
-                      type="smallBold"
-                      style={[
-                        libraryStyles.findFilterOptionText,
-                        selected && libraryStyles.findFilterOptionTextSelected,
-                      ]}>
-                      {MODE_LABELS[option]}
-                    </ThemedText>
-                  </Pressable>
-                );
-              })}
-            </View>
             <ThemedText accessibilityRole="header" type="smallBold" style={styles.title}>
-              {label}
+              Common Thread
             </ThemedText>
             {thread && partner ? (
               <>
-                <View style={styles.pair}>
-                  <ThreadArtwork work={book} mode={mode} />
+                {count > 1 ? (
+                  <View style={styles.navigation}>
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel="Previous Common Thread"
+                      accessibilityState={{ disabled: currentIndex === 0 }}
+                      disabled={currentIndex === 0}
+                      onPress={() => setIndex(currentIndex - 1)}
+                      style={styles.navButton}>
+                      <ThemedText style={styles.title}>‹</ThemedText>
+                    </Pressable>
+                    <View style={styles.counter}>
+                      <ThemedText accessibilityLiveRegion="polite" type="smallBold">
+                        {currentIndex + 1} of {count}
+                      </ThemedText>
+                      <ThemedText type="small">
+                        Swipe to explore more connections
+                      </ThemedText>
+                    </View>
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel="Next Common Thread"
+                      accessibilityState={{ disabled: currentIndex === count - 1 }}
+                      disabled={currentIndex === count - 1}
+                      onPress={() => setIndex(currentIndex + 1)}
+                      style={styles.navButton}>
+                      <ThemedText style={styles.title}>›</ThemedText>
+                    </Pressable>
+                  </View>
+                ) : null}
+                <View {...pan.panHandlers} style={styles.pair}>
+                  <ThreadArtwork work={book} mode={mode} onFlip={flipArtwork} />
                   <ThemedText style={styles.connector}>×</ThemedText>
                   <ThreadArtwork
                     work={{
@@ -108,13 +155,19 @@ export function CommonThreadDialog({
                       moviePosterPath: partner.moviePosterPath,
                     }}
                     mode={mode}
+                    onFlip={flipArtwork}
                   />
                 </View>
-                <View accessibilityLabel={`${thread.category}: ${thread.detail}`} style={styles.connection}>
+                <ThemedText type="small" themeColor="textSecondary">
+                  Tap either image to flip to {mode === 'BOOK' ? 'movie posters' : 'book covers'}
+                </ThemedText>
+                <View
+                  accessibilityLabel={`${thread.category}: ${detail}`}
+                  style={styles.connection}>
                   <ThemedText type="smallBold" style={styles.category}>
                     {thread.category}
                   </ThemedText>
-                  <ThemedText style={styles.detail}>{thread.detail}</ThemedText>
+                  <ThemedText style={styles.detail}>{detail}</ThemedText>
                 </View>
                 <Pressable
                   accessibilityRole="button"
@@ -136,7 +189,9 @@ export function CommonThreadDialog({
                     partnerSaved && styles.saved,
                     pressed && styles.pressed,
                   ]}>
-                  <ThemedText type="smallBold" style={partnerSaved ? styles.savedText : styles.saveText}>
+                  <ThemedText
+                    type="smallBold"
+                    style={partnerSaved ? styles.savedText : styles.saveText}>
                     {partnerSaved ? 'In your Library' : 'Save to Library'}
                   </ThemedText>
                 </Pressable>
@@ -157,9 +212,7 @@ export function CommonThreadDialog({
               </View>
             ) : (
               <ThemedText type="small" themeColor="textSecondary">
-                {query.isFetching
-                  ? 'Loading Common Thread…'
-                  : `No ${MODE_LABELS[mode].toLowerCase()} thread is available yet.`}
+                {query.isFetching ? 'Loading Common Thread…' : 'No Common Thread is available yet.'}
               </ThemedText>
             )}
           </ScrollView>
@@ -178,10 +231,22 @@ export function CommonThreadDialog({
   );
 }
 
-function ThreadArtwork({ work, mode }: { work: ThreadWork; mode: CommonThreadMode }) {
+function ThreadArtwork({
+  work,
+  mode,
+  onFlip,
+}: {
+  work: ThreadWork;
+  mode: CommonThreadMode;
+  onFlip: () => void;
+}) {
   const caption = mode === 'BOOK' ? work.title : work.movieTitle || work.title;
   return (
-    <View style={styles.work}>
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`${caption}, show ${mode === 'BOOK' ? 'movie posters' : 'book covers'} for both`}
+      onPress={onFlip}
+      style={styles.work}>
       {mode === 'MOVIE' ? (
         <BookPosterCover
           title={work.title}
@@ -213,7 +278,7 @@ function ThreadArtwork({ work, mode }: { work: ThreadWork; mode: CommonThreadMod
       <ThemedText numberOfLines={2} type="smallBold" style={styles.caption}>
         {caption}
       </ThemedText>
-    </View>
+    </Pressable>
   );
 }
 
@@ -235,6 +300,9 @@ const styles = StyleSheet.create({
     width: '100%',
   },
   content: { gap: Spacing.three },
+  navigation: { alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between' },
+  navButton: { alignItems: 'center', justifyContent: 'center', minHeight: 44, minWidth: 44 },
+  counter: { alignItems: 'center' },
   title: { color: '#173E32' },
   pair: { alignItems: 'center', flexDirection: 'row', gap: Spacing.two },
   work: { flex: 1, gap: Spacing.one },
