@@ -15,6 +15,19 @@ const request = (query: string) =>
     headers: { Authorization: 'Bearer test-user' },
   });
 
+const batchRequest = (overrides: Record<string, unknown> = {}) =>
+  new Request('https://edge.invalid?action=random', {
+    method: 'POST',
+    headers: { Authorization: 'Bearer test-user', 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      excludeIsbns: [],
+      coverFilter: 'any',
+      libraryFilter: 'any',
+      libraryBooks: [],
+      ...overrides,
+    }),
+  });
+
 async function withFetch(fetcher: typeof fetch, run: () => Promise<void>) {
   const original = globalThis.fetch;
   globalThis.fetch = fetcher;
@@ -133,4 +146,92 @@ Deno.test('catalogue transport errors are explicit failures, not empty successfu
       );
     }
   });
+});
+Deno.test('random batches fill three distinct cells, avoid previous picks, and backfill small catalogues', async () => {
+  for (const count of [0, 1, 2, 3, 4, 6]) {
+    const rows = Array.from({ length: count }, (_, index) => ({
+      ...row,
+      isbn13: String(9780000000001 + index),
+      book_title: `Book ${index}`,
+    }));
+    const excluded = rows.slice(0, 3).map((book) => book.isbn13);
+    await withFetch((input) => {
+      const url = new URL(input.toString());
+      assertEquals(url.pathname, '/rest/v1/find_catalogue_adaptations');
+      const selected = url.searchParams.get('isbn13');
+      return Promise.resolve(
+        Response.json(selected ? rows.filter((book) => selected.includes(book.isbn13)) : rows),
+      );
+    }, async () => {
+      const response = await createBookSearchHandler(service)(
+        batchRequest({ excludeIsbns: excluded }),
+      );
+      assertEquals(response.status, 200);
+      const { items } = await response.json();
+      const isbns = items.map((book: { isbn13: string }) => book.isbn13);
+      assertEquals(isbns.length, Math.min(3, count));
+      assertEquals(new Set(isbns).size, isbns.length);
+      assertEquals(
+        isbns.filter((isbn: string) => excluded.includes(isbn)).length,
+        Math.max(0, Math.min(3, count) - (count - excluded.length)),
+      );
+    });
+  }
+});
+
+Deno.test('batch filters compose cover availability with normalized saved-edition identity', async () => {
+  const rows = [
+    { ...row, book_cover_url: 'https://cover.invalid/book.webp' },
+    { ...row, isbn13: '9780000000002', book_title: 'Other book' },
+    {
+      ...row,
+      isbn13: '9780000000003',
+      book_title: 'Covered book',
+      google_books_cover_url: 'https://cover.invalid/other.webp',
+    },
+  ];
+  await withFetch((input) => {
+    const selected = new URL(input.toString()).searchParams.get('isbn13');
+    return Promise.resolve(
+      Response.json(selected ? rows.filter((book) => selected.includes(book.isbn13)) : rows),
+    );
+  }, async () => {
+    const response = await createBookSearchHandler(service)(batchRequest({
+      coverFilter: 'yes',
+      libraryFilter: 'yes',
+      libraryBooks: [{
+        isbn13: '9780000000099',
+        title: 'DO ANDROIDS DREAM OF ELECTRIC SHEEP',
+        author: 'Philip K Dick',
+      }],
+    }));
+    assertEquals((await response.json()).items.map((book: { isbn13: string }) => book.isbn13), [
+      row.isbn13,
+    ]);
+  });
+});
+
+Deno.test('random batch invalid input and catalogue failures remain explicit errors', async () => {
+  await withFetch(() => {
+    throw new Error('Must not fetch invalid input');
+  }, async () => {
+    assertEquals(
+      (await createBookSearchHandler(service)(
+        batchRequest({ excludeIsbns: ['not-an-isbn'] }),
+      )).status,
+      400,
+    );
+    assertEquals(
+      (await createBookSearchHandler(service)(
+        batchRequest({ coverFilter: 'invalid' }),
+      )).status,
+      400,
+    );
+  });
+  await withFetch(
+    () => Promise.resolve(new Response('Unavailable', { status: 503 })),
+    async () => {
+      assertEquals((await createBookSearchHandler(service)(batchRequest())).status, 502);
+    },
+  );
 });

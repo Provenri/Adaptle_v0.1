@@ -53,7 +53,8 @@ through the `adaptle://` deep link.
 2. **Open Library (Primary Bibliographic Catalog — CC0):**
    - Pulls strictly factual bibliographic metadata from Open Library's dumps/API for offline catalogue seeding, not user searches.
    - Find searches only the internal published, playable adaptation catalogue. There is no external fallback.
-   - **Strict Exclusion:** Ignore Open Library's `description` field and external cover URLs.
+   - **Strict Exclusion:** Ignore Open Library's `description` field.
+   - **Cover fallback:** After ISBNdb and Google Books, the offline cover backfill may use an Open Library cover image. It is fetched by cover ID, must pass the visual audit, and is optimized and served from Adaptle's Supabase Storage; clients never load Open Library URLs. Cover images are not covered by Open Library's CC0 data dedication.
 
 ### Catalogue discovery and popularity
 
@@ -194,7 +195,7 @@ STRICT RULES:
 ### Legal & API Compliance
 
 - **Book Data (100% CC0):** Sourced strictly from **Wikidata (`P144` / `P212`)** and **Open Library** CC0 datasets; zero publisher blurbs or copyrighted book covers stored.
-- **TMDB Rules:** TMDB overview text and other movie prose are not passed into LLM prompts. The daily reveal and privacy policy include TMDB attribution. Review TMDB's current terms and any commercial licensing requirements before introducing paid subscriptions or ads.
+- **TMDB Rules:** TMDB overview text and other movie prose are not passed into LLM prompts. Cast ordering sends only TMDB credit character names, never actor names, so cast members playing characters named in the premise appear first, followed by TMDB billing order. The daily reveal and privacy policy include TMDB attribution. Review TMDB's current terms and any commercial licensing requirements before introducing paid subscriptions or ads.
 
 ### Launch Phases
 

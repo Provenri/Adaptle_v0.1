@@ -11,6 +11,7 @@ import { useStandaloneBack } from '@/hooks/use-standalone-back';
 const TMDB_URL = 'https://www.themoviedb.org/';
 const ISBNDB_URL = 'https://isbndb.com/';
 const GOOGLE_BOOKS_URL = 'https://books.google.com/';
+const OPEN_LIBRARY_URL = 'https://openlibrary.org/';
 
 export default function AttributionsScreen() {
   return <AttributionsContent onBack={useStandaloneBack()} />;
@@ -91,6 +92,19 @@ export function AttributionsContent({ onBack }: { onBack: () => void }) {
             <ThemedText type="small" themeColor="textSecondary">
               Book-cover publisher text identifies the selected cover edition when available.
             </ThemedText>
+          </AttributionSection>
+
+          <AttributionSection title="Open Library">
+            <ThemedText type="small">
+              Selected book-cover images may be supplied by Open Library, an Internet Archive
+              project. Approved Open Library covers are optimized and served from Adaptle&apos;s
+              Supabase Storage.
+            </ThemedText>
+            <ExternalLink accessibilityLabel="Visit Open Library" url={OPEN_LIBRARY_URL}>
+              <ThemedText style={styles.textLink} type="smallBold">
+                Visit Open Library
+              </ThemedText>
+            </ExternalLink>
           </AttributionSection>
         </ScrollView>
       </SafeAreaView>

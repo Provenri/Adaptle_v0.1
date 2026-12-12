@@ -39,6 +39,8 @@ const CoverAuditAssessmentSchema = z
 
 export type CoverAuditAssessment = z.infer<typeof CoverAuditAssessmentSchema>;
 
+export type BookCoverProvider = "GOOGLE_BOOKS" | "ISBNDB" | "OPEN_LIBRARY";
+
 export type CatalogCoverRow = {
   isbn13: string;
   book_title: string;
@@ -46,7 +48,7 @@ export type CatalogCoverRow = {
   book_cover_url: string;
   book_cover_storage_path: string | null;
   book_cover_content_hash: string | null;
-  book_cover_provider: "GOOGLE_BOOKS" | "ISBNDB" | null;
+  book_cover_provider: BookCoverProvider | null;
   book_cover_publisher: string | null;
   book_cover_source_variant: string | null;
   google_books_source_isbn13: string | null;
@@ -97,7 +99,7 @@ const StoredAuditResultSchema = z.object({
   storagePath: z.string().nullable(),
   sourceContentHash: z.string().nullable(),
   downloadedContentHash: z.string().nullable(),
-  provider: z.enum(["GOOGLE_BOOKS", "ISBNDB"]).nullable(),
+  provider: z.enum(["GOOGLE_BOOKS", "ISBNDB", "OPEN_LIBRARY"]).nullable(),
   publisher: z.string().nullable(),
   sourceVariant: z.string().nullable(),
   sourceIsbn13: z.string().nullable(),

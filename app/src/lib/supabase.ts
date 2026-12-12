@@ -2,7 +2,11 @@ import { createClient, FunctionsHttpError, type SupabaseClient } from '@supabase
 
 import { mmkvSupabaseStorage } from './local-storage';
 import type { OfflineMutation } from './offline-queue';
-import { enqueueOfflineMutation, getOfflineMutations, PermanentMutationError } from './offline-queue';
+import {
+  enqueueOfflineMutation,
+  getOfflineMutations,
+  PermanentMutationError,
+} from './offline-queue';
 import { fetchJson } from './http';
 import type { DailyScore } from './scores';
 import type { PracticeScore } from './practice-scores';
@@ -805,6 +809,24 @@ export async function getSurpriseBook(): Promise<BookCandidate | null> {
   return payload.items[0] ?? null;
 }
 
+export async function getSurpriseBooks(options: {
+  excludeIsbns: string[];
+  coverFilter: 'any' | 'yes' | 'no';
+  libraryFilter: 'any' | 'yes' | 'no';
+  libraryBooks: Pick<LibraryBook, 'isbn13' | 'title' | 'author'>[];
+}): Promise<BookCandidate[]> {
+  const payload = await invokeBookSearch('?action=random', undefined, options);
+  if (
+    !Array.isArray(payload.items) ||
+    payload.items.length > 3 ||
+    payload.items.some((book) => !book || typeof book.isbn13 !== 'string') ||
+    new Set(payload.items.map((book) => book.isbn13)).size !== payload.items.length
+  ) {
+    throw new Error('Invalid Surprise batch response');
+  }
+  return payload.items;
+}
+
 export async function resolvePracticeAdaptation(
   isbn13: string,
   title: string,
@@ -855,7 +877,8 @@ export async function submitContactRequest(
 
 async function invokeBookSearch(
   queryString: string,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  batchOptions?: Parameters<typeof getSurpriseBooks>[0]
 ): Promise<{ items: BookCandidate[] }> {
   const supabase = getSupabaseClient();
   if (!supabase) throw new Error('Supabase is not configured');
@@ -874,7 +897,9 @@ async function invokeBookSearch(
     `${baseUrl}/functions/v1/booksearch-proxy${queryString}`,
     {
       signal,
+      ...(batchOptions ? { method: 'POST', body: JSON.stringify(batchOptions) } : {}),
       headers: {
+        ...(batchOptions ? { 'Content-Type': 'application/json' } : {}),
         Authorization: `Bearer ${session.access_token}`,
         apikey: process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY ?? '',
       },

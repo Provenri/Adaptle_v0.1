@@ -89,7 +89,7 @@ export function extractMovieFacts(movie: TmdbMovie): {
       leadProfilePaths.push(member.profile_path ?? null);
       leadActorGenders.push(castMember.gender);
     }
-    if (validCast.length === 7) break;
+    if (validCast.length === 15) break;
   }
 
   return {
@@ -101,7 +101,7 @@ export function extractMovieFacts(movie: TmdbMovie): {
     leadActors,
     leadProfilePaths,
     leadActorGenders: leadActorGenders.slice(0, 2),
-    thirdCastCandidates: validCast.slice(2, 7),
+    thirdCastCandidates: validCast.slice(2, 15),
   };
 }
 

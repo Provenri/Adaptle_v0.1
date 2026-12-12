@@ -9,7 +9,7 @@ import { scheduleAndUpload } from "./steps/schedule-upload.js";
 import { backfillAdaptations } from "./steps/backfill-adaptations.js";
 import { preparePopularCatalogBatch } from "./steps/popular-catalog-batch.js";
 import { backfillPopularCastAvatars } from "./steps/backfill-popular-cast-avatars.js";
-import { backfillThirdCast } from "./steps/backfill-third-cast.js";
+import { backfillPremiseCast } from "./steps/backfill-premise-cast.js";
 import { reshuffleSchedule } from "./steps/reshuffle-schedule.js";
 import { rebalanceThreads } from "./steps/rebalance-threads.js";
 import { backfillPremisePuzzles } from "./steps/backfill-story-premises.js";
@@ -42,9 +42,10 @@ Steps:
                         (needs ANTHROPIC_API_KEY); dry-run by default
   backfill-popular-cast-avatars Add TMDB portraits to current Popular books
                         (dry-run by default)
-  backfill-third-cast   Add a premise-relevant third actor from later TMDB credits
+  backfill-premise-cast Show the cast playing the premise characters first, then
+                        fill to three by TMDB billing
                         (dry-run by default)
-  backfill-book-covers  Add validated ISBNdb or Google Books covers to catalogue rows
+  backfill-book-covers  Add validated ISBNdb, Google Books, or Open Library covers to catalogue rows
                         after Haiku visual verification (dry-run by default)
   purge-isbndb-covers   Remove ISBNdb-derived cover objects and catalogue URLs
                         (dry-run by default; requires --apply)
@@ -76,6 +77,7 @@ Options:
   --recent-release      backfill-book-covers --catalogue: prioritize newest film release years
   --refresh-isbndb-originals
                         backfill-book-covers: replace ISBNdb covers with cached originals
+  --open-library-only   backfill-book-covers: try only Open Library for rows without a cover
   --retry-source-failures
                         generate-adaptation-comparisons: retry remembered source failures
   --isbn <isbn13>       Restrict metadata backfill to one ISBN-13
@@ -111,6 +113,7 @@ async function main() {
       "refresh-covers": { type: "boolean", default: false },
       "recent-release": { type: "boolean", default: false },
       "isbndb-only": { type: "boolean", default: false },
+      "open-library-only": { type: "boolean", default: false },
       "refresh-isbndb-originals": { type: "boolean", default: false },
       "retry-source-failures": { type: "boolean", default: false },
       isbn: { type: "string" },
@@ -217,8 +220,8 @@ async function main() {
         libraries: values.libraries,
       });
       break;
-    case "backfill-third-cast":
-      await backfillThirdCast({
+    case "backfill-premise-cast":
+      await backfillPremiseCast({
         apply: values.apply,
         limit,
         isbn13: values.isbn,
@@ -235,6 +238,7 @@ async function main() {
         refresh: values["refresh-covers"],
         recentRelease: values["recent-release"],
         isbnDbOnly: values["isbndb-only"],
+        openLibraryOnly: values["open-library-only"],
         refreshIsbnDbOriginals: values["refresh-isbndb-originals"],
         targetCovers,
       });

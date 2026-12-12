@@ -13,6 +13,7 @@ import {
   chunkIsbn13s,
   catalogueCoverSelection,
   reportableCover,
+  resolveOpenLibraryCovers,
 } from "../steps/backfill-google-book-covers.js";
 
 const TEST_SEEDING_REPORT = "book-cover-seeding-audit-test";
@@ -288,6 +289,126 @@ describe("Google Books cover backfill", () => {
     ]);
   });
 
+  it("falls through to a cached Open Library cover with its edition publisher", async () => {
+    const imageBytes = await noisyCoverBytes();
+    const patchBodies: unknown[] = [];
+    const fetchMock = createCoverBackfillFetch(
+      imageBytes,
+      patchBodies,
+      false,
+      1,
+      false,
+      true,
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    const completeJson = vi
+      .fn()
+      .mockResolvedValueOnce(userPhotoAssessment())
+      .mockResolvedValueOnce(publisherCoverAssessment());
+
+    await backfillGoogleBookCovers({
+      apply: true,
+      isbn13: "9780000000001",
+      catalogue: true,
+      coverAuditClient: { model: "claude-haiku-5-5", completeJson },
+      reportName: TEST_SEEDING_REPORT,
+    });
+
+    expect(patchBodies).toEqual([
+      expect.objectContaining({
+        book_cover_provider: "OPEN_LIBRARY",
+        book_cover_publisher: "Open Edition Press",
+        book_cover_source_variant: "cover_id:12345",
+        book_cover_storage_path: expect.stringMatching(
+          /^9780000000001\/openlibrary-12345-[0-9a-f]{16}\.webp$/,
+        ),
+        google_books_cover_url: null,
+      }),
+    ]);
+    expect(
+      vi.mocked(fetchMock).mock.calls.some(
+        ([input, init]) =>
+          String(input).includes("/storage/v1/object/book-covers/9780000000001/openlibrary-12345-") &&
+          init?.method === "PUT",
+      ),
+    ).toBe(true);
+  });
+
+  it("only attributes an Open Library search cover to an edition that lists it", async () => {
+    const imageBytes = await noisyCoverBytes();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: Parameters<typeof fetch>[0]) => {
+        const url = String(input);
+        if (url.includes("/isbn/")) return new Response("{}", { status: 404 });
+        if (url.includes("/search.json")) {
+          return Response.json({
+            docs: [
+              {
+                title: "Example Book",
+                author_name: ["Example Author"],
+                cover_i: 111,
+                cover_edition_key: "OL1M",
+              },
+              {
+                title: "Example Book",
+                author_name: ["Example Author"],
+                cover_i: 222,
+                cover_edition_key: "OL2M",
+              },
+              {
+                title: "Another Book",
+                author_name: ["Example Author"],
+                cover_i: 333,
+              },
+            ],
+          });
+        }
+        if (url.endsWith("/books/OL1M.json")) {
+          return Response.json({
+            covers: [111],
+            publishers: ["Matching Press"],
+            isbn_13: ["9780000000099"],
+          });
+        }
+        if (url.endsWith("/books/OL2M.json")) {
+          return Response.json({ covers: [999], publishers: ["Other Press"] });
+        }
+        if (url.startsWith("https://covers.openlibrary.org/b/id/")) {
+          return new Response(imageBytes, {
+            status: 200,
+            headers: { "content-type": "image/jpeg" },
+          });
+        }
+        return new Response(`Unexpected request: ${url}`, { status: 400 });
+      }) as typeof fetch,
+    );
+
+    const covers = await resolveOpenLibraryCovers(
+      {
+        isbn13: "9780000000001",
+        book_title: "Example Book",
+        author: "Example Author",
+      },
+      "https://project.supabase.co",
+    );
+
+    expect(
+      covers.map(({ variant, publisher, sourceIsbn13 }) => ({
+        variant,
+        publisher,
+        sourceIsbn13,
+      })),
+    ).toEqual([
+      {
+        variant: "cover_id:111",
+        publisher: "Matching Press",
+        sourceIsbn13: "9780000000099",
+      },
+      { variant: "cover_id:222", publisher: null, sourceIsbn13: null },
+    ]);
+  });
+
   it("does not patch a cover when both provider paths are rejected", async () => {
     const imageBytes = await noisyCoverBytes();
     const patchBodies: unknown[] = [];
@@ -465,6 +586,7 @@ function createCoverBackfillFetch(
   existingCover = false,
   rowCount = 1,
   googleAvailable = true,
+  openLibraryAvailable = false,
 ): typeof fetch {
   return vi.fn(async (input: Parameters<typeof fetch>[0], init?: RequestInit) => {
     const url = String(input);
@@ -535,6 +657,18 @@ function createCoverBackfillFetch(
       url === "https://images.example/isbn-cover.jpg" ||
       url.startsWith("https://books.google.com/books/content")
     ) {
+      return new Response(imageBytes, {
+        status: 200,
+        headers: { "content-type": "image/jpeg" },
+      });
+    }
+    if (url.startsWith("https://openlibrary.org/")) {
+      if (!openLibraryAvailable) return new Response("{}", { status: 404 });
+      if (url.includes("/isbn/")) {
+        return Response.json({ covers: [12345], publishers: ["Open Edition Press"] });
+      }
+    }
+    if (url.startsWith("https://covers.openlibrary.org/b/id/12345-L.jpg")) {
       return new Response(imageBytes, {
         status: 200,
         headers: { "content-type": "image/jpeg" },

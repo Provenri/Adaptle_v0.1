@@ -125,9 +125,31 @@ export const styles = StyleSheet.create({
   popularWindowText: { color: '#60646C', fontSize: 12, lineHeight: 16 },
   popularWindowTextSelected: { color: '#163C32', fontSize: 12, lineHeight: 16 },
   popularList: { gap: Spacing.two },
+  findHorizontalScroll: { marginHorizontal: -Spacing.one },
+  findHorizontalRow: {
+    alignItems: 'flex-start',
+    flexDirection: 'row',
+    flexWrap: 'nowrap',
+    paddingBottom: Spacing.two,
+    paddingTop: Spacing.one,
+  },
+  findContent: { gap: Spacing.two, paddingTop: Spacing.three },
+  findArtworkHelper: { marginBottom: 0 },
+  findSection: { gap: Spacing.one },
+  findGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    marginHorizontal: -Spacing.one,
+    rowGap: Spacing.three,
+  },
+  findFloatingSurprise: {
+    ...Depth.floating,
+    position: 'absolute',
+    right: Spacing.three,
+  },
   popularCard: {
     alignItems: 'stretch',
-    gap: Spacing.two,
+    gap: Spacing.one,
   },
   popularCount: { fontSize: 12, lineHeight: 16 },
   filterButton: {
@@ -358,15 +380,6 @@ export const styles = StyleSheet.create({
     paddingHorizontal: Spacing.three,
     paddingBottom: BottomTabInset + Spacing.three,
   },
-  searchRow: {
-    alignItems: 'center',
-    flexDirection: 'row',
-    gap: Spacing.two,
-  },
-  modalSearchInput: {
-    flex: 1,
-    minWidth: 0,
-  },
   searchButton: {
     alignItems: 'center',
     backgroundColor: '#FFFFFF',
@@ -377,7 +390,7 @@ export const styles = StyleSheet.create({
     justifyContent: 'center',
     width: 48,
   },
-  findFilterActive: { backgroundColor: '#173E32', borderColor: '#173E32' },
+  findFilterActive: { backgroundColor: '#173E32', borderColor: '#173E32', borderRadius: 999 },
   findFilterBadge: {
     alignItems: 'center',
     backgroundColor: '#A84732',
@@ -477,17 +490,6 @@ export const styles = StyleSheet.create({
   resultCard: {
     gap: Spacing.two,
   },
-  surpriseHint: {
-    alignItems: 'center',
-    alignSelf: 'stretch',
-    flexDirection: 'row',
-    flexWrap: 'nowrap',
-    gap: Spacing.one,
-    justifyContent: 'center',
-    minHeight: 20,
-    width: '100%',
-  },
-  surpriseHintText: { flexShrink: 0, flexWrap: 'nowrap' },
   resultAddIcon: {
     alignItems: 'center',
     height: 44,

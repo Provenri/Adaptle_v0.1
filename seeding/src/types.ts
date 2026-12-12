@@ -81,8 +81,8 @@ export const TmdbEnrichedSchema = EnrichedBookSchema.extend({
     .default([0, 0]),
   /** TMDB profile paths aligned with leadActors; null means no portrait is available. */
   leadProfilePaths: z.array(z.string().nullable()).min(2).max(3),
-  /** Factual candidates available for offline third-actor relevance ranking. */
-  tmdbThirdCastCandidates: z.array(TmdbCastCandidateSchema).max(5).default([]),
+  /** Later billed credits used to match premise characters to the cast shown. */
+  tmdbThirdCastCandidates: z.array(TmdbCastCandidateSchema).max(13).default([]),
 });
 export type TmdbEnriched = z.infer<typeof TmdbEnrichedSchema>;
 

@@ -15,7 +15,8 @@ const RETRY_OPTIONS = { retries: 5, retryDelayMs: 2_000 };
 
 /**
  * Open Library responses — only uncopyrightable facts are read.
- * `description` and cover URLs are deliberately never touched (see Adaptle.md section 3).
+ * `description` is deliberately never touched (see Adaptle.md section 3); Open Library
+ * covers are handled separately by the audited, cached `backfill-book-covers` fallback.
  */
 interface OpenLibraryEdition {
   title?: string;

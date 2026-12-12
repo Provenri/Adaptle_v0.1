@@ -64,6 +64,7 @@ export const Spacing = {
 } as const;
 
 export const BottomTabInset = Platform.select({ ios: 68, android: 72 }) ?? 0;
+export const TabCapsuleHeight = 56 + Spacing.two * 2 + 2;
 export const MaxContentWidth = 800;
 
 export const Depth = {

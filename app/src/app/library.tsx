@@ -31,7 +31,7 @@ export default function LibraryScreen() {
   const [recommendationIsbn, setRecommendationIsbn] = useState<string | null>(null);
   const [query, setQuery] = useState('');
   const [searchOpen, setSearchOpen] = useState(false);
-  const [viewMode, setViewMode] = useState<'list' | 'grid'>('list');
+  const [viewMode, setViewMode] = useState<'list' | 'grid'>('grid');
   const [listActionsIsbn, setListActionsIsbn] = useState<string | null>(null);
   const [practiceBook, setPracticeBook] = useState<{
     isbn13: string;
