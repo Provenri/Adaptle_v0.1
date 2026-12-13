@@ -13,7 +13,7 @@ import { LEGAL_CONFIG } from '@/lib/legal';
 import { useStandaloneBack } from '@/hooks/use-standalone-back';
 
 const CONTACT_EMAIL = LEGAL_CONFIG.contactEmail;
-const EFFECTIVE_DATE = '5 December 2026';
+const EFFECTIVE_DATE = '13 December 2026';
 
 export default function PrivacyPolicyScreen() {
   return <PrivacyPolicyContent onBack={useStandaloneBack()} />;
@@ -93,6 +93,14 @@ export function PrivacyPolicyContent({ onBack }: { onBack: () => void }) {
               searches are sent to the Adaptle backend to find existing catalogue adaptations. These
               searches are not forwarded to external book-search or AI providers and are not used
               for advertising. The app does not use a barcode scanner or camera.
+            </PolicyText>
+            <PolicyText>
+              <PolicyStrong>Surprise Library filters.</PolicyStrong> If you choose “In my library”
+              or “Not in my library” when requesting Surprise suggestions, the app sends the ISBN,
+              title, and author of each book in your Library to the Adaptle backend. The backend
+              compares ISBNs and normalized title and author identities with the catalogue to select
+              matching or non-matching suggestions. This information is used to apply the selected
+              filter and is not forwarded to external book-search or AI providers.
             </PolicyText>
             <PolicyText>
               <PolicyStrong>Technical data.</PolicyStrong> Backend and distribution services may
