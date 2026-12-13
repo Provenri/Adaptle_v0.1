@@ -2772,7 +2772,7 @@ describe('tab screens', () => {
     const screen = await render(<PrivacyPolicyScreen />, { wrapper: AppDataProvider });
 
     expect(screen.getByText('Privacy Policy')).toBeTruthy();
-    expect(screen.getByText(/Effective 5 December 2026/)).toBeTruthy();
+    expect(screen.getByText(/Effective 13 December 2026/)).toBeTruthy();
     expect(screen.getByText(/Like or Dislike selections/)).toBeTruthy();
     expect(screen.getByText(/movie recommendations/)).toBeTruthy();
     expect(screen.getByText(/receives book titles to search/)).toBeTruthy();
@@ -2780,7 +2780,12 @@ describe('tab screens', () => {
     expect(screen.getByText(/Wikimedia privacy policy/)).toBeTruthy();
     expect(screen.getByText(/Anthropic privacy/)).toBeTruthy();
     expect(screen.getByText(/does not use a barcode scanner or camera/)).toBeTruthy();
-    expect(screen.getByText(/not forwarded to external book-search or AI providers/)).toBeTruthy();
+    expect(
+      screen.getByText(/app sends the ISBN, title, and author of each book in your Library/)
+    ).toBeTruthy();
+    expect(
+      screen.getByText(/These searches are not forwarded to external book-search or AI providers/)
+    ).toBeTruthy();
     expect(screen.getByText(/MMKV uses browser local storage/)).toBeTruthy();
     expect(screen.getByText(/link includes the book.s ISBN/)).toBeTruthy();
     expect(screen.getByText(/date, score, round results, streak/)).toBeTruthy();

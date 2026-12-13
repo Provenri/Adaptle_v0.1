@@ -47,6 +47,13 @@ are not part of this rollout.
   without recording their values. Recheck before builds, and review the actual
   legal values with the operator before publication. Web export must receive
   production variables at export time, not only at deploy time.
+- For controlled Android testing against live production, the optional
+  `preview-production` build profile uses the EAS production environment while
+  retaining the preview app identity and internal distribution. It does not
+  create a Supabase branch or submit to Google Play. Keep the existing `preview`
+  profile on the preview environment; preview-production installs can create or
+  modify real production user data, so use a controlled test account and avoid
+  changing shared catalogue content.
 - Expo has a default Android keystore for `com.provenri.adaptle`; the latest checked
   production Android artifact is version `1.0.0`, version code `6`. Verify signing
   continuity and the next available version code before building.
