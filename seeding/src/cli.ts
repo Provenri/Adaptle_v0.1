@@ -86,6 +86,10 @@ Options:
   --refresh-isbndb-originals
                         backfill-book-covers: replace ISBNdb covers with cached originals
   --open-library-only   backfill-book-covers: try only Open Library for rows without a cover
+  --open-library-edition-isbn <isbn13>
+                        backfill-book-covers: use one exact Open Library edition
+                        for a refreshed catalogue cover (requires --catalogue,
+                        --isbn, and --refresh-covers)
   --retry-source-failures
                         generate-adaptation-comparisons: retry remembered source failures
   --isbn <isbn13>       Restrict metadata backfill to one ISBN-13
@@ -124,6 +128,7 @@ async function main() {
       "recent-release": { type: "boolean", default: false },
       "isbndb-only": { type: "boolean", default: false },
       "open-library-only": { type: "boolean", default: false },
+      "open-library-edition-isbn": { type: "string" },
       "refresh-isbndb-originals": { type: "boolean", default: false },
       "retry-source-failures": { type: "boolean", default: false },
       "one-sided": { type: "boolean", default: false },
@@ -266,6 +271,7 @@ async function main() {
         recentRelease: values["recent-release"],
         isbnDbOnly: values["isbndb-only"],
         openLibraryOnly: values["open-library-only"],
+        openLibraryEditionIsbn: values["open-library-edition-isbn"],
         refreshIsbnDbOriginals: values["refresh-isbndb-originals"],
         targetCovers,
       });
