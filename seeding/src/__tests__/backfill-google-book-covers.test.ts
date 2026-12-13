@@ -409,6 +409,111 @@ describe("Google Books cover backfill", () => {
     ]);
   });
 
+  it("uses only the explicitly selected Open Library edition ISBN", async () => {
+    const sourceIsbn13 = "9780451489821";
+    const imageBytes = await noisyCoverBytes();
+    const requests: string[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: Parameters<typeof fetch>[0]) => {
+        const url = String(input);
+        requests.push(url);
+        if (url.endsWith(`/isbn/${sourceIsbn13}.json`)) {
+          return Response.json({
+            covers: [8829380],
+            isbn_13: [sourceIsbn13],
+            publishers: ["Berkley"],
+          });
+        }
+        if (url.startsWith("https://covers.openlibrary.org/b/id/8829380-L.jpg")) {
+          return new Response(imageBytes, {
+            status: 200,
+            headers: { "content-type": "image/jpeg" },
+          });
+        }
+        return new Response(`Unexpected request: ${url}`, { status: 400 });
+      }) as typeof fetch,
+    );
+
+    const covers = await resolveOpenLibraryCovers(
+      {
+        isbn13: "9780307934581",
+        book_title: "Clear and Present Danger",
+        author: "Tom Clancy",
+      },
+      "https://project.supabase.co",
+      sourceIsbn13,
+    );
+
+    expect(requests).toContain(
+      `https://openlibrary.org/isbn/${sourceIsbn13}.json`,
+    );
+    expect(requests.some((url) => url.includes("/search.json"))).toBe(false);
+    expect(
+      covers.map(({ variant, sourceIsbn13: source }) => ({ variant, source })),
+    ).toEqual([
+      { variant: "cover_id:8829380", source: "9780451489821" },
+    ]);
+  });
+
+  it("preserves the current cover if the selected Open Library edition has no cover", async () => {
+    const patchBodies: unknown[] = [];
+    const existingCover = {
+      isbn13: "9780307934581",
+      book_title: "Clear and Present Danger",
+      author: "Tom Clancy",
+      book_cover_url: "https://project.supabase.co/old-cover.webp",
+      book_cover_storage_path: "9780307934581/old-cover.webp",
+      book_cover_provider: "ISBNDB",
+      google_books_cover_url: null,
+    };
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(
+        async (
+          input: Parameters<typeof fetch>[0],
+          init?: Parameters<typeof fetch>[1],
+        ) => {
+          const url = String(input);
+          if (url.includes("/rest/v1/catalog_items?")) {
+            if (init?.method === "PATCH") patchBodies.push(init.body);
+            return Response.json([existingCover]);
+          }
+          if (url.includes("/rest/v1/google_books_cover_overrides")) {
+            return Response.json([]);
+          }
+          if (url.endsWith("/isbn/9780451489821.json")) {
+            return Response.json({
+              covers: [],
+              isbn_13: ["9780451489821"],
+            });
+          }
+          return new Response(`Unexpected request: ${url}`, { status: 400 });
+        },
+      ) as typeof fetch,
+    );
+
+    await backfillGoogleBookCovers({
+      apply: true,
+      isbn13: "9780307934581",
+      catalogue: true,
+      refresh: true,
+      openLibraryEditionIsbn: "9780451489821",
+      reportName: TEST_SEEDING_REPORT,
+    });
+
+    expect(patchBodies).toEqual([]);
+    const report = JSON.parse(
+      readFileSync(checkpointPath(TEST_SEEDING_REPORT), "utf8"),
+    );
+    expect(report.blocked).toEqual([
+      expect.objectContaining({
+        isbn13: "9780307934581",
+        reason: expect.stringContaining("existing cover preserved"),
+      }),
+    ]);
+  });
+
   it("does not patch a cover when both provider paths are rejected", async () => {
     const imageBytes = await noisyCoverBytes();
     const patchBodies: unknown[] = [];
@@ -448,6 +553,17 @@ describe("Google Books cover backfill", () => {
         targetCovers: 1,
       }),
     ).rejects.toThrow(/requires --apply/);
+  });
+
+  it("requires a single refreshed catalogue row for a source-edition override", async () => {
+    await expect(
+      backfillGoogleBookCovers({
+        apply: false,
+        catalogue: true,
+        refresh: true,
+        openLibraryEditionIsbn: "9780451489821",
+      }),
+    ).rejects.toThrow(/requires a valid ISBN-13/);
   });
 
   it("requires catalogue scope for recent-release cover selection", async () => {
