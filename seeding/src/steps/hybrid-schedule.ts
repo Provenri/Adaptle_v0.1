@@ -48,7 +48,7 @@ export async function buildHybridSchedule(options: {
     await applyReviewedSchedule(baseUrl, serviceKey);
     return;
   }
-  const headers = { apikey: serviceKey, Authorization: `Bearer ${serviceKey}` };
+  const headers = { apikey: serviceKey };
   const books =
     (await fetchJson<CatalogBook[]>(
       `${baseUrl}/rest/v1/catalog_items?select=isbn13,book_title,author,genre,release_year,scheduled_date&tmdb_id=not.is.null&premise_short=not.is.null&premise_decoys=not.is.null&premise_keywords=not.is.null`,
@@ -127,7 +127,6 @@ export async function buildHybridSchedule(options: {
     }
     const headers = {
       apikey: serviceKey,
-      Authorization: `Bearer ${serviceKey}`,
     };
     const today = currentPuzzleDate();
     const futureBooks =
@@ -472,7 +471,6 @@ async function patchRow(
     method: "PATCH",
     headers: {
       apikey: serviceKey,
-      Authorization: `Bearer ${serviceKey}`,
       Prefer: "return=minimal",
     },
     body,

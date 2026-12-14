@@ -22,7 +22,7 @@ export async function rebalanceThreads(options: {
 }): Promise<void> {
   const baseUrl = requireEnv('SUPABASE_URL').replace(/\/$/, '');
   const serviceKey = requireEnv('SUPABASE_SERVICE_ROLE_KEY');
-  const headers = { apikey: serviceKey, Authorization: `Bearer ${serviceKey}` };
+  const headers = { apikey: serviceKey };
   const books =
     (await fetchJson<BookDate[]>(
       `${baseUrl}/rest/v1/catalog_items?select=isbn13,scheduled_date`,

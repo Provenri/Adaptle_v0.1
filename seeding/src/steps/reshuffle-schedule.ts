@@ -31,7 +31,6 @@ export async function reshuffleSchedule(options: {
   const serviceKey = requireEnv('SUPABASE_SERVICE_ROLE_KEY');
   const headers = {
     apikey: serviceKey,
-    Authorization: `Bearer ${serviceKey}`,
   };
   const books =
     (await fetchJson<ScheduledBook[]>(

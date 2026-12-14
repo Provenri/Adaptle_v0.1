@@ -497,10 +497,7 @@ function coverSelect(includeIsbn = true): string {
 }
 
 function serviceHeaders(serviceKey: string): Record<string, string> {
-  return {
-    apikey: serviceKey,
-    Authorization: `Bearer ${serviceKey}`,
-  };
+  return { apikey: serviceKey };
 }
 
 function buildResult(

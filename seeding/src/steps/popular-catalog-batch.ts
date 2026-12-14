@@ -142,8 +142,5 @@ function toCatalogRow(book: HintedBook): Record<string, unknown> {
 }
 
 function serviceHeaders(serviceKey: string): Record<string, string> {
-  return {
-    apikey: serviceKey,
-    Authorization: `Bearer ${serviceKey}`,
-  };
+  return { apikey: serviceKey };
 }

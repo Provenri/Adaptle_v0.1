@@ -99,7 +99,7 @@ export async function backfillPremisePuzzles(options: {
   const baseUrl = requireEnv("SUPABASE_URL").replace(/\/$/, "");
   const serviceKey = requireEnv("SUPABASE_SERVICE_ROLE_KEY");
   const limit = options.limit ?? 500;
-  const headers = { apikey: serviceKey, Authorization: `Bearer ${serviceKey}` };
+  const headers = { apikey: serviceKey };
   const missingFilter = options.refreshDecoys
     ? ""
     : "or=(story_premise.is.null,premise_short.is.null,premise_decoys.is.null,premise_keywords.is.null)&";

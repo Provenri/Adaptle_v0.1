@@ -518,7 +518,6 @@ async function applyCatalogBatch(
       method: "POST",
       headers: {
         apikey: serviceKey,
-        Authorization: `Bearer ${serviceKey}`,
         Prefer: "resolution=ignore-duplicates,return=minimal",
       },
       body: books.slice(index, index + 100).map((book) => ({
@@ -567,7 +566,6 @@ async function readProductionRows(baseUrl: string, serviceKey: string) {
         {
           headers: {
             apikey: serviceKey,
-            Authorization: `Bearer ${serviceKey}`,
           },
         },
       )) ?? [];

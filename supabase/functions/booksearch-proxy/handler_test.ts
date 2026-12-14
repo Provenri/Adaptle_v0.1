@@ -61,6 +61,22 @@ Deno.test('search matches book, author and film within the all-catalogue Find vi
   });
 });
 
+Deno.test('server secret key can invoke the function without a bearer token', async () => {
+  await withFetch((input, init) => {
+    assertEquals(new URL(input.toString()).pathname, '/rest/v1/find_catalogue_adaptations');
+    assertEquals(new Headers(init?.headers).get('apikey'), service.serviceKey);
+    assertEquals(new Headers(init?.headers).get('Authorization'), null);
+    return Promise.resolve(Response.json([row]));
+  }, async () => {
+    const response = await createBookSearchHandler(service)(
+      new Request('https://edge.invalid?action=search&q=Blade+Runner', {
+        headers: { apikey: service.serviceKey },
+      }),
+    );
+    assertEquals(response.status, 200);
+  });
+});
+
 Deno.test('a catalogue miss stays empty and never calls external sources or generation', async () => {
   let calls = 0;
   await withFetch((input) => {

@@ -1005,10 +1005,7 @@ async function readLibraryRows(
 }
 
 function serviceHeaders(serviceKey: string): Record<string, string> {
-  return {
-    apikey: serviceKey,
-    Authorization: `Bearer ${serviceKey}`,
-  };
+  return { apikey: serviceKey };
 }
 
 async function patchCatalogCover(
@@ -1401,7 +1398,6 @@ async function uploadCachedCover(
       method: "PUT",
       headers: {
         apikey: serviceKey,
-        Authorization: `Bearer ${serviceKey}`,
         "Content-Type": "image/webp",
         "x-upsert": "false",
         "cache-control": "public, max-age=31536000, immutable",
@@ -1428,7 +1424,6 @@ async function deleteSupabaseCover(
       method: "DELETE",
       headers: {
         apikey: serviceKey,
-        Authorization: `Bearer ${serviceKey}`,
       },
     },
   );

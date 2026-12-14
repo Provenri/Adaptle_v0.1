@@ -123,7 +123,6 @@ export async function backfillPopularCastAvatars(options: {
             method: "PATCH",
             headers: {
               apikey: serviceKey,
-              Authorization: `Bearer ${serviceKey}`,
               "Content-Type": "application/json",
               Prefer: "return=minimal",
             },
@@ -167,7 +166,6 @@ async function readPopularRows(
 ): Promise<PopularRow[]> {
   const headers = {
     apikey: serviceKey,
-    Authorization: `Bearer ${serviceKey}`,
   };
   try {
     return (
@@ -220,7 +218,6 @@ async function readCatalogRow(
       {
         headers: {
           apikey: serviceKey,
-          Authorization: `Bearer ${serviceKey}`,
         },
       },
     )) ?? []
@@ -243,7 +240,6 @@ async function readCatalogRows(
       {
         headers: {
           apikey: serviceKey,
-          Authorization: `Bearer ${serviceKey}`,
         },
       },
     )) ?? []
@@ -261,7 +257,6 @@ async function readPlayableCatalogueRows(
       {
         headers: {
           apikey: serviceKey,
-          Authorization: `Bearer ${serviceKey}`,
         },
       },
     )) ?? []
@@ -288,7 +283,6 @@ async function readLibraryRows(
       {
         headers: {
           apikey: serviceKey,
-          Authorization: `Bearer ${serviceKey}`,
         },
       },
     )) ?? [];

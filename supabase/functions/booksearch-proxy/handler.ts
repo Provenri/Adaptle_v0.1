@@ -45,12 +45,16 @@ export function createBookSearchHandler(service?: Service) {
       return errorResponse('Method not allowed', 405);
     }
     const bearer = request.headers.get('Authorization');
-    if (!bearer) return errorResponse('A signed-in session is required', 401);
     try {
       const supabaseUrl = service?.supabaseUrl ?? Deno.env.get('SUPABASE_URL');
       const serviceKey = service?.serviceKey ?? Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
       if (!supabaseUrl || !serviceKey) throw new Error('Supabase is not configured');
-      const headers = { apikey: serviceKey, Authorization: bearer };
+      const isServiceRequest = request.headers.get('apikey') === serviceKey;
+      if (!bearer && !isServiceRequest) {
+        return errorResponse('A signed-in session or server key is required', 401);
+      }
+      const headers: Record<string, string> = { apikey: serviceKey };
+      if (bearer && !isServiceRequest) headers.Authorization = bearer;
       const catalogUrl = (findScope = true) => {
         const view = findScope ? 'find_catalogue_adaptations' : 'discoverable_adaptations';
         const url = new URL(`${supabaseUrl}/rest/v1/${view}`);

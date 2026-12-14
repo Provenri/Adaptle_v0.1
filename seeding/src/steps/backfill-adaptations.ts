@@ -88,7 +88,7 @@ async function resolveViaBooksearch(
   });
   const serviceKey = requireEnv('SUPABASE_SERVICE_ROLE_KEY');
   const response = await fetch(`${baseUrl}/functions/v1/booksearch-proxy?${params}`, {
-    headers: { apikey: serviceKey, Authorization: `Bearer ${serviceKey}` },
+    headers: { apikey: serviceKey },
   });
   if (!response.ok) return null;
   const result = (await response.json()) as { items?: unknown[] };
@@ -140,7 +140,6 @@ async function request<T>(
     method,
     headers: {
       apikey: serviceKey,
-      Authorization: `Bearer ${serviceKey}`,
       'Content-Type': 'application/json',
       Prefer: 'return=representation',
     },

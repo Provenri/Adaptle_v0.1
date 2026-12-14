@@ -192,7 +192,6 @@ async function upsert(
       method: "POST",
       headers: {
         apikey: serviceKey,
-        Authorization: `Bearer ${serviceKey}`,
         Prefer: "resolution=merge-duplicates,return=minimal",
       },
       body: rows.slice(i, i + BATCH),

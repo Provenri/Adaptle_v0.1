@@ -115,8 +115,5 @@ export function encodeObjectPath(path: string): string {
 }
 
 function serviceHeaders(serviceKey: string): Record<string, string> {
-  return {
-    apikey: serviceKey,
-    Authorization: `Bearer ${serviceKey}`,
-  };
+  return { apikey: serviceKey };
 }

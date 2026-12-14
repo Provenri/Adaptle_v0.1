@@ -425,12 +425,12 @@ export async function generateAdaptationComparisons(options: {
       : "";
   const catalogueBooks = await fetchJson<CatalogComparisonSource[]>(
     `${baseUrl}/rest/v1/catalog_items?select=isbn13,book_title,author,movie_title,release_year,tmdb_id&tmdb_id=not.is.null&movie_title=not.is.null${filter}&limit=1000`,
-    { headers: { apikey: serviceKey, Authorization: `Bearer ${serviceKey}` } },
+    { headers: { apikey: serviceKey } },
   );
   if (!catalogueBooks?.length) throw new Error("No adapted catalogue books matched the comparison request.");
   const existingRows = await fetchJson<Array<{ isbn13: string }>>(
     `${baseUrl}/rest/v1/adaptation_comparisons?select=isbn13`,
-    { headers: { apikey: serviceKey, Authorization: `Bearer ${serviceKey}` } },
+    { headers: { apikey: serviceKey } },
   );
   const existingIsbns = new Set((existingRows ?? []).map((row) => row.isbn13));
   const rememberedSourceFailures = readSourceFailures();
@@ -585,7 +585,6 @@ export async function uploadApprovedAdaptationComparisons(options: {
       method: "POST",
       headers: {
         apikey: serviceKey,
-        Authorization: `Bearer ${serviceKey}`,
         Prefer: "resolution=merge-duplicates,return=minimal",
       },
       body: approved.map((item) => ({

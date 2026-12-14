@@ -98,7 +98,7 @@ export async function generateScheduleThreads(options: {
     throw new Error("Cannot regenerate threads after schedule apply.");
   const baseUrl = requireEnv("SUPABASE_URL").replace(/\/$/, "");
   const serviceKey = requireEnv("SUPABASE_SERVICE_ROLE_KEY");
-  const headers = { apikey: serviceKey, Authorization: `Bearer ${serviceKey}` };
+  const headers = { apikey: serviceKey };
   const missingDays = report.plan.days
     .filter((day) => !day.thread)
     .slice(0, options.limit);
