@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { writeFileSync } from "node:fs";
-import { requireEnv } from "../lib/env.js";
+import { optionalEnv, requireEnv } from "../lib/env.js";
 import { fetchJson, sleep } from "../lib/http.js";
 import { checkpointPath, writeCheckpoint } from "../lib/checkpoint.js";
 import {
@@ -16,13 +16,16 @@ import {
   type CoverAuditAssessment,
 } from "./audit-book-covers.js";
 import sharp from "sharp";
+import { z } from "zod";
 
 const GOOGLE_BOOKS_BASE = "https://www.googleapis.com/books/v1/volumes";
 const ISBNDB_BASE = "https://api2.isbndb.com";
 const OPEN_LIBRARY_BASE = "https://openlibrary.org";
 const OPEN_LIBRARY_COVERS_BASE = "https://covers.openlibrary.org";
+const HARDCOVER_API = "https://api.hardcover.app/v1/graphql";
 const OPEN_LIBRARY_REQUEST_DELAY_MS = 1_000;
 const OPEN_LIBRARY_MAX_COVER_CANDIDATES = 3;
+const HARDCOVER_REQUEST_DELAY_MS = 1_050;
 const REQUEST_DELAY_MS = 250;
 const ISBNDB_REQUEST_DELAY_MS = 1_050;
 const ISBNDB_BULK_SIZE = 100;
@@ -155,6 +158,35 @@ type OpenLibrarySearchResponse = {
     cover_edition_key?: string;
   }[];
 };
+
+const HardcoverImageSchema = z.object({
+  id: z.union([z.number().int().positive(), z.string().regex(/^[1-9]\d*$/)]),
+  url: z.string().nullable(),
+});
+const HardcoverResponseSchema = z.object({
+  errors: z.array(z.unknown()).optional(),
+  data: z
+    .object({
+      editions: z.array(
+        z.object({
+          id: z.number().int().positive(),
+          isbn_13: z.string().nullable(),
+          title: z.string().nullable(),
+          subtitle: z.string().nullable(),
+          publisher: z.object({ name: z.string().nullable() }).nullable(),
+          image: HardcoverImageSchema.nullable(),
+          images: z.array(HardcoverImageSchema),
+          book: z.object({
+            title: z.string(),
+            contributions: z.array(
+              z.object({ author: z.object({ name: z.string() }).nullable() }),
+            ),
+          }),
+        }),
+      ),
+    })
+    .optional(),
+});
 
 export function googleBooksCoverAtZoom(
   response: GoogleBooksResponse,
@@ -293,6 +325,20 @@ export async function backfillGoogleBookCovers(options: {
   const serviceKey = requireEnv("SUPABASE_SERVICE_ROLE_KEY");
   const apiKey = openLibraryOnly ? "" : requireEnv("GOOGLE_BOOKS_API_KEY");
   const isbnDbApiKey = openLibraryOnly ? "" : requireEnv("ISBNDB_API_KEY");
+  const hardcoverApiKey =
+    options.isbnDbOnly || openLibraryOnly || options.refreshIsbnDbOriginals
+      ? ""
+      : optionalEnv("HARDCOVER_API_KEY", "").trim();
+  if (
+    !hardcoverApiKey &&
+    !options.isbnDbOnly &&
+    !openLibraryOnly &&
+    !options.refreshIsbnDbOriginals
+  ) {
+    console.log(
+      "Hardcover cover fallback skipped: HARDCOVER_API_KEY is not configured.",
+    );
+  }
   const missingOnly =
     options.isbnDbOnly ||
     (options.openLibraryOnly && !options.openLibraryEditionIsbn);
@@ -337,6 +383,7 @@ export async function backfillGoogleBookCovers(options: {
   let googleQuotaLimited = false;
   let isbnDbQuotaLimited = Boolean(openLibraryOnly);
   let openLibraryQuotaLimited = false;
+  let hardcoverQuotaLimited = false;
   const isbnDbExactBooks = new Map<string, IsbnDbBook>();
   if (rows.length > 0 && !openLibraryOnly) {
     try {
@@ -386,7 +433,13 @@ export async function backfillGoogleBookCovers(options: {
     const googleExhausted =
       googleQuotaLimited || options.isbnDbOnly || openLibraryOnly;
     const openLibraryExhausted = openLibraryQuotaLimited || options.isbnDbOnly;
-    if (isbnDbQuotaLimited && googleExhausted && openLibraryExhausted) break;
+    const hardcoverExhausted = !hardcoverApiKey || hardcoverQuotaLimited;
+    if (
+      isbnDbQuotaLimited &&
+      googleExhausted &&
+      openLibraryExhausted &&
+      hardcoverExhausted
+    ) break;
     report.processed++;
     try {
       let cover: ResolvedCover | null = null;
@@ -561,6 +614,35 @@ export async function backfillGoogleBookCovers(options: {
           else throw error;
         }
       }
+      if (!cover && hardcoverApiKey && !auditUnavailable) {
+        if (hardcoverQuotaLimited) {
+          report.failed.push({
+            isbn13: row.isbn13,
+            bookTitle: row.book_title,
+            error: "Hardcover request failed (429)",
+          });
+          continue;
+        }
+        try {
+          for (const candidate of await resolveHardcoverCovers(
+            row,
+            baseUrl,
+            hardcoverApiKey,
+          )) {
+            cover = await auditCandidate(candidate);
+            if (cover || auditUnavailable) break;
+          }
+        } catch (error) {
+          if (!isQuotaError(error)) throw error;
+          hardcoverQuotaLimited = true;
+          report.failed.push({
+            isbn13: row.isbn13,
+            bookTitle: row.book_title,
+            error: "Hardcover request failed (429)",
+          });
+          continue;
+        }
+      }
       if (!cover) {
         if (auditUnavailable) continue;
         if (auditBlocked) {
@@ -639,6 +721,7 @@ export async function backfillGoogleBookCovers(options: {
   report.quotaLimited =
     googleQuotaLimited ||
     openLibraryQuotaLimited ||
+    hardcoverQuotaLimited ||
     (isbnDbQuotaLimited && !openLibraryOnly);
   report.targetApplied =
     options.targetCovers === undefined ? 0 : report.updated.length;
@@ -650,7 +733,10 @@ export async function backfillGoogleBookCovers(options: {
     !report.targetReached
   ) {
     report.targetShortfallReason =
-      isbnDbQuotaLimited && googleQuotaLimited && openLibraryQuotaLimited
+      isbnDbQuotaLimited &&
+      googleQuotaLimited &&
+      openLibraryQuotaLimited &&
+      (!hardcoverApiKey || hardcoverQuotaLimited)
         ? "All cover providers were quota-limited"
         : "Candidate scan exhausted before the target was reached";
   }
@@ -851,8 +937,11 @@ export async function backfillBookCoverPublishers(options: {
     applied: options.apply,
   };
   for (const row of rows) {
-    // Open Library publishers are verified against the cover's own edition at selection time.
-    if (row.book_cover_provider === "OPEN_LIBRARY") continue;
+    // Edition publishers are verified when their covers are selected.
+    if (
+      row.book_cover_provider === "OPEN_LIBRARY" ||
+      row.book_cover_provider === "HARDCOVER"
+    ) continue;
     try {
       let publisher: string | null = null;
       if (row.book_cover_provider === "ISBNDB") {
@@ -1316,6 +1405,125 @@ export async function resolveOpenLibraryCovers(
   return covers;
 }
 
+let lastHardcoverRequestAt = 0;
+
+export async function resolveHardcoverCovers(
+  row: Pick<CatalogBook, "isbn13" | "book_title" | "author">,
+  baseUrl: string,
+  apiKey: string,
+): Promise<ResolvedCover[]> {
+  const wait = lastHardcoverRequestAt + HARDCOVER_REQUEST_DELAY_MS - Date.now();
+  if (wait > 0) await sleep(wait);
+  lastHardcoverRequestAt = Date.now();
+  const response = await fetchJson<unknown>(HARDCOVER_API, {
+    method: "POST",
+    headers: {
+      Authorization: apiKey.startsWith("Bearer ") ? apiKey : `Bearer ${apiKey}`,
+    },
+    body: {
+      query: `query CoverByIsbn($isbn: String!) {
+        editions(where: {isbn_13: {_eq: $isbn}}, limit: 10) {
+          id isbn_13 title subtitle publisher { name }
+          image { id url } images { id url }
+          book { title contributions { author { name } } }
+        }
+      }`,
+      variables: { isbn: row.isbn13 },
+    },
+    retries: 0,
+  });
+  const parsed = HardcoverResponseSchema.safeParse(response);
+  if (!parsed.success || parsed.data.errors?.length || !parsed.data.data) {
+    throw new Error("Hardcover GraphQL request failed");
+  }
+
+  const expectedTitle = normalizeIdentity(row.book_title);
+  const expectedAuthor = normalizeIdentity(row.author);
+  const seen = new Set<string>();
+  const covers: ResolvedCover[] = [];
+  let missingImage = false;
+  for (const edition of parsed.data.data.editions) {
+    const titles = [
+      edition.book.title,
+      edition.title ?? "",
+      [edition.title, edition.subtitle].filter(Boolean).join(" "),
+    ];
+    const authors = edition.book.contributions
+      .map((contribution) => contribution.author?.name ?? "")
+      .join(" ");
+    if (
+      edition.isbn_13 !== row.isbn13 ||
+      !expectedTitle ||
+      !expectedAuthor ||
+      !titles.some((title) => normalizeIdentity(title) === expectedTitle) ||
+      !normalizeIdentity(authors).includes(expectedAuthor)
+    ) {
+      continue;
+    }
+    for (const image of [edition.image, ...edition.images]) {
+      if (!image?.url || seen.has(image.url)) continue;
+      seen.add(image.url);
+      if (!URL.canParse(image.url)) {
+        throw new Error("Hardcover image URL is invalid");
+      }
+      const url = new URL(image.url);
+      if (
+        url.protocol !== "https:" ||
+        url.hostname !== "assets.hardcover.app"
+      ) {
+        throw new Error("Hardcover image URL is not an approved HTTPS host");
+      }
+      let imageResponse: Response;
+      try {
+        imageResponse = await fetch(url, {
+          headers: { "User-Agent": "AdaptleSeeder/0.1" },
+          redirect: "error",
+        });
+      } catch (error) {
+        throw new Error("Hardcover image request failed", { cause: error });
+      }
+      if (imageResponse.status === 404) {
+        missingImage = true;
+        continue;
+      }
+      if (!imageResponse.ok) {
+        throw new Error(
+          `Hardcover image request failed (HTTP ${imageResponse.status})`,
+        );
+      }
+      if (!imageResponse.headers.get("content-type")?.startsWith("image/")) {
+        continue;
+      }
+      const contentLength = Number(imageResponse.headers.get("content-length"));
+      if (contentLength > 10 * 1024 * 1024) continue;
+      const bytes = new Uint8Array(await imageResponse.arrayBuffer());
+      const optimized = await optimizeCoverBytes(bytes);
+      if (!optimized) continue;
+      const storagePath =
+        `${row.isbn13}/hardcover-${edition.id}-${optimized.contentHash.slice(0, 16)}.webp`;
+      covers.push({
+        url: `${baseUrl}/storage/v1/object/public/book-covers/${encodeObjectPath(storagePath)}`,
+        volumeId: null,
+        sourceIsbn13: row.isbn13,
+        variant: `edition_id:${edition.id}:image_id:${image.id}`,
+        provider: "HARDCOVER",
+        publisher: normalizeAttribution(edition.publisher?.name ?? undefined),
+        width: optimized.width,
+        height: optimized.height,
+        storagePath,
+        contentHash: optimized.contentHash,
+        byteSize: optimized.byteSize,
+        imageBytes: optimized.bytes,
+      });
+      if (covers.length >= 3) return covers;
+    }
+  }
+  if (!covers.length && missingImage) {
+    throw new Error("Hardcover image request failed (HTTP 404)");
+  }
+  return covers;
+}
+
 async function downloadAndOptimizeOriginal(
   signedUrl: string,
 ): Promise<{
@@ -1332,45 +1540,55 @@ async function downloadAndOptimizeOriginal(
     const contentType = response.headers.get("content-type");
     if (!response.ok || !contentType?.startsWith("image/")) return null;
     const bytes = new Uint8Array(await response.arrayBuffer());
-    if (bytes.byteLength > 10 * 1024 * 1024) return null;
-    const original = sharp(bytes);
-    const metadata = await original.metadata();
-    if (
-      !metadata.width ||
-      !metadata.height ||
-      metadata.width < 250 ||
-      metadata.height / metadata.width < 1.25 ||
-      metadata.height / metadata.width > 2.1
-    ) {
-      return null;
-    }
-    const stats = await original.resize(64, 96, { fit: "inside" }).stats();
-    const channels = stats.channels.slice(0, 3);
-    if (
-      channels.every((channel) => channel.mean >= 240) ||
-      channels.every((channel) => channel.stdev <= 28)
-    ) {
-      return null;
-    }
-    const optimized = await sharp(bytes)
-      .rotate()
-      .resize(600, 900, { fit: "inside", withoutEnlargement: true })
-      .webp({ quality: 82 })
-      .toBuffer();
-    const output = await sharp(optimized).metadata();
-    if (!output.width || !output.height || optimized.byteLength > 1024 * 1024) {
-      return null;
-    }
-    return {
-      bytes: optimized,
-      contentHash: createHash("sha256").update(optimized).digest("hex"),
-      byteSize: optimized.byteLength,
-      width: output.width,
-      height: output.height,
-    };
+    return await optimizeCoverBytes(bytes);
   } catch {
     return null;
   }
+}
+
+async function optimizeCoverBytes(bytes: Uint8Array): Promise<{
+  bytes: Uint8Array;
+  contentHash: string;
+  byteSize: number;
+  width: number;
+  height: number;
+} | null> {
+  if (bytes.byteLength > 10 * 1024 * 1024) return null;
+  const original = sharp(bytes);
+  const metadata = await original.metadata();
+  if (
+    !metadata.width ||
+    !metadata.height ||
+    metadata.width < 250 ||
+    metadata.height / metadata.width < 1.25 ||
+    metadata.height / metadata.width > 2.1
+  ) {
+    return null;
+  }
+  const stats = await original.resize(64, 96, { fit: "inside" }).stats();
+  const channels = stats.channels.slice(0, 3);
+  if (
+    channels.every((channel) => channel.mean >= 240) ||
+    channels.every((channel) => channel.stdev <= 28)
+  ) {
+    return null;
+  }
+  const optimized = await sharp(bytes)
+    .rotate()
+    .resize(600, 900, { fit: "inside", withoutEnlargement: true })
+    .webp({ quality: 82 })
+    .toBuffer();
+  const output = await sharp(optimized).metadata();
+  if (!output.width || !output.height || optimized.byteLength > 1024 * 1024) {
+    return null;
+  }
+  return {
+    bytes: optimized,
+    contentHash: createHash("sha256").update(optimized).digest("hex"),
+    byteSize: optimized.byteLength,
+    width: output.width,
+    height: output.height,
+  };
 }
 
 function encodeObjectPath(path: string): string {
@@ -1530,6 +1748,9 @@ async function readCoverOverrides(
 function coverLookupError(error: unknown): string {
   const message = error instanceof Error ? error.message : String(error);
   const status = message.match(/HTTP (\d{3})/)?.[1];
+  if (message.includes("Hardcover") || message.includes("hardcover.app")) {
+    return status ? `Hardcover request failed (${status})` : "Hardcover request failed";
+  }
   if (message.includes("ISBNdb")) {
     return status ? `ISBNdb request failed (${status})` : "ISBNdb request failed";
   }

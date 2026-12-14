@@ -1,11 +1,12 @@
 import { randomBytes } from "node:crypto";
 import { readFileSync, rmSync } from "node:fs";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import sharp from "sharp";
 
 import { checkpointPath } from "../lib/checkpoint.js";
 import {
   backfillGoogleBookCovers,
+  backfillBookCoverPublishers,
   auditResolvedCover,
   googleBooksCoverAtZoom,
   googleBooksCoverCandidates,
@@ -13,13 +14,24 @@ import {
   chunkIsbn13s,
   catalogueCoverSelection,
   reportableCover,
+  resolveHardcoverCovers,
   resolveOpenLibraryCovers,
 } from "../steps/backfill-google-book-covers.js";
 
 const TEST_SEEDING_REPORT = "book-cover-seeding-audit-test";
 
+beforeEach(() => {
+  vi.stubEnv("SUPABASE_ENV", "");
+  vi.stubEnv("SUPABASE_URL", "https://project.supabase.co");
+  vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", "test-service-key");
+  vi.stubEnv("GOOGLE_BOOKS_API_KEY", "test-google-key");
+  vi.stubEnv("ISBNDB_API_KEY", "test-isbndb-key");
+  vi.stubEnv("HARDCOVER_API_KEY", "");
+});
+
 afterEach(() => {
   vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
   cleanupSeedingAuditReports();
 });
 
@@ -290,6 +302,7 @@ describe("Google Books cover backfill", () => {
   });
 
   it("falls through to a cached Open Library cover with its edition publisher", async () => {
+    vi.stubEnv("HARDCOVER_API_KEY", "test-token");
     const imageBytes = await noisyCoverBytes();
     const patchBodies: unknown[] = [];
     const fetchMock = createCoverBackfillFetch(
@@ -332,6 +345,214 @@ describe("Google Books cover backfill", () => {
           init?.method === "PUT",
       ),
     ).toBe(true);
+    expect(
+      vi.mocked(fetchMock).mock.calls.some(([input]) =>
+        String(input).includes("api.hardcover.app"),
+      ),
+    ).toBe(false);
+  });
+
+  it("uses Hardcover only after earlier providers fail and stores its edition publisher", async () => {
+    vi.stubEnv("HARDCOVER_API_KEY", "test-token");
+    const imageBytes = await noisyCoverBytes();
+    const patchBodies: unknown[] = [];
+    const earlier = createCoverBackfillFetch(
+      imageBytes, patchBodies, false, 1, false, true,
+    );
+    const fetchMock = vi.fn(
+      async (input: Parameters<typeof fetch>[0], init?: RequestInit) => {
+        const url = String(input);
+        if (url === "https://api.hardcover.app/v1/graphql") {
+          expect(init?.headers).toMatchObject({ Authorization: "Bearer test-token" });
+          expect(JSON.parse(String(init?.body)).variables).toEqual({
+            isbn: "9780000000001",
+          });
+          return Response.json({ data: { editions: [hardcoverEdition()] } });
+        }
+        if (url === "https://assets.hardcover.app/test.jpg") {
+          return new Response(imageBytes, {
+            headers: { "content-type": "image/jpeg" },
+          });
+        }
+        return earlier(input, init);
+      },
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    const completeJson = vi
+      .fn()
+      .mockResolvedValueOnce(userPhotoAssessment())
+      .mockResolvedValueOnce(userPhotoAssessment())
+      .mockResolvedValueOnce(publisherCoverAssessment());
+
+    await backfillGoogleBookCovers({
+      apply: true,
+      isbn13: "9780000000001",
+      catalogue: true,
+      coverAuditClient: { model: "test-model", completeJson },
+      reportName: TEST_SEEDING_REPORT,
+    });
+
+    const requests = fetchMock.mock.calls.map(([input]) => String(input));
+    expect(
+      requests.findIndex((url) => url.includes("api.hardcover.app")),
+    ).toBeGreaterThan(
+      requests.findIndex((url) => url.includes("covers.openlibrary.org")),
+    );
+    expect(patchBodies).toEqual([
+      expect.objectContaining({
+        book_cover_provider: "HARDCOVER",
+        book_cover_publisher: "Hardcover Edition Press",
+        book_cover_source_variant: "edition_id:123:image_id:456",
+        book_cover_storage_path: expect.stringMatching(
+          /^9780000000001\/hardcover-123-[0-9a-f]{16}\.webp$/,
+        ),
+      }),
+    ]);
+    expect(
+      requests.some((url) => url.includes("/storage/v1/object/book-covers/")),
+    ).toBe(true);
+    expect(completeJson).toHaveBeenCalledTimes(3);
+  });
+
+  it("ignores Hardcover editions with a mismatched ISBN, title, or author", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({
+      data: {
+        editions: [
+          { ...hardcoverEdition(), isbn_13: "9780000000002" },
+          {
+            ...hardcoverEdition(),
+            title: "Wrong Book",
+            book: {
+              title: "Wrong Book",
+              contributions: [{ author: { name: "Example Author 1" } }],
+            },
+          },
+          {
+            ...hardcoverEdition(),
+            book: {
+              title: "Example Book 1",
+              contributions: [{ author: { name: "Wrong Author" } }],
+            },
+          },
+        ],
+      },
+    })));
+
+    await expect(resolveHardcoverCovers(
+      { isbn13: "9780000000001", book_title: "Example Book 1", author: "Example Author 1" },
+      "https://project.supabase.co",
+      "test-token",
+    )).resolves.toEqual([]);
+    expect(vi.mocked(fetch)).toHaveBeenCalledTimes(1);
+  });
+
+  it("reports Hardcover GraphQL errors instead of treating them as missing covers", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({
+      errors: [{ message: "Invalid request" }],
+    })));
+    await expect(resolveHardcoverCovers(
+      { isbn13: "9780000000001", book_title: "Example Book 1", author: "Example Author 1" },
+      "https://project.supabase.co",
+      "test-token",
+    )).rejects.toThrow("Hardcover GraphQL request failed");
+  });
+
+  it.each([429, 403])(
+    "preserves an existing cover and reports a Hardcover HTTP %s failure",
+    async (status) => {
+      vi.stubEnv("HARDCOVER_API_KEY", "test-token");
+      const imageBytes = await noisyCoverBytes();
+      const patchBodies: unknown[] = [];
+      const earlier = createCoverBackfillFetch(
+        imageBytes, patchBodies, true, 1, false,
+      );
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(async (input: Parameters<typeof fetch>[0], init?: RequestInit) => {
+          if (String(input) === "https://api.hardcover.app/v1/graphql") {
+            return new Response("provider failure", { status });
+          }
+          return earlier(input, init);
+        }),
+      );
+
+      await backfillGoogleBookCovers({
+        apply: true,
+        refresh: true,
+        isbn13: "9780000000001",
+        catalogue: true,
+        coverAuditClient: {
+          model: "test-model",
+          completeJson: vi.fn().mockResolvedValue(userPhotoAssessment()),
+        },
+        reportName: TEST_SEEDING_REPORT,
+      });
+
+      const report = JSON.parse(
+        readFileSync(checkpointPath(TEST_SEEDING_REPORT), "utf8"),
+      );
+      expect(report.quotaLimited).toBe(status === 429);
+      expect(report.failed).toEqual([
+        expect.objectContaining({ error: `Hardcover request failed (${status})` }),
+      ]);
+      expect(patchBodies).toEqual([]);
+    },
+  );
+
+  it("preserves an existing cover when a Hardcover image is unavailable", async () => {
+    vi.stubEnv("HARDCOVER_API_KEY", "test-token");
+    const imageBytes = await noisyCoverBytes();
+    const patchBodies: unknown[] = [];
+    const earlier = createCoverBackfillFetch(
+      imageBytes, patchBodies, true, 1, false,
+    );
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: Parameters<typeof fetch>[0], init?: RequestInit) => {
+        if (String(input) === "https://api.hardcover.app/v1/graphql") {
+          return Response.json({ data: { editions: [hardcoverEdition()] } });
+        }
+        if (String(input) === "https://assets.hardcover.app/test.jpg") {
+          return new Response(null, { status: 404 });
+        }
+        return earlier(input, init);
+      }),
+    );
+
+    await backfillGoogleBookCovers({
+      apply: true,
+      refresh: true,
+      isbn13: "9780000000001",
+      catalogue: true,
+      coverAuditClient: {
+        model: "test-model",
+        completeJson: vi.fn().mockResolvedValue(userPhotoAssessment()),
+      },
+      reportName: TEST_SEEDING_REPORT,
+    });
+
+    const report = JSON.parse(
+      readFileSync(checkpointPath(TEST_SEEDING_REPORT), "utf8"),
+    );
+    expect(report.failed).toEqual([
+      expect.objectContaining({ error: "Hardcover request failed (404)" }),
+    ]);
+    expect(patchBodies).toEqual([]);
+  });
+
+  it("preserves the publisher of a Hardcover cover during publisher backfill", async () => {
+    const fetchMock = vi.fn(async () => Response.json([
+      {
+        isbn13: "9780000000001",
+        book_cover_provider: "HARDCOVER",
+        book_cover_storage_path: "9780000000001/hardcover-123-cover.webp",
+        google_books_volume_id: null,
+        google_books_source_isbn13: null,
+      },
+    ]));
+    vi.stubGlobal("fetch", fetchMock);
+    await backfillBookCoverPublishers({ apply: true, isbn13: "9780000000001" });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
   it("only attributes an Open Library search cover to an edition that lists it", async () => {
@@ -693,6 +914,22 @@ function userPhotoAssessment() {
     title_matches: true,
     author_matches: true,
     review_priority: "high",
+  };
+}
+
+function hardcoverEdition() {
+  return {
+    id: 123,
+    isbn_13: "9780000000001",
+    title: "Example Book 1",
+    subtitle: null,
+    publisher: { name: "Hardcover Edition Press" },
+    image: { id: 456, url: "https://assets.hardcover.app/test.jpg" },
+    images: [{ id: 456, url: "https://assets.hardcover.app/test.jpg" }],
+    book: {
+      title: "Example Book 1",
+      contributions: [{ author: { name: "Example Author 1" } }],
+    },
   };
 }
 

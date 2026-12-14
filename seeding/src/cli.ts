@@ -52,7 +52,7 @@ Steps:
                         default, --apply writes new connections directly
   upload-connections    Upload the connections from the last reviewed
                         generate-connections dry run
-  backfill-book-covers  Add validated ISBNdb, Google Books, or Open Library covers to catalogue rows
+  backfill-book-covers  Try ISBNdb, Google Books, Open Library, then Hardcover covers
                         after Haiku visual verification (dry-run by default)
   purge-isbndb-covers   Remove ISBNdb-derived cover objects and catalogue URLs
                         (dry-run by default; requires --apply)

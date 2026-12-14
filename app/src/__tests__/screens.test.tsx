@@ -1255,6 +1255,7 @@ describe('tab screens', () => {
       ['Visit ISBNdb', 'https://isbndb.com/'],
       ['Visit Google Books', 'https://books.google.com/'],
       ['Visit Open Library', 'https://openlibrary.org/'],
+      ['Visit Hardcover', 'https://hardcover.app/'],
     ] as const;
     for (const [label, url] of links) {
       const link = screen.getByRole('link', { name: label });

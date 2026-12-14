@@ -12,6 +12,7 @@ const TMDB_URL = 'https://www.themoviedb.org/';
 const ISBNDB_URL = 'https://isbndb.com/';
 const GOOGLE_BOOKS_URL = 'https://books.google.com/';
 const OPEN_LIBRARY_URL = 'https://openlibrary.org/';
+const HARDCOVER_URL = 'https://hardcover.app/';
 
 export default function AttributionsScreen() {
   return <AttributionsContent onBack={useStandaloneBack()} />;
@@ -99,6 +100,18 @@ export function AttributionsContent({ onBack }: { onBack: () => void }) {
             <ExternalLink accessibilityLabel="Visit Open Library" url={OPEN_LIBRARY_URL}>
               <ThemedText style={styles.textLink} type="smallBold">
                 Visit Open Library
+              </ThemedText>
+            </ExternalLink>
+          </AttributionSection>
+
+          <AttributionSection title="Hardcover">
+            <ThemedText type="small">
+              Selected book-cover images may be supplied by Hardcover. Approved covers are
+              optimized and served from Adaptle&apos;s Supabase Storage.
+            </ThemedText>
+            <ExternalLink accessibilityLabel="Visit Hardcover" url={HARDCOVER_URL}>
+              <ThemedText style={styles.textLink} type="smallBold">
+                Visit Hardcover
               </ThemedText>
             </ExternalLink>
           </AttributionSection>

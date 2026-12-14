@@ -208,9 +208,13 @@ describe("book cover audit", () => {
         }),
       },
     };
+    const hardcoverRow: CatalogCoverRow = {
+      ...row,
+      book_cover_provider: "HARDCOVER",
+    };
 
     try {
-      const firstPath = await auditRows([row], options);
+      const firstPath = await auditRows([hardcoverRow], options);
       const report = JSON.parse(readFileSync(firstPath, "utf8"));
       expect(report).toMatchObject({
         model: "claude-haiku-5-5",
@@ -237,7 +241,7 @@ describe("book cover audit", () => {
         }),
       );
 
-      const secondPath = await auditRows([row], options);
+      const secondPath = await auditRows([hardcoverRow], options);
       const resumed = JSON.parse(readFileSync(secondPath, "utf8"));
       expect(resumed.reused).toBe(1);
       expect(completeJson).toHaveBeenCalledTimes(1);
