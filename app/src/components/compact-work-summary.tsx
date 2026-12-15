@@ -250,13 +250,18 @@ function CastPortrait({
   alternate?: boolean;
   large?: boolean;
 }) {
-  const [failed, setFailed] = useState(false);
-  if (member.profilePath && !failed) {
+  const [failedPath, setFailedPath] = useState<string | null>(null);
+  if (member.profilePath && failedPath !== member.profilePath) {
+    const uri = member.profilePath.startsWith('http')
+      ? member.profilePath
+      : `https://image.tmdb.org/t/p/w185${member.profilePath}`;
     return (
       <Image
+        cachePolicy="memory-disk"
         contentFit="cover"
-        onError={() => setFailed(true)}
-        source={{ uri: `https://image.tmdb.org/t/p/w185${member.profilePath}` }}
+        key={uri}
+        onError={() => setFailedPath(member.profilePath)}
+        source={{ uri }}
         testID={`cast-avatar-${member.actor}-${large ? 'large' : 'small'}`}
         style={[
           styles.castAvatar,

@@ -28,7 +28,8 @@ export function extractPopularProfilePaths(
   expectedCharacters: string[],
 ): (string | null)[] | null {
   if (
-    expectedActors.length !== 2 ||
+    expectedActors.length < 2 ||
+    expectedActors.length > 10 ||
     expectedCharacters.length !== expectedActors.length
   ) {
     return null;
@@ -37,25 +38,22 @@ export function extractPopularProfilePaths(
   const cast = [...(movie.credits?.cast ?? [])].sort(
     (a, b) => (a.order ?? 999) - (b.order ?? 999),
   );
-  const matching = cast.filter((member) => {
-    const character = cleanCharacterName(member.character ?? "");
-    return Boolean(member.name && character);
+  const paths = expectedActors.map((expectedActor, index) => {
+    const expectedCharacter = expectedCharacters[index];
+    const member = cast.find(
+      (candidate) =>
+        candidate.name === expectedActor &&
+        cleanCharacterName(candidate.character ?? "") ===
+          cleanCharacterName(expectedCharacter),
+    );
+    return member
+      ? typeof member.profile_path === "string"
+        ? member.profile_path
+        : null
+      : undefined;
   });
-  const selected = matching.slice(0, 2);
-  if (
-    selected.length !== 2 ||
-    selected.some(
-      (member, index) =>
-        member.name !== expectedActors[index] ||
-        cleanCharacterName(member.character ?? "") !== expectedCharacters[index],
-    )
-  ) {
-    return null;
-  }
-
-  return selected.map((member) =>
-    typeof member.profile_path === "string" ? member.profile_path : null,
-  );
+  if (paths.some((path) => path === undefined)) return null;
+  return paths as (string | null)[];
 }
 
 export async function backfillPopularCastAvatars(options: {

@@ -13,7 +13,7 @@ import { LEGAL_CONFIG } from '@/lib/legal';
 import { useStandaloneBack } from '@/hooks/use-standalone-back';
 
 const CONTACT_EMAIL = LEGAL_CONFIG.contactEmail;
-const EFFECTIVE_DATE = '13 December 2026';
+const EFFECTIVE_DATE = '15 December 2026';
 
 export default function PrivacyPolicyScreen() {
   return <PrivacyPolicyContent onBack={useStandaloneBack()} />;
@@ -180,12 +180,14 @@ export function PrivacyPolicyContent({ onBack }: { onBack: () => void }) {
             </PolicyText>
             <PolicyText>
               <PolicyStrong>ISBNdb, Google Books, Open Library, and Hardcover</PolicyStrong> provide
-              book-cover source images for catalogue ISBNs. These providers are contacted by
-              Adaptle&apos;s offline backend, not by the app during card taps. Approved ISBNdb,
-              Open Library, and Hardcover originals are optimized and served from Adaptle&apos;s
-              Supabase Storage; Google Books may remain the direct image source when no approved
-              stored copy exists. Loading those direct fallback images may expose standard
-              connection information such as your IP address to Google.
+              book-cover source images and edition information for catalogue ISBNs. These providers
+              are contacted by Adaptle&apos;s offline backend, not by the app during card taps.
+              Offline cover preparation sends only catalogue identity and edition metadata, such as
+              ISBN, title, author, and provider identifiers. Approved ISBNdb, Open Library, and
+              Hardcover originals are optimized and served from Adaptle&apos;s Supabase Storage;
+              Google Books may remain the direct image source when no approved stored copy exists.
+              Loading those direct fallback images may expose standard connection information such
+              as your IP address to Google.
             </PolicyText>
             <PolicyText>
               <PolicyStrong>Anthropic</PolicyStrong> and, as a fallback,{' '}

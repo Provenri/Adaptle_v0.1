@@ -58,6 +58,39 @@ describe("extractPopularProfilePaths", () => {
     ).toEqual([null, "/sean.jpg"]);
   });
 
+  it("returns ordered profile paths for three approved leads", () => {
+    expect(
+      extractPopularProfilePaths(
+        {
+          credits: {
+            cast: [
+              {
+                name: "Cillian Murphy",
+                character: "Bill Furlong",
+                order: 0,
+                profile_path: "/cillian.jpg",
+              },
+              {
+                name: "Emily Watson",
+                character: "Sister Mary",
+                order: 1,
+                profile_path: "/emily.jpg",
+              },
+              {
+                name: "Eileen Walsh",
+                character: "Eileen Furlong",
+                order: 3,
+                profile_path: "/eileen.jpg",
+              },
+            ],
+          },
+        },
+        ["Cillian Murphy", "Eileen Walsh", "Emily Watson"],
+        ["Bill Furlong", "Eileen Furlong", "Sister Mary"],
+      ),
+    ).toEqual(["/cillian.jpg", "/eileen.jpg", "/emily.jpg"]);
+  });
+
   it("rejects changed credits instead of mislabeling portraits", () => {
     expect(
       extractPopularProfilePaths(

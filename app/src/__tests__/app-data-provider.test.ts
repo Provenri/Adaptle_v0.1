@@ -117,6 +117,30 @@ describe('library refresh merging', () => {
     expect(mergeRemoteLibrary([], [localBook])).toEqual([localBook]);
   });
 
+  it('replaces a stale local ISBN when the server has a new edition of the same work', () => {
+    const oldEdition = {
+      ...localBook,
+      isbn13: '9780307938718',
+      title: 'The Sum of All Fears',
+      author: 'Tom Clancy',
+      bookCoverUrl: 'https://example.com/old-actor-cover.jpg',
+    };
+    const replacement = {
+      ...oldEdition,
+      isbn13: '9780399136153',
+      publicationYear: 1991,
+      numberOfPages: 798,
+      bookCoverUrl: 'https://example.com/original-cover.jpg',
+    };
+
+    expect(mergeRemoteLibrary([replacement], [oldEdition])).toEqual([
+      expect.objectContaining({
+        isbn13: '9780399136153',
+        bookCoverUrl: 'https://example.com/original-cover.jpg',
+      }),
+    ]);
+  });
+
   it('keeps newly added local-only books ahead of older remote books', () => {
     const olderRemote: LibraryBook = {
       ...localBook,
@@ -338,5 +362,87 @@ describe('library refresh merging', () => {
       first,
       remoteInSavedOrder[0],
     ]);
+  });
+
+  it('keeps a replacement edition in the old edition shelf position', () => {
+    const first = { ...localBook, isbn13: '9780000000001', title: 'Before' };
+    const oldEdition = {
+      ...localBook,
+      isbn13: '9780307938718',
+      title: 'The Sum of All Fears',
+      author: 'Tom Clancy',
+    };
+    const last = { ...localBook, isbn13: '9780000000003', title: 'After' };
+    const replacement = {
+      ...oldEdition,
+      isbn13: '9780399136153',
+      bookCoverUrl: 'https://example.com/original-cover.jpg',
+    };
+
+    expect(
+      preserveLibraryOrder(
+        [first, replacement, last],
+        [first, oldEdition, last]
+      ).map((book) => book.isbn13)
+    ).toEqual(['9780000000001', '9780399136153', '9780000000003']);
+  });
+
+  it('matches Doctor Dolittle title variants as one work', () => {
+    const oldEdition = {
+      ...localBook,
+      isbn13: '9784001150018',
+      title: 'Doctor Dolittle',
+      author: 'Hugh Lofting',
+    };
+    const replacement = {
+      ...oldEdition,
+      isbn13: '9780099427322',
+      title: 'The Story of Doctor Dolittle',
+      bookCoverUrl: 'https://example.com/english-cover.jpg',
+    };
+
+    expect(mergeRemoteLibrary([replacement], [oldEdition])).toEqual([
+      expect.objectContaining({
+        isbn13: '9780099427322',
+        bookCoverUrl: 'https://example.com/english-cover.jpg',
+      }),
+    ]);
+    expect(
+      preserveLibraryOrder(
+        [replacement],
+        [oldEdition]
+      ).map((book) => book.isbn13)
+    ).toEqual(['9780099427322']);
+  });
+
+  it('matches I Am Number Four when the old author metadata is incorrect', () => {
+    const oldEdition = {
+      ...localBook,
+      isbn13: '9780061969577',
+      title: 'I Am Number Four',
+      author: 'Jobie Hughes',
+      tmdbId: 46529,
+      movieTitle: 'I Am Number Four',
+      bookCoverUrl: 'https://example.com/old-film-cover.jpg',
+    };
+    const replacement = {
+      ...oldEdition,
+      isbn13: '9780606235457',
+      title: 'I Am Number Four',
+      author: 'Pittacus Lore',
+      publicationYear: 2011,
+      numberOfPages: 496,
+      bookCoverUrl: 'https://example.com/turtleback-cover.jpg',
+    };
+
+    expect(mergeRemoteLibrary([replacement], [oldEdition])).toEqual([
+      expect.objectContaining({
+        isbn13: '9780606235457',
+        bookCoverUrl: 'https://example.com/turtleback-cover.jpg',
+      }),
+    ]);
+    expect(
+      preserveLibraryOrder([replacement], [oldEdition]).map((book) => book.isbn13)
+    ).toEqual(['9780606235457']);
   });
 });

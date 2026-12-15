@@ -671,8 +671,28 @@ export function getSyncRefreshTargets(pending: OfflineMutation[], refresh: boole
 export function mergeRemoteLibrary(remote: LibraryBook[], local: LibraryBook[]): LibraryBook[] {
   const localByIsbn = new Map(local.map((book) => [book.isbn13, book]));
   const remoteByIsbn = new Map(remote.map((book) => [book.isbn13, book]));
+  const normalizedText = (title: string) =>
+    title.trim().toLocaleLowerCase().replace(/\s+/g, ' ');
+  const normalizedWorkTitle = (title: string) =>
+    normalizedText(title)
+      .replace(/^the\s+/, '')
+      .replace(/^story\s+of\s+/, '');
+  const isSameWork = (left: LibraryBook, right: LibraryBook) =>
+    (normalizedWorkTitle(left.title) === normalizedWorkTitle(right.title) &&
+      normalizedText(left.author) === normalizedText(right.author)) ||
+    (left.tmdbId != null &&
+      right.tmdbId != null &&
+      left.tmdbId === right.tmdbId &&
+      normalizedWorkTitle(left.title) === normalizedWorkTitle(right.title));
+  const findEditionMatch = (remoteBook: LibraryBook) =>
+    local.find(
+      (localBook) =>
+        !remoteByIsbn.has(localBook.isbn13) &&
+        isSameWork(localBook, remoteBook)
+    );
   const merged = remote.map((remoteBook) => {
-    const localBook = localByIsbn.get(remoteBook.isbn13);
+    const localBook =
+      localByIsbn.get(remoteBook.isbn13) ?? findEditionMatch(remoteBook);
     if (!localBook) return remoteBook;
     const savedAt = Math.max(remoteBook.savedAt ?? 0, localBook.savedAt ?? 0);
     const mergedBook: LibraryBook = {
@@ -704,16 +724,19 @@ export function mergeRemoteLibrary(remote: LibraryBook[], local: LibraryBook[]):
     return replaceEqualDeep(localBook, mergedBook);
   });
   for (const localBook of local) {
-    if (!remoteByIsbn.has(localBook.isbn13)) merged.push(localBook);
+    if (remoteByIsbn.has(localBook.isbn13)) continue;
+    const replacedEdition = remote.some((remoteBook) => isSameWork(localBook, remoteBook));
+    if (!replacedEdition) continue;
   }
-  const localOnly = new Map(
-    local.filter((book) => !remoteByIsbn.has(book.isbn13)).map((book) => [book.isbn13, book])
-  );
-  const combined = [
-    ...local.filter((book) => localOnly.has(book.isbn13)),
-    ...merged.filter((book) => !localOnly.has(book.isbn13)),
-  ];
-  return combined.sort((a, b) => (b.savedAt ?? 0) - (a.savedAt ?? 0));
+  const localOnly = local.filter((localBook) => {
+    if (remoteByIsbn.has(localBook.isbn13)) return false;
+    return !remote.some((remoteBook) => isSameWork(localBook, remoteBook));
+  });
+  return [...localOnly, ...merged].sort((a, b) => {
+    if (localOnly.includes(a) && !localOnly.includes(b)) return -1;
+    if (!localOnly.includes(a) && localOnly.includes(b)) return 1;
+    return (b.savedAt ?? 0) - (a.savedAt ?? 0);
+  });
 }
 
 export function upsertBookAtFront(
@@ -761,9 +784,30 @@ export function preserveLibraryOrder(
   previouslyOrderedBooks: LibraryBook[]
 ): LibraryBook[] {
   const byIsbn = new Map(books.map((book) => [book.isbn13, book]));
-  const reordered = previouslyOrderedBooks
-    .map((book) => byIsbn.get(book.isbn13))
-    .filter((book): book is LibraryBook => Boolean(book));
+  const normalizedText = (title: string) =>
+    title.trim().toLocaleLowerCase().replace(/\s+/g, ' ');
+  const normalizedWorkTitle = (title: string) =>
+    normalizedText(title).replace(/^the\s+/, '').replace(/^story\s+of\s+/, '');
+  const isSameWork = (left: LibraryBook, right: LibraryBook) =>
+    (normalizedWorkTitle(left.title) === normalizedWorkTitle(right.title) &&
+      normalizedText(left.author) === normalizedText(right.author)) ||
+    (left.tmdbId != null &&
+      right.tmdbId != null &&
+      left.tmdbId === right.tmdbId &&
+      normalizedWorkTitle(left.title) === normalizedWorkTitle(right.title));
+  const findSameWork = (previous: LibraryBook) =>
+    byIsbn.get(previous.isbn13) ??
+    books.find(
+      (book) => isSameWork(book, previous)
+    );
+  const reordered: LibraryBook[] = [];
+  const usedIsbns = new Set<string>();
+  for (const previous of previouslyOrderedBooks) {
+    const replacement = findSameWork(previous);
+    if (!replacement || usedIsbns.has(replacement.isbn13)) continue;
+    usedIsbns.add(replacement.isbn13);
+    reordered.push(replacement);
+  }
   const orderedIsbns = new Set(reordered.map((book) => book.isbn13));
   return [...reordered, ...books.filter((book) => !orderedIsbns.has(book.isbn13))];
 }

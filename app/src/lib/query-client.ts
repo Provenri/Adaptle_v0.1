@@ -8,21 +8,21 @@ let persistTimer: ReturnType<typeof setTimeout> | null = null;
 const CACHEABLE_PREFIXES = [
   'daily-puzzle',
   'adaptation-practice',
-  'catalogue-search',
+  'catalogue-search-v2',
   'book-common-threads',
-  'daily-discovery',
+  'daily-discovery-v2',
 ] as const;
 
 export function dailyDiscoveryKey(date: string) {
-  return ['daily-discovery', 'v1', date] as const;
+  return ['daily-discovery-v2', date] as const;
 }
 
 export function cachedDailyDiscoveries(client: QueryClient) {
   const entries = [];
   for (const [key, data] of client.getQueriesData<DailyDiscovery>({
-    queryKey: ['daily-discovery', 'v1'],
+    queryKey: ['daily-discovery-v2'],
   })) {
-    if (data && data.pickDate === key[2]) entries.push({ key, data });
+    if (data && data.pickDate === key[1]) entries.push({ key, data });
   }
   return entries.sort((a, b) => b.data.pickDate.localeCompare(a.data.pickDate));
 }
@@ -48,7 +48,7 @@ export const queryClient = new QueryClient({
   },
 });
 
-queryClient.setQueryDefaults(['daily-discovery', 'v1'], {
+queryClient.setQueryDefaults(['daily-discovery-v2'], {
   gcTime: Infinity,
   staleTime: Infinity,
 });
@@ -70,8 +70,8 @@ export function persistQueryCache(): void {
   }) =>
     query.state.status === 'success' &&
     isCacheableKey(query.queryKey) &&
-    (query.queryKey[0] === 'daily-discovery'
-      ? dailyDates.has(String(query.queryKey[2]))
+    (query.queryKey[0] === 'daily-discovery-v2'
+      ? dailyDates.has(String(query.queryKey[1]))
       : query.state.dataUpdatedAt >= Date.now() - 12 * 60 * 60 * 1000);
 
   if (process.env.NODE_ENV === 'test') {

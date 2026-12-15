@@ -174,6 +174,38 @@ describe('PremiseQuestion work card', () => {
     expect(screen.getByText('SY')).toBeTruthy();
   });
 
+  it('retries a cast portrait when a previously missing path is refreshed', async () => {
+    const baseDetails = {
+      ...demoRoundDetails['blade-runner'],
+      tmdbId: 78,
+    };
+    const screen = await render(
+      <PremiseQuestion
+        details={{ ...baseDetails, castProfilePaths: [null, null] }}
+        hintsUsed={0}
+        choices={demoPuzzle.rounds[0].choices}
+        onHint={jest.fn()}
+        onAnswer={jest.fn()}
+      />
+    );
+
+    expect(screen.queryByTestId('cast-avatar-Harrison Ford-small')).toBeNull();
+
+    await screen.rerender(
+      <PremiseQuestion
+        details={{ ...baseDetails, castProfilePaths: ['/harrison.jpg', '/sean.jpg'] }}
+        hintsUsed={0}
+        choices={demoPuzzle.rounds[0].choices}
+        onHint={jest.fn()}
+        onAnswer={jest.fn()}
+      />
+    );
+
+    expect(screen.getByTestId('cast-avatar-Harrison Ford-small').props.source).toEqual([
+      { uri: 'https://image.tmdb.org/t/p/w185/harrison.jpg' },
+    ]);
+  });
+
   it('omits the cast label when cast is unavailable', async () => {
     const details = { ...demoRoundDetails['blade-runner'], cast: '', tmdbId: 78 };
     const screen = await render(

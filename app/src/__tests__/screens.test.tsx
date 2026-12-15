@@ -1248,6 +1248,10 @@ describe('tab screens', () => {
       screen.getByText('This product uses the TMDB API but is not endorsed or certified by TMDB.')
     ).toBeTruthy();
     expect(screen.getByText('ISBNdb')).toBeTruthy();
+    expect(screen.getByText('Hardcover')).toBeTruthy();
+    expect(
+      screen.getByText(/Matching edition images and bibliographic data may be supplied by Hardcover/)
+    ).toBeTruthy();
     expect(screen.getByLabelText('Powered by Google')).toBeTruthy();
 
     const links = [
@@ -2773,12 +2777,14 @@ describe('tab screens', () => {
     const screen = await render(<PrivacyPolicyScreen />, { wrapper: AppDataProvider });
 
     expect(screen.getByText('Privacy Policy')).toBeTruthy();
-    expect(screen.getByText(/Effective 13 December 2026/)).toBeTruthy();
+    expect(screen.getByText(/Effective 15 December 2026/)).toBeTruthy();
     expect(screen.getByText(/Like or Dislike selections/)).toBeTruthy();
     expect(screen.getByText(/movie recommendations/)).toBeTruthy();
     expect(screen.getByText(/receives book titles to search/)).toBeTruthy();
     expect(screen.getByText(/Wikidata/)).toBeTruthy();
     expect(screen.getByText(/Wikimedia privacy policy/)).toBeTruthy();
+    expect(screen.getByText(/Offline cover preparation sends only catalogue identity/)).toBeTruthy();
+    expect(screen.getByText(/ISBNdb, Google Books, Open Library, and Hardcover/)).toBeTruthy();
     expect(screen.getByText(/Anthropic privacy/)).toBeTruthy();
     expect(screen.getByText(/does not use a barcode scanner or camera/)).toBeTruthy();
     expect(

@@ -87,7 +87,7 @@ it('restores the latest two daily snapshots even after twelve hours without reta
         }
       );
     }
-    queryClient.setQueryData(['catalogue-search', 'old search'], [], {
+    queryClient.setQueryData(['catalogue-search-v2', 'old search'], [], {
       updatedAt: Date.now() - 18 * 60 * 60 * 1000,
     });
     persistQueryCache();
@@ -102,7 +102,7 @@ it('restores the latest two daily snapshots even after twelve hours without reta
     });
     expect(restored.getQueryData(dailyDiscoveryKey('2026-12-11'))).toBeDefined();
     expect(restored.getQueryData(dailyDiscoveryKey('2026-12-10'))).toBeUndefined();
-    expect(restored.getQueryData(['catalogue-search', 'old search'])).toBeUndefined();
+    expect(restored.getQueryData(['catalogue-search-v2', 'old search'])).toBeUndefined();
     restored.clear();
   } finally {
     queryClient.clear();

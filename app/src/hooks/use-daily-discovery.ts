@@ -36,10 +36,10 @@ export function useDailyDiscovery() {
   useEffect(() => {
     if (!hydrated) return;
     const retained = cachedDailyDiscoveries(client).slice(0, 2);
-    for (const cached of client.getQueryCache().findAll({ queryKey: ['daily-discovery', 'v1'] })) {
+    for (const cached of client.getQueryCache().findAll({ queryKey: ['daily-discovery-v2'] })) {
       if (
-        cached.queryKey[2] !== day &&
-        !retained.some(({ key }) => key[2] === cached.queryKey[2])
+        cached.queryKey[1] !== day &&
+        !retained.some(({ key }) => key[1] === cached.queryKey[1])
       ) {
         client.removeQueries({ queryKey: cached.queryKey, exact: true });
       }

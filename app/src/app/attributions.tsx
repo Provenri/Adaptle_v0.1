@@ -106,8 +106,9 @@ export function AttributionsContent({ onBack }: { onBack: () => void }) {
 
           <AttributionSection title="Hardcover">
             <ThemedText type="small">
-              Selected book-cover images may be supplied by Hardcover. Approved covers are
-              optimized and served from Adaptle&apos;s Supabase Storage.
+              Matching edition images and bibliographic data may be supplied by Hardcover.
+              Approved covers are visually reviewed, optimized, attributed to their edition
+              publisher, and served from Adaptle&apos;s Supabase Storage.
             </ThemedText>
             <ExternalLink accessibilityLabel="Visit Hardcover" url={HARDCOVER_URL}>
               <ThemedText style={styles.textLink} type="smallBold">

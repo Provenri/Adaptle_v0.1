@@ -69,7 +69,7 @@ export function FindAdaptationContent({
     useState<number>(DEFAULT_BROWSE_BATCH_SIZE);
   const [visibleBrowseCount, setVisibleBrowseCount] = useState(DEFAULT_BROWSE_BATCH_SIZE);
   const searchQuery = useQuery({
-    queryKey: ['catalogue-search', submittedQuery],
+    queryKey: ['catalogue-search-v2', submittedQuery],
     queryFn: ({ signal }) => searchBookCatalog(submittedQuery, signal),
     enabled: submittedQuery.length >= 2,
     staleTime: 5 * 60 * 1000,
