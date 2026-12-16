@@ -20,6 +20,37 @@ export const WikidataPairSchema = z.object({
 });
 export type WikidataPair = z.infer<typeof WikidataPairSchema>;
 
+export const RELATIONSHIP_VERIFICATION_METHODS = [
+  "WIKIDATA_P144",
+  "CROSS_SOURCE_APPROVED",
+  "REJECTED_UNVERIFIED",
+] as const;
+export const RelationshipVerificationMethodSchema = z.enum(
+  RELATIONSHIP_VERIFICATION_METHODS,
+);
+
+export const CrossSourceCandidateSchema = z.object({
+  bookTitle: z.string().trim().min(1),
+  author: z.string().trim().min(1),
+  isbn13: z.string().regex(/^\d{13}$/),
+  movieTitle: z.string().trim().min(1),
+  releaseYear: z.number().int().min(1800).nullable(),
+  tmdbId: z.number().int().positive(),
+  relationshipSourceUrls: z
+    .array(
+      z.string().url().refine((url) => url.startsWith("https://"), {
+        message: "Relationship evidence URLs must use HTTPS",
+      }),
+    )
+    .min(1),
+  editorialStatus: z.enum(["DRAFT", "APPROVED", "REJECTED"]).default("DRAFT"),
+  reviewedAt: z.string().datetime().nullable().default(null),
+  verificationMethod: RelationshipVerificationMethodSchema.default(
+    "REJECTED_UNVERIFIED",
+  ),
+});
+export type CrossSourceCandidate = z.infer<typeof CrossSourceCandidateSchema>;
+
 export const COVER_THEMES = [
   "scifi_teal",
   "thriller_navy",

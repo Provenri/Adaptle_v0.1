@@ -40,6 +40,7 @@ export function extractPopularProfilePaths(
   );
   const paths = expectedActors.map((expectedActor, index) => {
     const expectedCharacter = expectedCharacters[index];
+    if (!expectedCharacter) return undefined;
     const member = cast.find(
       (candidate) =>
         candidate.name === expectedActor &&

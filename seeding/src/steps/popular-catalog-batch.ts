@@ -6,6 +6,7 @@ import { enrichOpenLibrary } from "./enrich-openlibrary.js";
 import { enrichTmdb } from "./enrich-tmdb.js";
 import { generateHints } from "./generate-hints.js";
 import { buildSparqlQuery, parseSparqlResults } from "./fetch-wikidata.js";
+import { normalizeWork } from "./catalog-expansion.js";
 
 const SPARQL_ENDPOINT = "https://query.wikidata.org/sparql";
 const CANDIDATE_LIMIT = 750;
@@ -19,17 +20,30 @@ type SparqlResponse = {
 export async function preparePopularCatalogBatch(options: {
   limit: number;
   apply: boolean;
+  newestFirst?: boolean;
   filmYearFrom?: number;
   filmYearTo?: number;
 }): Promise<void> {
+  if (options.apply && process.env.SUPABASE_ENV !== "staging") {
+    throw new Error("Catalogue apply is staging-only. Run with SUPABASE_ENV=staging.");
+  }
   const baseUrl = requireEnv("SUPABASE_URL").replace(/\/$/, "");
   const serviceKey = requireEnv("SUPABASE_SERVICE_ROLE_KEY");
-  const existingRows =
-    (await fetchJson<Array<{ isbn13: string }>>(
-      `${baseUrl}/rest/v1/catalog_items?select=isbn13`,
-      { headers: serviceHeaders(serviceKey) },
-    )) ?? [];
+  const existingRows: Array<{ isbn13: string; book_title: string; author: string }> = [];
+  const pageSize = 1000;
+  for (let offset = 0; ; offset += pageSize) {
+    const page =
+      (await fetchJson<Array<{ isbn13: string; book_title: string; author: string }>>(
+        `${baseUrl}/rest/v1/catalog_items?select=isbn13,book_title,author&order=isbn13&offset=${offset}&limit=${pageSize}`,
+        { headers: serviceHeaders(serviceKey) },
+      )) ?? [];
+    existingRows.push(...page);
+    if (page.length < pageSize) break;
+  }
   const existingIsbns = new Set(existingRows.map((row) => row.isbn13));
+  const existingWorks = new Set(
+    existingRows.map((row) => normalizeWork(row.book_title, row.author)),
+  );
 
   const query = buildSparqlQuery({
     limit: CANDIDATE_LIMIT,
@@ -49,6 +63,17 @@ export async function preparePopularCatalogBatch(options: {
   if (!response) throw new Error("Wikidata returned an empty response.");
 
   const allPairs = parseSparqlResults(response);
+  const candidateStatus = allPairs.map((pair) => {
+    const identity = normalizeWork(pair.bookTitle, pair.author);
+    return {
+      ...pair,
+      status: existingWorks.has(identity)
+        ? "WORK_ALREADY_PRESENT"
+        : existingIsbns.has(pair.isbn13)
+          ? "ISBN_ALREADY_PRESENT"
+          : "NEW_WORK",
+    };
+  });
   const pairs = allPairs
     .filter(
       (pair) =>
@@ -57,7 +82,17 @@ export async function preparePopularCatalogBatch(options: {
         (options.filmYearTo === undefined ||
           (pair.movieReleaseYear ?? Infinity) <= options.filmYearTo),
     )
-    .filter((pair) => !existingIsbns.has(pair.isbn13))
+    .filter(
+      (pair) =>
+        !existingIsbns.has(pair.isbn13) &&
+        !existingWorks.has(normalizeWork(pair.bookTitle, pair.author)),
+    )
+    .filter((pair) => pair.movieReleaseYear !== null)
+    .sort((left, right) =>
+      options.newestFirst
+        ? rankNewestPair(left, right)
+        : rankPopularPair(left, right),
+    )
     .slice(0, Math.max(options.limit, options.limit * 2));
   if (pairs.length === 0)
     throw new Error("No new popular adaptations were found.");
@@ -68,8 +103,32 @@ export async function preparePopularCatalogBatch(options: {
   await generateHints({ limit: options.limit });
   const hinted = readCheckpoint("04-hinted-books", HintedBookSchema);
   if (hinted.length < options.limit) {
+    writeCheckpoint("07-popular-catalog-batch", [{
+      requested: options.limit,
+      ranking: options.newestFirst ? "newest-first" : "popular-first",
+      filmYearFrom: options.filmYearFrom ?? null,
+      filmYearTo: options.filmYearTo ?? null,
+      candidatesChecked: allPairs.length,
+      existingWorkExcluded: candidateStatus.filter(
+        (candidate) => candidate.status === "WORK_ALREADY_PRESENT",
+      ).length,
+      candidateStatus,
+      selected: hinted.map((book) => ({
+        isbn13: book.isbn13,
+        title: book.bookTitle,
+        author: book.author,
+        publicationYear: book.bookPublicationYear,
+        movie: book.tmdbTitle,
+        releaseYear: book.releaseYear,
+        tmdbId: book.tmdbId,
+      })),
+      candidatesProcessed: pairs.length,
+      unselectedAfterVerification: pairs.length - hinted.length,
+      applied: false,
+      stoppedReason: "WORK_LEVEL_BATCH_SHORTFALL",
+    }]);
     throw new Error(
-      `Only ${hinted.length} verified adaptations fit the requested ${options.limit}-item window.`,
+      `Only ${hinted.length} genuinely absent, verified adaptations fit the requested ${options.limit}-item window.`,
     );
   }
   writeCheckpoint("04-hinted-books", hinted);
@@ -89,9 +148,14 @@ export async function preparePopularCatalogBatch(options: {
 
   const report = {
     requested: options.limit,
+    ranking: options.newestFirst ? "newest-first" : "popular-first",
+    candidateStatus,
     filmYearFrom: options.filmYearFrom ?? null,
     filmYearTo: options.filmYearTo ?? null,
     candidatesChecked: allPairs.length,
+    existingWorkExcluded: candidateStatus.filter(
+      (candidate) => candidate.status === "WORK_ALREADY_PRESENT",
+    ).length,
     existingExcluded:
       allPairs.length -
       allPairs.filter((pair) => !existingIsbns.has(pair.isbn13)).length,
@@ -139,6 +203,33 @@ function toCatalogRow(book: HintedBook): Record<string, unknown> {
     premise_keywords: book.premiseKeywords,
     scheduled_date: null,
   };
+}
+
+export function rankNewestPair(
+  left: { movieReleaseYear: number | null; sourceNotability: number },
+  right: { movieReleaseYear: number | null; sourceNotability: number },
+): number {
+  const yearDifference = (right.movieReleaseYear ?? 0) - (left.movieReleaseYear ?? 0);
+  return yearDifference !== 0
+    ? yearDifference
+    : right.sourceNotability - left.sourceNotability;
+}
+
+export function rankPopularPair(
+  left: { movieReleaseYear: number | null; sourceNotability: number },
+  right: { movieReleaseYear: number | null; sourceNotability: number },
+): number {
+  const popularityDifference = right.sourceNotability - left.sourceNotability;
+  return popularityDifference !== 0
+    ? popularityDifference
+    : rankNewestPair(left, right);
+}
+
+export function selectNewestAbsentPairs<T extends {
+  movieReleaseYear: number | null;
+  sourceNotability: number;
+}>(pairs: T[], requested: number): T[] {
+  return [...pairs].sort(rankNewestPair).slice(0, requested);
 }
 
 function serviceHeaders(serviceKey: string): Record<string, string> {

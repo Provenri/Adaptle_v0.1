@@ -645,7 +645,7 @@ function fingerprint(values: string[]): string {
   return values.slice().sort().join("|");
 }
 
-function normalizeWork(title: string, author: string): string {
+export function normalizeWork(title: string, author: string): string {
   return `${title}|${author}`
     .toLocaleLowerCase()
     .replace(/[^a-z0-9]+/g, " ")

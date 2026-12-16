@@ -26,6 +26,11 @@ import { backfillBookCoverPublishers } from "./steps/backfill-google-book-covers
 import { purgeIsbnDbCovers } from "./steps/purge-isbndb-covers.js";
 import { auditBookCovers } from "./steps/audit-book-covers.js";
 import { prepareProductionPromotion } from "./steps/prepare-production-promotion.js";
+import { reviewCrossSourceCandidates } from "./steps/cross-source-candidates.js";
+import { prepareApprovedCoverBatch } from "./steps/approved-cover-batch.js";
+import { stageApprovedCrossSourceBatch } from "./steps/stage-cross-source-batch.js";
+import { previewAmericanPrometheus } from "./steps/stage-american-prometheus.js";
+import { stageOneApproved } from "./steps/stage-one-approved.js";
 
 const USAGE = `Adaptle seeding pipeline
 
@@ -68,6 +73,11 @@ Steps:
   generate-adaptation-comparisons Draft spoiler-aware book/movie comparisons
   upload-adaptation-comparisons Upload only editorially approved comparison drafts
   prepare-production-promotion  Read-only production content/cover diff; never applies changes
+  cross-source-candidates  Review a manual cross-source candidate JSON file; never writes to Supabase
+  approved-cover-batch    Build a no-write staging manifest from human-approved cover entries
+  stage-cross-source      Stage approved cross-source works unscheduled; requires --apply
+  preview-american-prometheus  Generate a no-write American Prometheus premise preview
+  stage-one-approved           Stage one human-approved candidate unscheduled
 
 Options:
   --limit <n>           Max items to process (dev mode; default 500 for fetch-wikidata)
@@ -97,8 +107,11 @@ Options:
   --one-sided           generate-connections: only fill a mode that is empty while the
                         other mode has a thread, using that thread as a hint
   --dry-run             Preview schedule-and-upload without writing to Supabase
+  --candidates <path>   cross-source-candidates: JSON candidate review file
+  --approval <path>     approved-cover-batch: cover approval JSON file
   --film-year-from <n>  popular-catalog-batch/catalog-expansion: minimum film release year
   --film-year-to <n>    popular-catalog-batch: maximum film release year
+  --newest-first        popular-catalog-batch: rank genuinely absent works by release year, then popularity
   --end-date <date>     reshuffle-schedule: final puzzle date YYYY-MM-DD
   --seed <text>          Deterministic reshuffle seed
   --days <n>             hybrid-schedule: maximum future days to plan
@@ -123,6 +136,8 @@ async function main() {
       "all-languages": { type: "boolean", default: false },
       apply: { type: "boolean", default: false },
       "dry-run": { type: "boolean", default: false },
+      candidates: { type: "string" },
+      approval: { type: "string" },
       "refresh-decoys": { type: "boolean", default: false },
       "refresh-covers": { type: "boolean", default: false },
       "recent-release": { type: "boolean", default: false },
@@ -136,6 +151,7 @@ async function main() {
       isbns: { type: "string" },
       "film-year-from": { type: "string" },
       "film-year-to": { type: "string" },
+      "newest-first": { type: "boolean", default: false },
       "end-date": { type: "string" },
       seed: { type: "string" },
     },
@@ -222,6 +238,7 @@ async function main() {
       await preparePopularCatalogBatch({
         apply: values.apply,
         limit: limit ?? 50,
+        newestFirst: values["newest-first"],
         filmYearFrom,
         filmYearTo,
       });
@@ -256,6 +273,28 @@ async function main() {
       break;
     case "upload-connections":
       await uploadConnections();
+      break;
+    case "approved-cover-batch":
+      if (!values.approval) {
+        throw new Error("approved-cover-batch requires --approval <path>");
+      }
+      await prepareApprovedCoverBatch({ approvalPath: values.approval });
+      break;
+    case "stage-one-approved":
+      if (!values.isbn) throw new Error("stage-one-approved requires --isbn <isbn13>");
+      await stageOneApproved({ isbn13: values.isbn });
+      break;
+    case "preview-american-prometheus":
+      await previewAmericanPrometheus({ apply: values.apply });
+      break;
+    case "stage-cross-source":
+      await stageApprovedCrossSourceBatch({ apply: values.apply });
+      break;
+    case "cross-source-candidates":
+      if (!values.candidates) {
+        throw new Error("cross-source-candidates requires --candidates <path>");
+      }
+      await reviewCrossSourceCandidates({ candidatesPath: values.candidates });
       break;
     case "prepare-production-promotion":
       await prepareProductionPromotion({ apply: values.apply });
