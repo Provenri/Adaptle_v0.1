@@ -36,6 +36,23 @@ const ConnectionSchema = z
     rank: z.number().int().min(1).max(3),
   })
   .catchall(z.unknown());
+const DifferenceSchema = z
+  .object({
+    isbn13: IsbnSchema,
+    position: z.number().int().min(1).max(3),
+    category: z.enum([
+      "CHARACTER",
+      "PLOT",
+      "ENDING",
+      "SETTING",
+      "TIMELINE",
+      "TONE",
+      "SUBPLOT",
+    ]),
+    editorial_status: z.enum(["DRAFT", "APPROVED", "REJECTED"]),
+    reviewed_at: z.string().nullable(),
+  })
+  .catchall(z.unknown());
 const AssetSchema = z.object({
   path: z.string().min(1),
   bytes: z.coerce.number().int().positive(),
@@ -50,6 +67,7 @@ const SnapshotSchema = z.object({
   tables: z.array(z.string()),
   columns: z.array(z.string()),
   comparisons: z.array(ComparisonSchema),
+  differences: z.array(DifferenceSchema).optional(),
   connections: z.array(ConnectionSchema),
 });
 export type PromotionSnapshot = z.infer<typeof SnapshotSchema>;
@@ -139,6 +157,19 @@ const CONNECTION_FIELDS = [
   "partner_isbn13",
   "connection_category",
   "connection_detail",
+];
+const DIFFERENCE_FIELDS = [
+  "isbn13",
+  "position",
+  "category",
+  "detail",
+  "editorial_status",
+  "book_source",
+  "movie_source",
+  "sources_retrieved_at",
+  "content_version",
+  "generated_at",
+  "reviewed_at",
 ];
 const BONUS_FIELDS = [
   "scheduled_date",
@@ -360,6 +391,9 @@ export function buildPromotionManifest(
   const comparisonTargets = indexRows(target.comparisons, (row) => row.isbn13);
   const connectionKey = (row: z.infer<typeof ConnectionSchema>) =>
     `${row.isbn13}:${row.mode}:${row.rank}`;
+  const differenceKey = (row: z.infer<typeof DifferenceSchema>) =>
+    `${row.isbn13}:${row.position}`;
+  const differenceTargets = indexRows(target.differences ?? [], differenceKey);
   const connectionTargets = indexRows(target.connections, connectionKey);
   indexRows(source.comparisons, (row) => row.isbn13);
   indexRows(source.connections, connectionKey);
@@ -368,6 +402,7 @@ export function buildPromotionManifest(
     ...sourceBooks.keys(),
   ]);
   const comparisons: Change[] = [];
+  const differences: Change[] = [];
   const connections: Change[] = [];
   const excludedComparisons: string[] = [];
   for (const row of source.comparisons.toSorted((a, b) =>
@@ -449,6 +484,25 @@ export function buildPromotionManifest(
       connections.push({ key: connectionKey(row), beforeHash: null, values });
     }
   }
+  for (const row of (source.differences ?? []).toSorted((a, b) =>
+    differenceKey(a).localeCompare(differenceKey(b)),
+  )) {
+    if (row.editorial_status !== "APPROVED" || !row.reviewed_at) continue;
+    if (!availableBooks.has(row.isbn13)) {
+      throw new Error(
+        `Specific difference references a missing book: ${row.isbn13}`,
+      );
+    }
+    const existing = differenceTargets.get(differenceKey(row));
+    const values = pick(row, DIFFERENCE_FIELDS);
+    if (!existing || !same(values, pick(existing, DIFFERENCE_FIELDS))) {
+      differences.push({
+        key: differenceKey(row),
+        beforeHash: existing ? hash(pick(existing, DIFFERENCE_FIELDS)) : null,
+        values,
+      });
+    }
+  }
   const bonusKey = (row: Row) => String(row.scheduled_date ?? row.id);
   const sourceBonuses = indexRows(source.bonuses, bonusKey);
   const targetBonuses = indexRows(target.bonuses, bonusKey);
@@ -497,6 +551,7 @@ export function buildPromotionManifest(
         (row) => !sourceBooks.has(row.isbn13),
       ).length,
       comparisonUpserts: comparisons.length,
+      differenceUpserts: differences.length,
       connectionInserts: connections.length,
       referencedCoverObjects: coverObjects.length,
       coverBytes: coverObjects.reduce((sum, asset) => sum + asset.bytes, 0),
@@ -511,11 +566,14 @@ export function buildPromotionManifest(
     requiredTargetColumns: CATALOGUE_FIELDS.filter(
       (field) => !target.columns.includes(field),
     ),
-    requiredTargetTables: ["adaptation_comparisons", "book_connections"].filter(
-      (table) => !target.tables.includes(table),
-    ),
+    requiredTargetTables: [
+      "adaptation_comparisons",
+      "adaptation_differences",
+      "book_connections",
+    ].filter((table) => !target.tables.includes(table)),
     catalogue,
     comparisons,
+    differences,
     connections,
     assets: coverObjects,
     held,
@@ -603,7 +661,17 @@ function readSnapshot(project: string): PromotionSnapshot {
           ),
         )
     : [];
-  return { project, ...base, comparisons, connections };
+  const differences = base.tables.includes("adaptation_differences")
+    ? z
+        .array(DifferenceSchema)
+        .parse(
+          query(
+            project,
+            "select coalesce(jsonb_agg(to_jsonb(item) order by isbn13, position), '[]'::jsonb) as snapshot from public.adaptation_differences item",
+          ),
+        )
+    : [];
+  return { project, ...base, comparisons, differences, connections };
 }
 
 export async function prepareProductionPromotion(

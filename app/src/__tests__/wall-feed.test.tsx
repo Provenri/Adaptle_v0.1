@@ -160,6 +160,27 @@ it('shows published comparison parts in the Which first dialog', async () => {
   expect(screen.queryByText('Read first if…')).toBeNull();
 });
 
+it('shows specific differences as published Wall comparison parts', async () => {
+  const specificSnippet = {
+    id: 'specific',
+    type: 'SPECIFIC_DIFFERENCE' as const,
+    body: 'The film combines three investigators into one lead.',
+    publishedAt: '2026-12-21T15:00:00+00:00',
+    connectionCategory: 'CHARACTER',
+    connectionMode: null,
+    partner: null,
+  };
+  const screen = await render(
+    <WallCard pair={{ ...pair, snippets: [specificSnippet, ...pair.snippets] }} />
+  );
+
+  expect(screen.getByRole('button', { name: 'Comparison, 2' })).toBeTruthy();
+  await fireEvent.press(screen.getByRole('button', { name: 'Comparison, 2' }));
+  expect(screen.getByText('Specific differences')).toBeTruthy();
+  expect(screen.getByText('Character')).toBeTruthy();
+  expect(screen.getByText('The film combines three investigators into one lead.')).toBeTruthy();
+});
+
 it('shows action icons without visible labels', async () => {
   const screen = await render(<WallCard pair={pair} />);
   expect(screen.queryByText('Premise')).toBeNull();

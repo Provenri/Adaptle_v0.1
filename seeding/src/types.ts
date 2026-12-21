@@ -38,9 +38,12 @@ export const CrossSourceCandidateSchema = z.object({
   tmdbId: z.number().int().positive(),
   relationshipSourceUrls: z
     .array(
-      z.string().url().refine((url) => url.startsWith("https://"), {
-        message: "Relationship evidence URLs must use HTTPS",
-      }),
+      z
+        .string()
+        .url()
+        .refine((url) => url.startsWith("https://"), {
+          message: "Relationship evidence URLs must use HTTPS",
+        }),
     )
     .min(1),
   editorialStatus: z.enum(["DRAFT", "APPROVED", "REJECTED"]).default("DRAFT"),
@@ -145,9 +148,7 @@ export const ADAPTATION_ARCHETYPES = [
   "VIBE_SHIFT",
 ] as const;
 export const AdaptationArchetypeSchema = z.enum(ADAPTATION_ARCHETYPES);
-export type AdaptationArchetype = z.infer<
-  typeof AdaptationArchetypeSchema
->;
+export type AdaptationArchetype = z.infer<typeof AdaptationArchetypeSchema>;
 
 export const RECOMMENDED_ORDERS = [
   "BOOK_FIRST",
@@ -156,6 +157,21 @@ export const RECOMMENDED_ORDERS = [
 ] as const;
 export const RecommendedOrderSchema = z.enum(RECOMMENDED_ORDERS);
 export type RecommendedOrder = z.infer<typeof RecommendedOrderSchema>;
+
+export const DIFFERENCE_CATEGORIES = [
+  "CHARACTER",
+  "PLOT",
+  "ENDING",
+  "SETTING",
+  "TIMELINE",
+  "TONE",
+  "SUBPLOT",
+] as const;
+export const DifferenceCategorySchema = z.enum(DIFFERENCE_CATEGORIES);
+export const AdaptationDifferenceSchema = z.object({
+  category: DifferenceCategorySchema,
+  detail: z.string().trim().min(20).max(180),
+});
 
 export const AdaptationComparisonSchema = z
   .object({
@@ -173,6 +189,7 @@ export const AdaptationComparisonSchema = z
     readFirstIf: z.string().trim().min(8).max(150),
     watchFirstIf: z.string().trim().min(8).max(150),
     oneLineVerdict: z.string().trim().min(8).max(120),
+    specificDifferences: z.array(AdaptationDifferenceSchema).max(3).default([]),
     editorialStatus: z.enum(["DRAFT", "APPROVED", "REJECTED"]),
     contentVersion: z.number().int().positive().default(1),
     generatedAt: z.string().datetime(),
@@ -180,12 +197,11 @@ export const AdaptationComparisonSchema = z
   })
   .refine(
     (comparison) =>
-      comparison.editorialStatus !== "APPROVED" || comparison.reviewedAt !== null,
+      comparison.editorialStatus !== "APPROVED" ||
+      comparison.reviewedAt !== null,
     { message: "Approved comparisons require a reviewedAt timestamp" },
   );
-export type AdaptationComparison = z.infer<
-  typeof AdaptationComparisonSchema
->;
+export type AdaptationComparison = z.infer<typeof AdaptationComparisonSchema>;
 
 export const THREAD_CATEGORIES = [
   "The Setting",

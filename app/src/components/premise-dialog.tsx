@@ -94,7 +94,10 @@ export function AdaptationComparisonDialog({
   isbn13?: string;
   /** Any subset of parts may be supplied; only supplied parts are shown. */
   comparison?: Partial<
-    Pick<AdaptationComparison, 'readFirstIf' | 'watchFirstIf' | 'oneLineVerdict'>
+    Pick<
+      AdaptationComparison,
+      'readFirstIf' | 'watchFirstIf' | 'oneLineVerdict' | 'specificDifferences'
+    >
   >;
   visible: boolean;
   onClose: () => void;
@@ -105,10 +108,15 @@ export function AdaptationComparisonDialog({
       if (!isbn13) throw new Error('An ISBN is required to load this adaptation comparison.');
       return fetchCatalogAdaptationPreview(isbn13, signal);
     },
-    enabled: visible && Boolean(isbn13) && !comparison,
+    enabled: visible && Boolean(isbn13) && (!comparison || !comparison.specificDifferences),
     staleTime: 5 * 60 * 1000,
   });
   const resolvedComparison = comparison ?? query.data?.adaptationComparison;
+  const specificDifferences =
+    comparison?.specificDifferences ??
+    query.data?.adaptationDifferences ??
+    resolvedComparison?.specificDifferences ??
+    [];
   return (
     <Modal animationType="fade" transparent visible={visible} onRequestClose={onClose}>
       <View style={styles.backdrop}>
@@ -192,6 +200,21 @@ export function AdaptationComparisonDialog({
                     <ThemedText>{resolvedComparison.oneLineVerdict}</ThemedText>
                   </View>
                 ) : null}
+                {specificDifferences.length ? (
+                  <View style={styles.specificDifferences}>
+                    <ThemedText type="smallBold" style={styles.title}>
+                      Specific differences
+                    </ThemedText>
+                    {specificDifferences.map((difference) => (
+                      <View key={difference.position} style={styles.specificDifference}>
+                        <ThemedText type="smallBold" style={styles.specificDifferenceCategory}>
+                          {formatDifferenceCategory(difference.category)}
+                        </ThemedText>
+                        <ThemedText type="small">{difference.detail}</ThemedText>
+                      </View>
+                    ))}
+                  </View>
+                ) : null}
               </>
             ) : query.isError ? (
               <View style={styles.notice}>
@@ -228,6 +251,10 @@ export function AdaptationComparisonDialog({
       </View>
     </Modal>
   );
+}
+
+function formatDifferenceCategory(category: string): string {
+  return category.toLocaleLowerCase().replace(/^./, (letter) => letter.toLocaleUpperCase());
 }
 
 function ComparisonLabelIcon({
@@ -333,6 +360,14 @@ const styles = StyleSheet.create({
     padding: Spacing.three,
   },
   verdictLabel: { color: '#60646C' },
+  specificDifferences: { gap: Spacing.two },
+  specificDifference: {
+    backgroundColor: '#F4EEE6',
+    borderRadius: 12,
+    gap: 2,
+    padding: Spacing.two,
+  },
+  specificDifferenceCategory: { color: '#A84732', letterSpacing: 0.4 },
   notice: { gap: Spacing.two },
   retry: { alignItems: 'center', justifyContent: 'center', minHeight: 44 },
   close: { alignItems: 'center', justifyContent: 'center', minHeight: 44, marginTop: Spacing.two },

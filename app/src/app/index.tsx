@@ -552,6 +552,14 @@ function publishedComparison(snippets: WallSnippet[]) {
     readFirstIf: body('WHY_READ'),
     watchFirstIf: body('WHY_WATCH'),
     oneLineVerdict: body('MAIN_DIFFERENCE'),
+    specificDifferences: snippets
+      .filter((snippet) => snippet.type === 'SPECIFIC_DIFFERENCE')
+      .map((snippet, index) => ({
+        category: snippet.connectionCategory as
+          'CHARACTER' | 'PLOT' | 'ENDING' | 'SETTING' | 'TIMELINE' | 'TONE' | 'SUBPLOT',
+        detail: snippet.body,
+        position: index + 1,
+      })),
   };
 }
 

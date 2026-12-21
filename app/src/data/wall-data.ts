@@ -1,11 +1,17 @@
 import { COVER_THEMES, type CoverTheme } from '@/components/typographic-cover';
 
-import type { BookCandidate, LibraryBook } from './library-data';
+import {
+  differenceCategories,
+  type BookCandidate,
+  type DifferenceCategory,
+  type LibraryBook,
+} from './library-data';
 
 export const wallSnippetTypes = [
   'WHY_READ',
   'WHY_WATCH',
   'MAIN_DIFFERENCE',
+  'SPECIFIC_DIFFERENCE',
   'COMMON_THREAD',
 ] as const;
 export type WallSnippetType = (typeof wallSnippetTypes)[number];
@@ -144,6 +150,25 @@ function readSnippet(value: unknown): WallSnippet {
       connectionCategory: value.connectionCategory,
       connectionMode: value.connectionMode,
       partner: readWork(value.partner),
+    };
+  }
+  if (type === 'SPECIFIC_DIFFERENCE') {
+    if (
+      typeof value.connectionCategory !== 'string' ||
+      !differenceCategories.includes(value.connectionCategory as DifferenceCategory) ||
+      value.connectionMode !== null ||
+      value.partner !== null
+    ) {
+      throw new Error('Invalid Wall specific-difference response');
+    }
+    return {
+      id: value.id,
+      type: snippetType,
+      body: value.body,
+      publishedAt: value.publishedAt,
+      connectionCategory: value.connectionCategory,
+      connectionMode: null,
+      partner: null,
     };
   }
   if (

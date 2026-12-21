@@ -1713,6 +1713,13 @@ describe('compact recommendation heart', () => {
                 watchFirstIf: 'You want the shorter screen story.',
                 oneLineVerdict: 'Same premise, different story paths.',
                 contentVersion: 1,
+                specificDifferences: [
+                  {
+                    category: 'CHARACTER',
+                    detail: 'The film combines two investigators into one lead.',
+                    position: 1,
+                  },
+                ],
               },
             }}
             premiseAvailable
@@ -1768,6 +1775,9 @@ describe('compact recommendation heart', () => {
       within(screen.getByLabelText('When to watch first')).getByLabelText('One: The Movie poster')
     ).toBeTruthy();
     expect(screen.queryByText('Different Stories')).toBeNull();
+    expect(screen.getByText('Specific differences')).toBeTruthy();
+    expect(screen.getByText('Character')).toBeTruthy();
+    expect(screen.getByText('The film combines two investigators into one lead.')).toBeTruthy();
     expect(screen.queryByText('Either order')).toBeNull();
     expect(screen.queryByRole('button', { name: /Story premise:/ })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Which first? One' })).toBeNull();

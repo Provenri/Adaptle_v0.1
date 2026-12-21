@@ -23,7 +23,38 @@ export type AdaptationComparison = {
   watchFirstIf: string;
   oneLineVerdict: string;
   contentVersion: number;
+  specificDifferences?: AdaptationDifference[];
 };
+
+export const differenceCategories = [
+  'CHARACTER',
+  'PLOT',
+  'ENDING',
+  'SETTING',
+  'TIMELINE',
+  'TONE',
+  'SUBPLOT',
+] as const;
+export type DifferenceCategory = (typeof differenceCategories)[number];
+
+export type AdaptationDifference = {
+  category: DifferenceCategory;
+  detail: string;
+  position: number;
+};
+
+export function isAdaptationDifference(value: unknown): value is AdaptationDifference {
+  if (!value || typeof value !== 'object') return false;
+  const difference = value as Record<string, unknown>;
+  return (
+    differenceCategories.includes(difference.category as DifferenceCategory) &&
+    typeof difference.detail === 'string' &&
+    difference.detail.trim().length > 0 &&
+    Number.isInteger(difference.position) &&
+    Number(difference.position) >= 1 &&
+    Number(difference.position) <= 3
+  );
+}
 
 export function isAdaptationComparison(value: unknown): value is AdaptationComparison {
   if (!value || typeof value !== 'object') return false;
@@ -39,6 +70,9 @@ export function isAdaptationComparison(value: unknown): value is AdaptationCompa
     comparison.watchFirstIf.trim().length > 0 &&
     typeof comparison.oneLineVerdict === 'string' &&
     comparison.oneLineVerdict.trim().length > 0 &&
+    (comparison.specificDifferences === undefined ||
+      (Array.isArray(comparison.specificDifferences) &&
+        comparison.specificDifferences.every(isAdaptationDifference))) &&
     Number.isInteger(comparison.contentVersion) &&
     Number(comparison.contentVersion) > 0
   );

@@ -75,7 +75,9 @@ describe("buildHintPrompt", () => {
     expect(prompt).toContain("Do Androids Dream of Electric Sheep?");
     expect(prompt).toContain("Philip K. Dick");
     expect(prompt).not.toContain("Blade Runner");
-    expect(prompt).toContain("story_premise: a compelling spoiler-free premise");
+    expect(prompt).toContain(
+      "story_premise: a compelling spoiler-free premise",
+    );
   });
 
   describe("adaptation comparisons", () => {
@@ -121,6 +123,7 @@ describe("buildHintPrompt", () => {
         "read_first_if",
         "watch_first_if",
         "one_line_verdict",
+        "specific_differences",
       ]);
       expect(COMPARISON_JSON_SCHEMA.additionalProperties).toBe(false);
     });
@@ -129,7 +132,8 @@ describe("buildHintPrompt", () => {
       expect(() =>
         validateComparisonCopy({
           ...valid,
-          watch_first_if: "You prefer faster pacing and a focused survival mission.",
+          watch_first_if:
+            "You prefer faster pacing and a focused survival mission.",
         }),
       ).toThrow(/banned generic language/);
       expect(() =>
@@ -154,13 +158,71 @@ describe("buildHintPrompt", () => {
       expect(() =>
         validateComparisonCopy({
           ...valid,
-          one_line_verdict: "The supplied excerpts do not confirm later plot changes.",
+          one_line_verdict:
+            "The supplied excerpts do not confirm later plot changes.",
         }),
       ).toThrow(/complex language/);
     });
 
     it("accepts specific spoiler-safe comparison copy", () => {
       expect(validateComparisonCopy(valid).archetype).toBe("REMIX");
+    });
+
+    it("validates concrete, distinct spoiler-free difference bullets", () => {
+      const copy = validateComparisonCopy({
+        ...valid,
+        specific_differences: [
+          {
+            category: "CHARACTER",
+            detail:
+              "The film combines three interview subjects into one main investigator.",
+          },
+          {
+            category: "TIMELINE",
+            detail:
+              "The book spans the worldwide outbreak; the film follows one week.",
+          },
+        ],
+      });
+      expect(copy.specific_differences).toHaveLength(2);
+
+      expect(() =>
+        validateComparisonCopy({
+          ...valid,
+          specific_differences: [
+            {
+              category: "PLOT",
+              detail: "The story has a different structure in the film.",
+            },
+            {
+              category: "PLOT",
+              detail: "The film tells the same events in a shorter form.",
+            },
+          ],
+        }),
+      ).toThrow(/distinct categories/);
+      expect(() =>
+        validateComparisonCopy({
+          ...valid,
+          specific_differences: [
+            {
+              category: "ENDING",
+              detail: "In the end, the central character dies.",
+            },
+          ],
+        }),
+      ).toThrow(/outcome or ending/);
+      expect(() =>
+        validateComparisonCopy({
+          ...valid,
+          specific_differences: [
+            {
+              category: "TONE",
+              detail: "The film is faster and more detailed.",
+            },
+          ],
+        }),
+      ).toThrow(/too vague/);
     });
 
     it("rejects internal archetype names as user-facing badges", () => {
