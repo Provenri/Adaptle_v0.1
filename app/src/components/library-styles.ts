@@ -7,6 +7,9 @@ export const recommendationColors = {
   BOTH: '#976719',
 } as const;
 
+/** Artwork width in the shared long-press enlarge popup (Library, Find, Wall). */
+export const ARTWORK_PREVIEW_WIDTH = 192;
+
 export const styles = StyleSheet.create({
   root: { flex: 1, alignItems: 'center' },
   safeArea: { flex: 1, maxWidth: MaxContentWidth, width: '100%' },
@@ -247,7 +250,7 @@ export const styles = StyleSheet.create({
     backgroundColor: Colors.light.surface,
     borderRadius: 24,
     gap: Spacing.two,
-    maxWidth: 320,
+    maxWidth: 256,
     padding: Spacing.four,
     width: '100%',
   },

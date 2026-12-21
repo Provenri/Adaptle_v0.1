@@ -5,7 +5,7 @@ import Svg, { Circle, Path } from 'react-native-svg';
 
 import { BookPosterCover } from '@/components/book-poster-cover';
 import { LibraryActionIcon } from '@/components/library-action-icon';
-import { styles as libraryStyles } from '@/components/library-styles';
+import { ARTWORK_PREVIEW_WIDTH, styles as libraryStyles } from '@/components/library-styles';
 import { OpenBookArchAppIcon } from '@/components/OpenBookArchAppIcon';
 import { PageTransition } from '@/components/page-transition';
 import { AdaptationComparisonDialog, PremiseDialog } from '@/components/premise-dialog';
@@ -62,11 +62,18 @@ export default function WallScreen() {
                   Wall
                 </ThemedText>
                 <ThemedText type="small" themeColor="textSecondary">
-                  A new adaptation snippet every 30 minutes
+                  New updates every 30 minutes
                 </ThemedText>
               </View>
             </View>
           </View>
+
+          <ThemedText
+            type="small"
+            themeColor="textSecondary"
+            style={libraryStyles.libraryArtworkHelper}>
+            Tap a card to flip the artwork. Long-press to enlarge.
+          </ThemedText>
 
           {feedQuery.error && feed ? (
             <View style={styles.refreshMessage}>
@@ -160,7 +167,9 @@ function WallLibraryAction({
 
 export function WallCard({ library, pair }: { library?: WallLibrary; pair: WallPair }) {
   const [showBookCover, setShowBookCover] = useState(false);
-  const [openPanel, setOpenPanel] = useState<'premise' | 'comparison' | 'threads' | null>(null);
+  const [openPanel, setOpenPanel] = useState<
+    'premise' | 'comparison' | 'threads' | 'artwork' | null
+  >(null);
   const comparisons = pair.snippets.filter((snippet) => snippet.type !== 'COMMON_THREAD');
   const threads = pair.snippets.filter((snippet) => snippet.type === 'COMMON_THREAD');
   const close = () => setOpenPanel(null);
@@ -170,9 +179,6 @@ export function WallCard({ library, pair }: { library?: WallLibrary; pair: WallP
       <View style={styles.cardHeader}>
         <ThemedText numberOfLines={1} type="smallBold" style={styles.cardEyebrow}>
           {formatPublishedAt(pair.latestSnippetAt)}
-        </ThemedText>
-        <ThemedText type="small" themeColor="textSecondary" style={styles.cardHint}>
-          Tap to flip cover
         </ThemedText>
         <View style={styles.cardHeaderActions}>
           {library ? <WallLibraryAction compact library={library} work={pair.book} /> : null}
@@ -187,6 +193,7 @@ export function WallCard({ library, pair }: { library?: WallLibrary; pair: WallP
           bookCoverUrl={pair.book.bookCoverUrl}
           moviePosterPath={pair.book.moviePosterPath}
           movieTitle={pair.book.movieTitle}
+          onLongPress={() => setOpenPanel('artwork')}
           onVisibleFaceChange={setShowBookCover}
           showBookCover={showBookCover}
           showAttribution={false}
@@ -226,6 +233,14 @@ export function WallCard({ library, pair }: { library?: WallLibrary; pair: WallP
         />
       </View>
 
+      <ArtworkPreview
+        onClose={close}
+        onFaceChange={setShowBookCover}
+        showBookCover={showBookCover}
+        testID={`wall-artwork-preview-${pair.book.isbn13}`}
+        visible={openPanel === 'artwork'}
+        work={pair.book}
+      />
       <PremiseDialog
         isbn13={pair.book.isbn13}
         onClose={close}
@@ -434,63 +449,85 @@ function PartnerThumbnail({ partner }: { partner: LibraryBook }) {
           width={44}
         />
       </Pressable>
-      <Modal
-        animationType="fade"
-        onRequestClose={() => setPreviewOpen(false)}
-        transparent
-        visible={previewOpen}>
-        {previewOpen ? (
-          <Pressable
-            accessibilityLabel={`Close artwork preview for ${partner.title}`}
-            accessibilityRole="button"
-            onPress={() => setPreviewOpen(false)}
-            style={libraryStyles.libraryArtworkPreviewBackdrop}>
-            <View
-              accessibilityLabel={`Artwork preview for ${partner.title}`}
-              accessibilityViewIsModal
-              style={libraryStyles.libraryArtworkPreviewDialog}
-              testID={`partner-preview-${partner.isbn13}`}>
-              <BookPosterCover
-                bookCoverPublisher={partner.bookCoverPublisher}
-                bookCoverUrl={partner.bookCoverUrl}
-                moviePosterPath={partner.moviePosterPath}
-                movieTitle={partner.movieTitle}
-                onVisibleFaceChange={setShowBookCover}
-                showAttribution
-                showBookCover={showBookCover}
-                title={partner.title}
-                width={240}
-              />
-              <View style={libraryStyles.libraryArtworkPreviewDetails}>
-                <ThemedText type="smallBold" style={libraryStyles.libraryArtworkPreviewMedium}>
-                  {showsBook ? 'Book' : 'Movie'}
-                </ThemedText>
-                <ThemedText type="smallBold" style={libraryStyles.libraryArtworkPreviewTitle}>
-                  {showsBook ? partner.title : (partner.movieTitle ?? partner.title)}
-                </ThemedText>
-                <ThemedText type="small" style={libraryStyles.libraryArtworkPreviewMetadata}>
-                  {(showsBook
-                    ? [partner.author, partner.publicationYear]
-                    : [partner.director, partner.movieYear]
-                  )
-                    .filter(Boolean)
-                    .join(' · ')}
-                </ThemedText>
-              </View>
-              <Pressable
-                accessibilityLabel={`Close enlarged artwork for ${partner.title}`}
-                accessibilityRole="button"
-                onPress={() => setPreviewOpen(false)}
-                style={libraryStyles.dialogClose}>
-                <ThemedText type="smallBold" style={libraryStyles.dialogSecondaryText}>
-                  Close
-                </ThemedText>
-              </Pressable>
-            </View>
-          </Pressable>
-        ) : null}
-      </Modal>
+      <ArtworkPreview
+        onClose={() => setPreviewOpen(false)}
+        onFaceChange={setShowBookCover}
+        showBookCover={showBookCover}
+        testID={`partner-preview-${partner.isbn13}`}
+        visible={previewOpen}
+        work={partner}
+      />
     </>
+  );
+}
+
+/** Library's centred enlarge popup for the currently visible artwork face. */
+function ArtworkPreview({
+  onClose,
+  onFaceChange,
+  showBookCover,
+  testID,
+  visible,
+  work,
+}: {
+  onClose: () => void;
+  onFaceChange: (showBookCover: boolean) => void;
+  showBookCover: boolean;
+  testID: string;
+  visible: boolean;
+  work: LibraryBook;
+}) {
+  const showsBook = Boolean(work.bookCoverUrl && (showBookCover || !work.moviePosterPath));
+  return (
+    <Modal animationType="fade" onRequestClose={onClose} transparent visible={visible}>
+      {visible ? (
+        <Pressable
+          accessibilityLabel={`Close artwork preview for ${work.title}`}
+          accessibilityRole="button"
+          onPress={onClose}
+          style={libraryStyles.libraryArtworkPreviewBackdrop}>
+          <View
+            accessibilityLabel={`Artwork preview for ${work.title}`}
+            accessibilityViewIsModal
+            style={libraryStyles.libraryArtworkPreviewDialog}
+            testID={testID}>
+            <BookPosterCover
+              bookCoverPublisher={work.bookCoverPublisher}
+              bookCoverUrl={work.bookCoverUrl}
+              moviePosterPath={work.moviePosterPath}
+              movieTitle={work.movieTitle}
+              onVisibleFaceChange={onFaceChange}
+              showAttribution
+              showBookCover={showBookCover}
+              title={work.title}
+              width={ARTWORK_PREVIEW_WIDTH}
+            />
+            <View style={libraryStyles.libraryArtworkPreviewDetails}>
+              <ThemedText type="smallBold" style={libraryStyles.libraryArtworkPreviewMedium}>
+                {showsBook ? 'Book' : 'Movie'}
+              </ThemedText>
+              <ThemedText type="smallBold" style={libraryStyles.libraryArtworkPreviewTitle}>
+                {showsBook ? work.title : (work.movieTitle ?? work.title)}
+              </ThemedText>
+              <ThemedText type="small" style={libraryStyles.libraryArtworkPreviewMetadata}>
+                {(showsBook ? [work.author, work.publicationYear] : [work.director, work.movieYear])
+                  .filter(Boolean)
+                  .join(' · ')}
+              </ThemedText>
+            </View>
+            <Pressable
+              accessibilityLabel={`Close enlarged artwork for ${work.title}`}
+              accessibilityRole="button"
+              onPress={onClose}
+              style={libraryStyles.dialogClose}>
+              <ThemedText type="smallBold" style={libraryStyles.dialogSecondaryText}>
+                Close
+              </ThemedText>
+            </Pressable>
+          </View>
+        </Pressable>
+      ) : null}
+    </Modal>
   );
 }
 
@@ -588,7 +625,6 @@ const styles = StyleSheet.create({
     minHeight: 32,
   },
   cardEyebrow: { color: '#117579', flex: 1 },
-  cardHint: { textAlign: 'center' },
   cardHeaderActions: { alignItems: 'flex-end', flex: 1 },
   artworkButton: { alignSelf: 'center', borderRadius: 10, width: '100%' },
   identity: { alignItems: 'center' },

@@ -8,7 +8,7 @@ import { ThemedText } from '@/components/themed-text';
 import type { LibraryBook, Recommendation } from '@/data/library-data';
 import type { CommonThreadMode } from '@/lib/supabase';
 import { useLibraryData } from '@/providers/app-data-provider';
-import { recommendationColors, styles } from './library-styles';
+import { ARTWORK_PREVIEW_WIDTH, recommendationColors, styles } from './library-styles';
 import { AdaptationComparisonDialog, PremiseDialog } from './premise-dialog';
 import { CommonThreadDialog } from './common-thread-dialog';
 import { BottomTabInset, Spacing } from '@/constants/theme';
@@ -621,10 +621,9 @@ export function CompactBookCard({
                 bookCoverUrl={book.bookCoverUrl}
                 bookCoverPublisher={book.bookCoverPublisher}
                 showBookCover={showBookCover}
-                interactive={false}
-                showFlipHint={false}
+                onVisibleFaceChange={setShowBookCover}
                 showAttribution
-                width={240}
+                width={ARTWORK_PREVIEW_WIDTH}
               />
               <View style={styles.libraryArtworkPreviewDetails}>
                 <ThemedText type="smallBold" style={styles.libraryArtworkPreviewMedium}>

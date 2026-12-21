@@ -22,6 +22,7 @@ export function BookPosterCover({
   onVisibleFaceChange,
   banner = false,
   aspectRatio,
+  onLongPress,
 }: {
   moviePosterPath?: string | null;
   movieTitle?: string | null;
@@ -38,6 +39,8 @@ export function BookPosterCover({
   onVisibleFaceChange?: (showBookCover: boolean) => void;
   banner?: boolean;
   aspectRatio?: number;
+  /** Long-press action for interactive covers, such as enlarging the artwork. */
+  onLongPress?: () => void;
 }) {
   const [posterFailed, setPosterFailed] = useState(false);
   const [bookCoverFailed, setBookCoverFailed] = useState(false);
@@ -224,8 +227,15 @@ export function BookPosterCover({
     if (!interactive || !canFlip) return content;
     return (
       <Pressable
+        accessibilityHint={
+          onLongPress
+            ? 'Tap to flip between movie poster and book cover, or long press to enlarge'
+            : undefined
+        }
         accessibilityLabel={`${showBookCover ? 'Show movie poster' : 'Show book cover'} for ${title}`}
         accessibilityRole="button"
+        delayLongPress={onLongPress ? 350 : undefined}
+        onLongPress={onLongPress}
         onPress={toggle}
         style={({ pressed }) => pressed && styles.pressed}>
         {content}

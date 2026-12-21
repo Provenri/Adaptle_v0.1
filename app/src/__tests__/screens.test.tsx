@@ -1509,6 +1509,14 @@ describe('tab screens', () => {
     expect(within(moviePreview).getByText('Preview Movie')).toBeTruthy();
     expect(within(moviePreview).getByText('Preview Director · 2021')).toBeTruthy();
     await fireEvent.press(
+      within(moviePreview).getByRole('button', { name: 'Show book cover for Preview Book' })
+    );
+    expect(within(moviePreview).getByText('Book')).toBeTruthy();
+    expect(within(moviePreview).getByText('Preview Author · 2020')).toBeTruthy();
+    await fireEvent.press(
+      within(moviePreview).getByRole('button', { name: 'Show movie poster for Preview Book' })
+    );
+    await fireEvent.press(
       screen.getByRole('button', {
         name: 'Close enlarged artwork for Preview Book',
       })

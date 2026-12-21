@@ -98,7 +98,7 @@ const pair: WallPair = {
 
 it('flips Wall artwork and its metadata together', async () => {
   const screen = await render(<WallCard pair={pair} />);
-  expect(screen.getAllByText('Tap to flip cover')).toHaveLength(1);
+  expect(screen.queryByText('Tap to flip cover')).toBeNull();
   expect(screen.queryByText('Book + movie pair')).toBeNull();
   expect(StyleSheet.flatten(screen.getByTestId('poster-frame-The Book').props.style)).toMatchObject(
     {
@@ -224,6 +224,24 @@ it('marks a Wall pair that is already saved', async () => {
   expect(saved.props.accessibilityState.disabled).toBe(true);
 });
 
+it('enlarges the visible banner artwork on long press', async () => {
+  const screen = await render(<WallCard pair={pair} />);
+  await fireEvent(
+    screen.getByRole('button', { name: 'Show book cover for The Book' }),
+    'longPress'
+  );
+
+  const preview = screen.getByTestId('wall-artwork-preview-9780000000001');
+  expect(within(preview).getByText('Movie')).toBeTruthy();
+  expect(within(preview).getByText('The Movie')).toBeTruthy();
+  expect(within(preview).getByText('The Director · 2003')).toBeTruthy();
+
+  await fireEvent.press(
+    screen.getByRole('button', { name: 'Close enlarged artwork for The Book' })
+  );
+  expect(screen.queryByTestId('wall-artwork-preview-9780000000001')).toBeNull();
+});
+
 it('keeps metadata aligned when a poster fails', async () => {
   const screen = await render(<WallCard pair={pair} />);
   await fireEvent(screen.getByLabelText('The Movie poster'), 'error');
@@ -284,6 +302,8 @@ it('refetches the Wall when pulled to refresh', async () => {
     refetch,
   });
   const screen = await render(<WallScreen />);
+  expect(screen.getByText('New updates every 30 minutes')).toBeTruthy();
+  expect(screen.getByText('Tap a card to flip the artwork. Long-press to enlarge.')).toBeTruthy();
 
   await act(async () => {
     screen.getByTestId('wall-scroll-view').props.refreshControl.props.onRefresh();
