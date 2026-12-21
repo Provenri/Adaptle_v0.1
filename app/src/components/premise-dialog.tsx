@@ -92,7 +92,10 @@ export function AdaptationComparisonDialog({
   moviePosterPath?: string | null;
   bookCoverUrl?: string | null;
   isbn13?: string;
-  comparison?: AdaptationComparison;
+  /** Any subset of parts may be supplied; only supplied parts are shown. */
+  comparison?: Partial<
+    Pick<AdaptationComparison, 'readFirstIf' | 'watchFirstIf' | 'oneLineVerdict'>
+  >;
   visible: boolean;
   onClose: () => void;
 }) {
@@ -124,63 +127,71 @@ export function AdaptationComparisonDialog({
             </View>
             {resolvedComparison ? (
               <>
-                <View style={styles.reasons}>
-                  <View accessibilityLabel="When to read first" style={styles.reasonBook}>
+                {resolvedComparison.readFirstIf || resolvedComparison.watchFirstIf ? (
+                  <View style={styles.reasons}>
+                    {resolvedComparison.readFirstIf ? (
+                      <View accessibilityLabel="When to read first" style={styles.reasonBook}>
+                        <View style={styles.comparisonLabelRow}>
+                          <ComparisonLabelIcon name="book" color="#173E32" />
+                          <ThemedText type="smallBold" style={styles.reasonLabel}>
+                            Read first if…
+                          </ThemedText>
+                        </View>
+                        <View style={styles.reasonContent}>
+                          {bookCoverUrl ? (
+                            <BookPosterCover
+                              title={title}
+                              bookCoverUrl={bookCoverUrl}
+                              showBookCover
+                              interactive={false}
+                              showFlipHint={false}
+                              width={48}
+                            />
+                          ) : null}
+                          <ThemedText type="small" style={styles.reasonCopy}>
+                            {resolvedComparison.readFirstIf}
+                          </ThemedText>
+                        </View>
+                      </View>
+                    ) : null}
+                    {resolvedComparison.watchFirstIf ? (
+                      <View accessibilityLabel="When to watch first" style={styles.reasonMovie}>
+                        <View style={styles.comparisonLabelRow}>
+                          <ComparisonLabelIcon name="movie" color="#A84732" />
+                          <ThemedText type="smallBold" style={styles.reasonLabel}>
+                            Watch first if…
+                          </ThemedText>
+                        </View>
+                        <View style={styles.reasonContent}>
+                          {moviePosterPath ? (
+                            <BookPosterCover
+                              title={title}
+                              movieTitle={movieTitle}
+                              moviePosterPath={moviePosterPath}
+                              interactive={false}
+                              showFlipHint={false}
+                              width={48}
+                            />
+                          ) : null}
+                          <ThemedText type="small" style={styles.reasonCopy}>
+                            {resolvedComparison.watchFirstIf}
+                          </ThemedText>
+                        </View>
+                      </View>
+                    ) : null}
+                  </View>
+                ) : null}
+                {resolvedComparison.oneLineVerdict ? (
+                  <View style={styles.verdict}>
                     <View style={styles.comparisonLabelRow}>
-                      <ComparisonLabelIcon name="book" color="#173E32" />
-                      <ThemedText type="smallBold" style={styles.reasonLabel}>
-                        Read first if…
+                      <ComparisonLabelIcon name="sparkle" color="#60646C" />
+                      <ThemedText type="smallBold" style={styles.verdictLabel}>
+                        Adaptation takeaway
                       </ThemedText>
                     </View>
-                    <View style={styles.reasonContent}>
-                      {bookCoverUrl ? (
-                        <BookPosterCover
-                          title={title}
-                          bookCoverUrl={bookCoverUrl}
-                          showBookCover
-                          interactive={false}
-                          showFlipHint={false}
-                          width={48}
-                        />
-                      ) : null}
-                      <ThemedText type="small" style={styles.reasonCopy}>
-                        {resolvedComparison.readFirstIf}
-                      </ThemedText>
-                    </View>
+                    <ThemedText>{resolvedComparison.oneLineVerdict}</ThemedText>
                   </View>
-                  <View accessibilityLabel="When to watch first" style={styles.reasonMovie}>
-                    <View style={styles.comparisonLabelRow}>
-                      <ComparisonLabelIcon name="movie" color="#A84732" />
-                      <ThemedText type="smallBold" style={styles.reasonLabel}>
-                        Watch first if…
-                      </ThemedText>
-                    </View>
-                    <View style={styles.reasonContent}>
-                      {moviePosterPath ? (
-                        <BookPosterCover
-                          title={title}
-                          movieTitle={movieTitle}
-                          moviePosterPath={moviePosterPath}
-                          interactive={false}
-                          showFlipHint={false}
-                          width={48}
-                        />
-                      ) : null}
-                      <ThemedText type="small" style={styles.reasonCopy}>
-                        {resolvedComparison.watchFirstIf}
-                      </ThemedText>
-                    </View>
-                  </View>
-                </View>
-                <View style={styles.verdict}>
-                  <View style={styles.comparisonLabelRow}>
-                    <ComparisonLabelIcon name="sparkle" color="#60646C" />
-                    <ThemedText type="smallBold" style={styles.verdictLabel}>
-                      Adaptation takeaway
-                    </ThemedText>
-                  </View>
-                  <ThemedText>{resolvedComparison.oneLineVerdict}</ThemedText>
-                </View>
+                ) : null}
               </>
             ) : query.isError ? (
               <View style={styles.notice}>

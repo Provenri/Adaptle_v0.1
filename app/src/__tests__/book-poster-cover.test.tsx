@@ -1,5 +1,5 @@
 import { fireEvent, render } from '@testing-library/react-native';
-import { Animated } from 'react-native';
+import { Animated, StyleSheet } from 'react-native';
 
 import { BookPosterCover } from '@/components/book-poster-cover';
 
@@ -67,6 +67,31 @@ describe('BookPosterCover', () => {
 
     expect(screen.getByLabelText('Book book cover')).toBeTruthy();
     expect(screen.queryByText('Cover: Test Publisher')).toBeNull();
+  });
+
+  it('layers the sharp Wall artwork over a blurred copy of itself', async () => {
+    const screen = await render(
+      <BookPosterCover
+        banner
+        aspectRatio={5 / 2}
+        bookCoverUrl="https://books.google.com/cover.jpg"
+        moviePosterPath="/poster.jpg"
+        showBookCover
+        title="Book"
+        width="100%"
+      />
+    );
+
+    const backdrop = screen.getByTestId('banner-backdrop', { includeHiddenElements: true });
+    const foreground = screen.getByLabelText('Book book cover');
+    expect(backdrop.props.blurRadius).toBeGreaterThan(0);
+    expect(backdrop.props.source).toEqual(foreground.props.source);
+    expect(StyleSheet.flatten(foreground.props.style)).toMatchObject({
+      aspectRatio: 2 / 3,
+      height: '100%',
+    });
+    expect(screen.queryByLabelText(/poster$/)).toBeNull();
+    expect(screen.getByText('Tap to flip cover')).toBeTruthy();
   });
 
   it('shows enlarged movie source and book publisher attribution only when available', async () => {

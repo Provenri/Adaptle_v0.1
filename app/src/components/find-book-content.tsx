@@ -1,4 +1,3 @@
-import * as Haptics from 'expo-haptics';
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import Constants from 'expo-constants';
@@ -15,13 +14,12 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
-import Svg, { Circle, Path } from 'react-native-svg';
+import Svg, { Path } from 'react-native-svg';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { OpenBookArchAppIcon } from '@/components/OpenBookArchAppIcon';
 import { GiftIcon, TabFindIcon } from '@/components/tab-icons';
 import {
-  canUpdateSavedBook,
   findExistingLibraryMatch,
   findBestBookSearchMatch,
   type BookCandidate,
@@ -29,6 +27,7 @@ import {
 } from '@/data/library-data';
 import { browseBookCatalog, getSurpriseBooks, searchBookCatalog } from '@/lib/supabase';
 import { useLibraryData } from '@/providers/app-data-provider';
+import { LibraryActionIcon } from '@/components/library-action-icon';
 import { CompactBookCard, LibrarySyncNotice } from '@/components/library-card';
 import { styles } from '@/components/library-styles';
 import { Spacing, TabCapsuleHeight } from '@/constants/theme';
@@ -759,80 +758,6 @@ function DailyPickCard({
       />
     </View>
   );
-}
-
-function LibraryActionIcon({
-  candidate,
-  savedBook,
-  pendingUpdate,
-  onPress,
-}: {
-  candidate: BookCandidate;
-  savedBook?: LibraryBook;
-  pendingUpdate: boolean;
-  onPress: () => void;
-}) {
-  const { disabled, label, canUpdate, added } = getLibraryActionState(
-    candidate,
-    savedBook,
-    pendingUpdate
-  );
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      accessibilityState={{ disabled, busy: pendingUpdate }}
-      disabled={disabled}
-      onPress={() => {
-        void Haptics.selectionAsync().catch((error) =>
-          console.warn('Unable to provide library action haptic feedback', error)
-        );
-        onPress();
-      }}
-      style={({ pressed }) => [
-        styles.resultAddIcon,
-        disabled && styles.disabledControl,
-        pressed && !disabled && styles.pressed,
-      ]}>
-      <Svg aria-hidden width={28} height={28} viewBox="0 0 24 24">
-        <Circle cx={12} cy={12} r={9} fill="none" stroke="#173E32" strokeWidth={1.8} />
-        <Path
-          d={
-            pendingUpdate
-              ? 'M12 7v5l3 2'
-              : canUpdate
-                ? 'M7 12a5 5 0 0 1 8.5-3.5L17 10M17 7v3h-3M17 12a5 5 0 0 1-8.5 3.5L7 14M7 17v-3h3'
-                : added
-                  ? 'm8 12 3 3 5-6'
-                  : 'M12 7v10M7 12h10'
-          }
-          fill="none"
-          stroke="#173E32"
-          strokeWidth={1.8}
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />
-      </Svg>
-    </Pressable>
-  );
-}
-
-function getLibraryActionState(
-  candidate: BookCandidate,
-  savedBook: LibraryBook | undefined,
-  pendingUpdate: boolean
-) {
-  const added = Boolean(savedBook);
-  const canUpdate = canUpdateSavedBook(savedBook, candidate);
-  const disabled = pendingUpdate || (added && !canUpdate);
-  const label = pendingUpdate
-    ? 'Update pending'
-    : canUpdate
-      ? 'Update saved book'
-      : added
-        ? 'Added to library'
-        : 'Add to library';
-  return { added, canUpdate, disabled, label };
 }
 
 function DiscoveryCard({

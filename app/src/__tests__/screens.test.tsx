@@ -18,7 +18,7 @@ import {
 import { act, fireEvent, render, waitFor, within } from '@testing-library/react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
-import PlayScreen from '@/app/index';
+import PlayScreen from '@/app/play';
 import LibraryScreen, { shouldRemoveLibraryCardOnSwipe } from '@/app/library';
 import FindScreen from '@/app/find';
 import PrivacyPolicyScreen from '@/app/privacy';
@@ -451,6 +451,21 @@ describe('tab screens', () => {
           /Save interesting books and their screen adaptations to your shelf as you play\./
         )
       ).toBeTruthy();
+      await screen.unmount();
+    } finally {
+      if (previousLandingDate) localStorage.set('play-landing-seen', previousLandingDate);
+    }
+  });
+
+  it('lets the player go back to Profile before starting the puzzle', async () => {
+    const previousLandingDate = localStorage.get<string>('play-landing-seen');
+    localStorage.remove('play-landing-seen');
+    mockReplace.mockClear();
+    try {
+      const screen = await renderScreen(<PlayScreen />);
+      expect(screen.getByRole('button', { name: 'Play today’s puzzle' })).toBeTruthy();
+      await fireEvent.press(screen.getByRole('button', { name: 'Back to Profile' }));
+      expect(mockReplace).toHaveBeenCalledWith('/profile');
       await screen.unmount();
     } finally {
       if (previousLandingDate) localStorage.set('play-landing-seen', previousLandingDate);
@@ -1224,6 +1239,7 @@ describe('tab screens', () => {
     expect(screen.getByText('Puzzles completed')).toBeTruthy();
     expect(screen.getByText('Day streak')).toBeTruthy();
     expect(screen.getByText('Practice total points')).toBeTruthy();
+    expect(screen.getByRole('button', { name: "Play today's puzzle" })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Contact' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Privacy Policy' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Attributions' })).toBeTruthy();
@@ -1232,9 +1248,17 @@ describe('tab screens', () => {
       .getAllByRole('button')
       .map((button) => button.props.accessibilityLabel)
       .filter((label) =>
-        ['Contact', 'Privacy Policy', 'Attributions', 'Impressum'].includes(label)
+        ["Play today's puzzle", 'Contact', 'Privacy Policy', 'Attributions', 'Impressum'].includes(
+          label
+        )
       );
-    expect(linkOrder).toEqual(['Contact', 'Privacy Policy', 'Attributions', 'Impressum']);
+    expect(linkOrder).toEqual([
+      "Play today's puzzle",
+      'Contact',
+      'Privacy Policy',
+      'Attributions',
+      'Impressum',
+    ]);
   });
 
   it('shows accessible API attributions and provider links on the shared page', async () => {
@@ -1250,7 +1274,9 @@ describe('tab screens', () => {
     expect(screen.getByText('ISBNdb')).toBeTruthy();
     expect(screen.getByText('Hardcover')).toBeTruthy();
     expect(
-      screen.getByText(/Matching edition images and bibliographic data may be supplied by Hardcover/)
+      screen.getByText(
+        /Matching edition images and bibliographic data may be supplied by Hardcover/
+      )
     ).toBeTruthy();
     expect(screen.getByLabelText('Powered by Google')).toBeTruthy();
 
@@ -2783,7 +2809,9 @@ describe('tab screens', () => {
     expect(screen.getByText(/receives book titles to search/)).toBeTruthy();
     expect(screen.getByText(/Wikidata/)).toBeTruthy();
     expect(screen.getByText(/Wikimedia privacy policy/)).toBeTruthy();
-    expect(screen.getByText(/Offline cover preparation sends only catalogue identity/)).toBeTruthy();
+    expect(
+      screen.getByText(/Offline cover preparation sends only catalogue identity/)
+    ).toBeTruthy();
     expect(screen.getByText(/ISBNdb, Google Books, Open Library, and Hardcover/)).toBeTruthy();
     expect(screen.getByText(/Anthropic privacy/)).toBeTruthy();
     expect(screen.getByText(/does not use a barcode scanner or camera/)).toBeTruthy();

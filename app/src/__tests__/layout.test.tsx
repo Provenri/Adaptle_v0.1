@@ -64,4 +64,11 @@ describe('app layout', () => {
 
     expect(mockTabMounts).toBe(0);
   });
+
+  it('renders Play as a standalone route under Profile', async () => {
+    mockPathname = '/play';
+    await render(<TabLayout />);
+
+    expect(mockTabMounts).toBe(0);
+  });
 });

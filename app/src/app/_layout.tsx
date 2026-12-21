@@ -17,6 +17,7 @@ export default function TabLayout() {
     '/attributions',
     '/impressum',
     '/practice',
+    '/play',
   ].includes(pathname);
 
   return (

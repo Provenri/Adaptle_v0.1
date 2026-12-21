@@ -31,6 +31,7 @@ export function TabPlayIcon({
       </Svg>
     );
   }
+
   return (
     <Svg aria-hidden fill="none" height={size} viewBox="0 0 24 24" width={size}>
       <Defs>
@@ -45,6 +46,25 @@ export function TabPlayIcon({
         <Path d="M2 4h6a4 4 0 0 1 4 4v11.5a3 3 0 0 0-3-2.5H2V4z" />
         <Path d="M22 4h-6a4 4 0 0 0-4 4v11.5a3 3 0 0 1 3-2.5h7V4z" />
       </G>
+    </Svg>
+  );
+}
+
+export function TabWallIcon({ color, active = false }: { color: string; active?: boolean }) {
+  return (
+    <Svg
+      aria-hidden
+      fill={active ? color : 'none'}
+      height="24"
+      stroke={color}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      strokeWidth="2"
+      viewBox="0 0 24 24"
+      width="24">
+      <Rect height="15" rx="2" width="17" x="3.5" y="3.5" />
+      <Path d="M7 8h10M7 12h7" stroke={active ? '#FFFFFF' : color} />
+      <Path d="m8 18-3 3v-4" fill={active ? color : 'none'} />
     </Svg>
   );
 }

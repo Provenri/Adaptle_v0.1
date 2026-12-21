@@ -1,6 +1,7 @@
 import {
   fetchPopularBooks,
   fetchDailyDiscovery,
+  fetchWallFeed,
   fetchUserLibrary,
   restoreLibraryBookForPractice,
   searchBookCatalog,
@@ -243,6 +244,50 @@ describe('catalogue-only discovery client', () => {
   it('surfaces daily snapshot backend failures', async () => {
     mockRpc.mockResolvedValueOnce({ data: null, error: new Error('Daily picks unavailable') });
     await expect(fetchDailyDiscovery()).rejects.toThrow('Daily picks unavailable');
+  });
+
+  it('loads and validates a shared Wall feed', async () => {
+    const book = {
+      isbn13: '9780000000001',
+      title: 'Wall book',
+      author: 'Wall author',
+      publicationYear: 2000,
+      genre: 'Drama',
+      coverTheme: 'literary_terracotta',
+      bookCoverUrl: 'https://example.invalid/book.jpg',
+      bookCoverPublisher: 'Publisher',
+      tmdbId: 42,
+      movieTitle: 'Wall film',
+      movieYear: 2010,
+      director: 'Director',
+      moviePosterPath: '/poster.jpg',
+    };
+    const payload = {
+      slotStart: '2026-12-21T14:00:00+00:00',
+      serverTime: '2026-12-21T14:01:00+00:00',
+      pairs: [
+        {
+          book,
+          latestSnippetAt: '2026-12-21T14:00:00+00:00',
+          snippets: [
+            {
+              id: 'snippet-1',
+              type: 'WHY_READ',
+              body: 'Read the complete written story.',
+              publishedAt: '2026-12-21T14:00:00+00:00',
+              connectionCategory: null,
+              connectionMode: null,
+              partner: null,
+            },
+          ],
+          hasMoreSnippets: false,
+        },
+      ],
+    };
+    mockRpc.mockResolvedValueOnce({ data: payload, error: null });
+
+    expect(await fetchWallFeed()).toEqual(payload);
+    expect(mockRpc).toHaveBeenCalledWith('get_wall_feed');
   });
 
   it('rejects duplicate and oversized daily selections', async () => {

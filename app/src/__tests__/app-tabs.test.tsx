@@ -9,17 +9,17 @@ describe('TabButton', () => {
   it('places the icon above the label while preserving accessibility', async () => {
     const screen = await render(
       <TabButton accessibilityRole="button" icon={() => <View testID="tab-icon" />} isFocused>
-        Play
+        Wall
       </TabButton>
     );
 
-    expect(screen.getByRole('button', { name: 'Play' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Wall' })).toBeTruthy();
     expect(screen.getByTestId('tab-icon')).toBeTruthy();
-    expect(StyleSheet.flatten(screen.getByText('Play').props.style)).toMatchObject({
+    expect(StyleSheet.flatten(screen.getByText('Wall').props.style)).toMatchObject({
       fontSize: 12,
     });
     expect(
-      StyleSheet.flatten(screen.getByRole('button', { name: 'Play' }).props.style)
+      StyleSheet.flatten(screen.getByRole('button', { name: 'Wall' }).props.style)
     ).toMatchObject({
       backgroundColor: '#E6F1ED',
     });

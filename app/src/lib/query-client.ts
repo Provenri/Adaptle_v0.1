@@ -2,6 +2,7 @@ import { QueryClient, dehydrate, hydrate, type QueryCacheNotifyEvent } from '@ta
 
 import { localStorage } from './local-storage';
 import type { DailyDiscovery } from './supabase';
+import type { WallFeed } from '@/data/wall-data';
 
 const QUERY_CACHE_KEY = 'query-cache-v2';
 let persistTimer: ReturnType<typeof setTimeout> | null = null;
@@ -11,7 +12,14 @@ const CACHEABLE_PREFIXES = [
   'catalogue-search-v2',
   'book-common-threads',
   'daily-discovery-v2',
+  'wall-feed-v1',
 ] as const;
+
+export const wallFeedKey = ['wall-feed-v1'] as const;
+
+export function cachedWallFeed(client: QueryClient): WallFeed | undefined {
+  return client.getQueryData<WallFeed>(wallFeedKey);
+}
 
 export function dailyDiscoveryKey(date: string) {
   return ['daily-discovery-v2', date] as const;

@@ -1,768 +1,523 @@
-import { useEffect, useReducer, useRef, useState, type ComponentRef, type ReactNode } from 'react';
-import {
-  Modal,
-  Platform,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  View,
-  type GestureResponderEvent,
-} from 'react-native';
-import ViewShot, { captureRef, type ViewShotRef } from 'react-native-view-shot';
+import { useState, type ReactNode } from 'react';
+import { Modal, Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import Svg, { Circle, Path } from 'react-native-svg';
 
-import { TypographicCover } from '@/components/typographic-cover';
 import { BookPosterCover } from '@/components/book-poster-cover';
-import { ArtworkAttribution } from '@/components/artwork-attribution';
-import { StoryPremise } from '@/components/story-premise';
-import { PremiseQuestion } from '@/components/premise-question';
-import { ResultAnnouncement } from '@/components/result-announcement';
-import { ThemedText } from '@/components/themed-text';
-import { ThemedView } from '@/components/themed-view';
+import { LibraryActionIcon } from '@/components/library-action-icon';
+import { styles as libraryStyles } from '@/components/library-styles';
 import { OpenBookArchAppIcon } from '@/components/OpenBookArchAppIcon';
-import { OpenBookArchLogo } from '@/components/OpenBookArchLogo';
+import { PageTransition } from '@/components/page-transition';
+import { AdaptationComparisonDialog, PremiseDialog } from '@/components/premise-dialog';
+import { ThemedText } from '@/components/themed-text';
+import { useLibraryAdd } from '@/components/use-library-add';
 import { BottomTabInset, Colors, Depth, MaxContentWidth, Spacing } from '@/constants/theme';
-import type { BonusItem, DailyRoundDetails, ProductionDailyPuzzle } from '@/lib/daily-puzzle';
 import {
-  createGameState,
-  gameReducer,
-  getRoundBreakdown,
-  getRoundPotential,
-  getTotalPoints,
-  type DailyPuzzle,
-} from '@/lib/game-engine';
+  findExistingLibraryMatch,
+  type BookCandidate,
+  type LibraryBook,
+} from '@/data/library-data';
 import {
-  createSavedLine,
-  createScoreEmojiGrid,
-  createScoreShareText,
-  shareScoreImage,
-} from '@/lib/score-sharing';
-import { createDailyScore } from '@/lib/scores';
-import { localStorage } from '@/lib/local-storage';
-import {
-  useCurrentPuzzleDate,
-  useDailyPuzzle,
-  useLibraryData,
-  useScores,
-} from '@/providers/app-data-provider';
-import { CompletionAction } from '@/components/completion-action';
-import { router } from 'expo-router';
+  wallWorkToCandidate,
+  type WallPair,
+  type WallSnippet,
+  type WallSnippetType,
+} from '@/data/wall-data';
+import { useWallFeed } from '@/hooks/use-wall-feed';
+import { useLibraryData } from '@/providers/app-data-provider';
 
-export default function PlayScreen() {
-  const today = useCurrentPuzzleDate();
-  const puzzleQuery = useDailyPuzzle(today);
-  const { currentStreak, scores } = useScores();
-  const [previousLandingDate, setPreviousLandingDate] = useState<string | null>(() =>
-    Platform.OS === 'web' ? null : localStorage.get<string>('play-landing-seen')
-  );
-  const [showLanding, setShowLanding] = useState(
-    () => Platform.OS === 'web' || previousLandingDate !== today
-  );
-  const [forceReturning, setForceReturning] = useState(false);
-  const completedScore = scores.find((score) => score.puzzleDate === today);
-
-  useEffect(() => {
-    if (Platform.OS !== 'web') return;
-    queueMicrotask(() => {
-      const storedLandingDate = localStorage.get<string>('play-landing-seen');
-      setPreviousLandingDate(storedLandingDate);
-      setShowLanding(storedLandingDate !== today);
-    });
-  }, [today]);
-
-  if (showLanding) {
-    return (
-      <WelcomeScreen
-        completedScore={completedScore}
-        firstVisit={!previousLandingDate && !forceReturning}
-        streak={currentStreak}
-        onContinue={() => {
-          localStorage.set('play-landing-seen', today);
-          setShowLanding(false);
-        }}
-      />
-    );
-  }
-
-  if (puzzleQuery.data) {
-    return (
-      <DailyGame
-        key={puzzleQuery.data.puzzleDate}
-        dailyPuzzle={puzzleQuery.data}
-        onDevelopmentReplay={() => {
-          localStorage.set('play-landing-seen', '2000-01-01');
-          setForceReturning(true);
-          setShowLanding(true);
-        }}
-      />
-    );
-  }
-  if (puzzleQuery.isPending) {
-    return <PuzzleStatus title="Preparing today's puzzle" description="Loading today's books…" />;
-  }
-  const description =
-    puzzleQuery.error instanceof Error
-      ? puzzleQuery.error.message
-      : "Today's puzzle could not be loaded.";
+export default function WallScreen() {
+  const feedQuery = useWallFeed();
+  const feed = feedQuery.data;
+  const [pullRefreshing, setPullRefreshing] = useState(false);
+  const { books, pendingUpdateIsbns } = useLibraryData();
+  const { addBook, confirmation } = useLibraryAdd();
+  const library: WallLibrary = { books, pendingUpdateIsbns, onAdd: addBook };
 
   return (
-    <PuzzleStatus
-      title="Today's puzzle is not ready"
-      description={description}
-      onRetry={() => void puzzleQuery.refetch()}
-    />
-  );
-}
-
-function WelcomeScreen({
-  completedScore,
-  firstVisit,
-  streak,
-  onContinue,
-}: {
-  completedScore?: { totalPoints: number };
-  firstVisit: boolean;
-  streak: number;
-  onContinue: () => void;
-}) {
-  const [instructionsOpen, setInstructionsOpen] = useState(firstVisit);
-
-  return (
-    <ThemedView style={styles.root}>
-      <SafeAreaView style={styles.welcomeSafeArea}>
-        <View style={styles.welcomeCard}>
-          <OpenBookArchLogo size={88} />
-          <ThemedText type="subtitle" style={styles.welcomeWordmark}>
-            ADAPTLE
-          </ThemedText>
-          <ThemedText type="smallBold" style={styles.welcomeEyebrow}>
-            {firstVisit ? 'WELCOME TO ADAPTLE' : 'WELCOME BACK'}
-          </ThemedText>
-          <ThemedText type="subtitle" style={styles.welcomeTitle}>
-            {completedScore ? "You've completed today's Adaptle" : "Today's puzzle is ready"}
-          </ThemedText>
-          <ThemedText type="default" style={styles.welcomeStatement}>
-            {completedScore
-              ? `${completedScore.totalPoints} / 18 points · ${streak}-day streak`
-              : '5 adaptations. 1 common thread. 18 points to play for.'}
-          </ThemedText>
-          <PrimaryButton
-            label={completedScore ? "View today's results" : 'Play today’s puzzle'}
-            onPress={onContinue}
-          />
-          {!completedScore ? (
-            <View style={styles.instructions}>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityState={{ expanded: instructionsOpen }}
-                onPress={() => setInstructionsOpen((open) => !open)}
-                style={styles.instructionsToggle}>
-                <ThemedText type="smallBold" style={styles.instructionsLabel}>
-                  {instructionsOpen ? 'How to play ▴' : 'How to play ▾'}
-                </ThemedText>
-              </Pressable>
-              {instructionsOpen ? (
-                <ThemedText type="small" themeColor="textSecondary" style={styles.centered}>
-                  Identify each book-to-screen story from its one-line premise, unlock clues when
-                  needed, then find the shared connection in the bonus round. Save interesting books
-                  and their screen adaptations to your shelf as you play.
-                </ThemedText>
-              ) : null}
-            </View>
-          ) : null}
-        </View>
-      </SafeAreaView>
-    </ThemedView>
-  );
-}
-
-function DailyGame({
-  dailyPuzzle,
-  onDevelopmentReplay,
-}: {
-  dailyPuzzle: ProductionDailyPuzzle;
-  onDevelopmentReplay: () => void;
-}) {
-  const enginePuzzle = dailyPuzzle.puzzle;
-  const [state, dispatch] = useReducer(gameReducer, enginePuzzle, createGameState);
-  const [savedThisSession, setSavedThisSession] = useState<Record<string, true>>({});
-  const [streakDetailsOpen, setStreakDetailsOpen] = useState(false);
-  const { books, saveBook } = useLibraryData();
-  const { currentStreak, scores, saveScore, resetTodayScore } = useScores();
-  const round = enginePuzzle.rounds[state.roundIndex];
-  const details = dailyPuzzle.roundDetails[round.id];
-  const lastResult = state.results.at(-1);
-  const completedScoreSaved = useRef(false);
-  const scrollView = useRef<ComponentRef<typeof ScrollView>>(null);
-
-  useEffect(() => {
-    if (state.phase === 'complete' && !completedScoreSaved.current) {
-      completedScoreSaved.current = true;
-      saveScore(createDailyScore(enginePuzzle, state, new Date(), dailyPuzzle.puzzleDate));
-    }
-  }, [dailyPuzzle.puzzleDate, enginePuzzle, saveScore, state]);
-
-  const completedScore = scores.find((score) => score.puzzleDate === dailyPuzzle.puzzleDate);
-  if (completedScore) {
-    return (
-      <ThemedView style={styles.root}>
-        <SafeAreaView style={styles.safeArea}>
-          <ScrollView contentContainerStyle={styles.content} testID="scorecard-scroll-view">
-            <View style={styles.headingRow}>
-              <View style={styles.brandRow}>
-                <View style={styles.headerLogoSlot}>
-                  <OpenBookArchAppIcon
-                    accessibilityLabel="Adaptle Daily complete header"
-                    size={48}
-                  />
-                </View>
-                <ThemedText numberOfLines={1} style={styles.headerTitle} type="subtitle">
-                  Daily complete
-                </ThemedText>
-              </View>
-              <View style={styles.headingAction}>
-                <Pressable
-                  accessibilityLabel={`Current streak: ${currentStreak} days. Show streak details.`}
-                  accessibilityRole="button"
-                  onPress={() => setStreakDetailsOpen(true)}
-                  style={styles.streak}>
-                  <ThemedText type="smallBold">🔥 {currentStreak}</ThemedText>
-                </Pressable>
-              </View>
-            </View>
-            <Modal
-              animationType="fade"
-              onRequestClose={() => setStreakDetailsOpen(false)}
-              transparent
-              visible={streakDetailsOpen}>
-              <View style={styles.streakModalBackdrop}>
-                <View style={styles.streakModal}>
-                  <ThemedText type="smallBold" style={styles.centered}>
-                    🔥 {currentStreak}-day streak
-                  </ThemedText>
-                  <ThemedText type="subtitle" style={styles.centered}>
-                    {completedScore ? 'Streak extended!' : 'Keep your streak going'}
-                  </ThemedText>
-                  <ThemedText type="small" themeColor="textSecondary" style={styles.centered}>
-                    Complete one daily Adaptle puzzle each day to extend your streak.
-                    {completedScore
-                      ? ' Come back tomorrow for the next puzzle.'
-                      : ' Finish today’s puzzle before midnight in Europe/Berlin.'}
-                  </ThemedText>
-                  <PrimaryButton label="Got it" onPress={() => setStreakDetailsOpen(false)} />
-                </View>
-              </View>
-            </Modal>
-            <SummaryView
-              total={completedScore.totalPoints}
-              breakdown={completedScore.roundBreakdown}
-              puzzleNumber={completedScore.puzzleNumber}
-              puzzleDate={completedScore.puzzleDate}
-              savedCount={Object.keys(savedThisSession).length}
-              streak={currentStreak}
-              onReplay={
-                __DEV__
-                  ? async () => {
-                      await resetTodayScore(completedScore.puzzleDate);
-                      onDevelopmentReplay();
-                      completedScoreSaved.current = false;
-                      dispatch({ type: 'reset-game' });
-                    }
-                  : undefined
-              }
-            />
-          </ScrollView>
-        </SafeAreaView>
-      </ThemedView>
-    );
-  }
-
-  return (
-    <ThemedView style={styles.root}>
+    <PageTransition style={styles.root}>
       <SafeAreaView style={styles.safeArea}>
         <ScrollView
-          ref={scrollView}
-          contentContainerStyle={[
-            styles.content,
-            state.phase !== 'complete' && styles.activeContent,
-          ]}
+          contentContainerStyle={styles.content}
+          refreshControl={
+            <RefreshControl
+              colors={['#163C32']}
+              onRefresh={() => {
+                setPullRefreshing(true);
+                void feedQuery.refetch().finally(() => setPullRefreshing(false));
+              }}
+              refreshing={pullRefreshing}
+              tintColor="#163C32"
+            />
+          }
           showsVerticalScrollIndicator={false}
-          testID="play-scroll-view">
-          <ResultAnnouncement
-            message={
-              (state.phase === 'reveal' || state.phase === 'bonus-reveal') && lastResult
-                ? `${lastResult.correct ? 'Correct' : 'Not quite'}. ${lastResult.points} points.`
-                : undefined
-            }
-          />
+          testID="wall-scroll-view">
           <View style={styles.headingRow}>
             <View style={styles.brandRow}>
               <View style={styles.headerLogoSlot}>
                 <OpenBookArchAppIcon size={48} />
               </View>
-              <ThemedText
-                accessibilityLabel={
-                  state.phase === 'bonus' || state.phase === 'bonus-reveal'
-                    ? 'Common Thread bonus round'
-                    : `Round ${state.roundIndex + 1} of 5, ${getRoundPotential(
-                        state.hintsUsed
-                      )} points available`
-                }
-                numberOfLines={1}
-                style={styles.headerTitle}
-                type="subtitle">
-                {state.phase === 'bonus' || state.phase === 'bonus-reveal'
-                  ? 'Common Thread'
-                  : state.phase === 'complete'
-                    ? 'Daily complete'
-                    : `Round ${state.roundIndex + 1} of 5`}
-              </ThemedText>
-            </View>
-            <View style={styles.headingAction}>
-              <Pressable
-                accessibilityLabel={`Current streak: ${currentStreak} days. Show streak details.`}
-                accessibilityRole="button"
-                onPress={() => setStreakDetailsOpen(true)}
-                style={styles.streak}>
-                <ThemedText type="smallBold">🔥 {currentStreak}</ThemedText>
-              </Pressable>
-            </View>
-          </View>
-          <Modal
-            animationType="fade"
-            onRequestClose={() => setStreakDetailsOpen(false)}
-            transparent
-            visible={streakDetailsOpen}>
-            <View style={styles.streakModalBackdrop}>
-              <View style={styles.streakModal}>
-                <ThemedText type="smallBold" style={styles.centered}>
-                  🔥 {currentStreak}-day streak
+              <View style={styles.headingCopy}>
+                <ThemedText numberOfLines={1} style={styles.headerTitle} type="subtitle">
+                  Wall
                 </ThemedText>
-                <ThemedText type="subtitle" style={styles.centered}>
-                  Keep your streak going
+                <ThemedText type="small" themeColor="textSecondary">
+                  A new adaptation snippet every 30 minutes
                 </ThemedText>
-                <ThemedText type="small" themeColor="textSecondary" style={styles.centered}>
-                  Complete one daily Adaptle puzzle each day to extend your streak. Finish today’s
-                  puzzle before midnight in Europe/Berlin.
-                </ThemedText>
-                <PrimaryButton label="Got it" onPress={() => setStreakDetailsOpen(false)} />
               </View>
             </View>
-          </Modal>
+          </View>
 
-          {state.phase === 'question' || state.phase === 'reveal' ? (
-            <PremiseQuestion
-              details={details}
-              hintsUsed={state.hintsUsed}
-              key={round.id}
-              choices={round.choices}
-              onHint={() => dispatch({ type: 'unlock-hint' })}
-              onAnswer={(choiceId) => {
-                scrollView.current?.scrollTo({ y: 0, animated: true });
-                dispatch({ type: 'submit-answer', choiceId });
-              }}
-              result={
-                state.phase === 'reveal' ? (
-                  <RevealView
-                    correct={lastResult?.correct ?? false}
-                    correctPremise={
-                      round.choices.find((choice) => choice.id === round.correctChoiceId)?.label ??
-                      details.premiseShort
-                    }
-                    details={details}
-                    hintsUsed={lastResult?.hintsUsed ?? 0}
-                    points={lastResult?.points ?? 0}
-                    onContinue={() => {
-                      scrollView.current?.scrollTo({ y: 0, animated: false });
-                      dispatch({ type: 'continue' });
-                    }}
-                    nextLabel={
-                      state.roundIndex === enginePuzzle.rounds.length - 1
-                        ? 'Start bonus round'
-                        : `Next round (${state.roundIndex + 2} of 5)`
-                    }
-                    saved={books.some((book) => book.isbn13 === details.isbn13)}
-                    onSave={() => {
-                      if (books.some((book) => book.isbn13 === details.isbn13)) return;
-                      saveBook(details);
-                      setSavedThisSession((current) => ({ ...current, [details.isbn13]: true }));
-                    }}
-                  />
-                ) : undefined
-              }
+          {feedQuery.error && feed ? (
+            <View style={styles.refreshMessage}>
+              <ThemedText accessibilityRole="alert" type="small" themeColor="textSecondary">
+                The Wall could not refresh. Showing the latest saved feed.
+              </ThemedText>
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => void feedQuery.refetch()}
+                style={styles.retryLink}>
+                <ThemedText type="smallBold" style={styles.retryText}>
+                  Retry
+                </ThemedText>
+              </Pressable>
+            </View>
+          ) : null}
+
+          {!feed && feedQuery.isPending ? (
+            <WallStatus
+              accessibilityLabel="Loading Wall"
+              title="Loading the Wall"
+              description="Finding the newest book-to-screen snippet…"
             />
           ) : null}
 
-          {state.phase === 'bonus' || state.phase === 'bonus-reveal' ? (
-            <BonusView
-              choices={enginePuzzle.bonus.choices}
-              items={dailyPuzzle.bonusItems}
-              onAnswer={(choiceId) => {
-                scrollView.current?.scrollTo({ y: 0, animated: true });
-                dispatch({ type: 'submit-bonus', choiceId });
-              }}
-              result={
-                state.phase === 'bonus-reveal' ? (
-                  <ResultPanel
-                    correct={lastResult?.correct ?? false}
-                    points={lastResult?.points ?? 0}
-                    title={lastResult?.correct ? 'Common thread found!' : 'Not quite this time'}
-                    description={`The shared connection was: ${
-                      enginePuzzle.bonus.choices.find(
-                        (choice) => choice.id === enginePuzzle.bonus.correctChoiceId
-                      )?.label ?? 'the common thread'
-                    }.`}
-                    actionLabel="See daily score"
-                    onAction={() => {
-                      scrollView.current?.scrollTo({ y: 0, animated: false });
-                      dispatch({ type: 'continue' });
-                    }}
-                  />
-                ) : undefined
+          {!feed && feedQuery.error ? (
+            <WallStatus
+              accessibilityLabel="Wall unavailable"
+              title="The Wall is unavailable"
+              description={
+                feedQuery.error instanceof Error
+                  ? feedQuery.error.message
+                  : 'The latest adaptation snippets could not be loaded.'
               }
+              onRetry={() => void feedQuery.refetch()}
             />
           ) : null}
 
-          {state.phase === 'complete' ? (
-            <SummaryView
-              total={getTotalPoints(state)}
-              breakdown={getRoundBreakdown(state)}
-              puzzleNumber={dailyPuzzle.id}
-              puzzleDate={dailyPuzzle.puzzleDate}
-              savedCount={Object.keys(savedThisSession).length}
-              streak={currentStreak}
-              onReplay={
-                __DEV__
-                  ? async () => {
-                      await resetTodayScore(dailyPuzzle.puzzleDate);
-                      onDevelopmentReplay();
-                      completedScoreSaved.current = false;
-                      dispatch({ type: 'reset-game' });
-                    }
-                  : undefined
-              }
+          {feed && feed.pairs.length === 0 ? (
+            <WallStatus
+              accessibilityLabel="Wall has no snippets"
+              title="No snippets yet"
+              description="The first reviewed adaptation snippet has not been published."
+              onRetry={() => void feedQuery.refetch()}
             />
           ) : null}
+
+          {feed?.pairs.map((pair) => (
+            <WallCard key={pair.book.isbn13} library={library} pair={pair} />
+          ))}
         </ScrollView>
+        {confirmation}
       </SafeAreaView>
-    </ThemedView>
+    </PageTransition>
   );
 }
 
-function PuzzleStatus({
-  title,
+export type WallLibrary = {
+  books: LibraryBook[];
+  pendingUpdateIsbns: string[];
+  onAdd: (candidate: BookCandidate) => void;
+};
+
+function WallLibraryAction({
+  compact,
+  library,
+  size,
+  work,
+}: {
+  compact?: boolean;
+  library: WallLibrary;
+  size?: number;
+  work: LibraryBook;
+}) {
+  const candidate = wallWorkToCandidate(work);
+  const savedBook = findExistingLibraryMatch(library.books, candidate);
+  const pendingUpdate =
+    Boolean(savedBook && library.pendingUpdateIsbns.includes(savedBook.isbn13)) ||
+    library.pendingUpdateIsbns.includes(candidate.isbn13);
+  return (
+    <LibraryActionIcon
+      candidate={candidate}
+      onPress={() => library.onAdd(candidate)}
+      pendingUpdate={pendingUpdate}
+      compact={compact}
+      savedBook={savedBook}
+      size={size}
+    />
+  );
+}
+
+export function WallCard({ library, pair }: { library?: WallLibrary; pair: WallPair }) {
+  const [showBookCover, setShowBookCover] = useState(false);
+  const [openPanel, setOpenPanel] = useState<'premise' | 'comparison' | 'threads' | null>(null);
+  const comparisons = pair.snippets.filter((snippet) => snippet.type !== 'COMMON_THREAD');
+  const threads = pair.snippets.filter((snippet) => snippet.type === 'COMMON_THREAD');
+  const close = () => setOpenPanel(null);
+
+  return (
+    <View style={styles.card} testID={`wall-card-${pair.book.isbn13}`}>
+      <View style={styles.cardHeader}>
+        <ThemedText numberOfLines={1} type="smallBold" style={styles.cardEyebrow}>
+          {formatPublishedAt(pair.latestSnippetAt)}
+        </ThemedText>
+        <ThemedText type="small" themeColor="textSecondary" style={styles.cardHint}>
+          Tap to flip cover
+        </ThemedText>
+        <View style={styles.cardHeaderActions}>
+          {library ? <WallLibraryAction compact library={library} work={pair.book} /> : null}
+        </View>
+      </View>
+
+      <View style={styles.artworkButton}>
+        <BookPosterCover
+          aspectRatio={5 / 2}
+          banner
+          bookCoverPublisher={pair.book.bookCoverPublisher}
+          bookCoverUrl={pair.book.bookCoverUrl}
+          moviePosterPath={pair.book.moviePosterPath}
+          movieTitle={pair.book.movieTitle}
+          onVisibleFaceChange={setShowBookCover}
+          showBookCover={showBookCover}
+          showAttribution={false}
+          showFlipHint={false}
+          title={pair.book.title}
+          width="100%"
+        />
+      </View>
+
+      <View style={styles.identity}>
+        <ThemedText style={styles.identityLabel} type="smallBold">
+          {showBookCover ? 'BOOK' : 'MOVIE'}
+        </ThemedText>
+        <ThemedText style={styles.identityTitle} type="subtitle">
+          {showBookCover ? pair.book.title : pair.book.movieTitle}
+        </ThemedText>
+        <ThemedText type="small" themeColor="textSecondary" style={styles.centered}>
+          {showBookCover
+            ? `${pair.book.author} · ${pair.book.publicationYear}`
+            : `${pair.book.director} · ${pair.book.movieYear}`}
+        </ThemedText>
+      </View>
+
+      <View style={styles.actionBar}>
+        <WallActionButton icon="premise" label="Premise" onPress={() => setOpenPanel('premise')} />
+        <WallActionButton
+          count={comparisons.length}
+          icon="comparison"
+          label="Comparison"
+          onPress={() => setOpenPanel('comparison')}
+        />
+        <WallActionButton
+          count={threads.length}
+          icon="threads"
+          label="Threads"
+          onPress={() => setOpenPanel('threads')}
+        />
+      </View>
+
+      <PremiseDialog
+        isbn13={pair.book.isbn13}
+        onClose={close}
+        title={pair.book.title}
+        visible={openPanel === 'premise'}
+      />
+      {openPanel === 'comparison' ? (
+        <AdaptationComparisonDialog
+          bookCoverUrl={pair.book.bookCoverUrl}
+          comparison={publishedComparison(comparisons)}
+          isbn13={pair.book.isbn13}
+          moviePosterPath={pair.book.moviePosterPath}
+          movieTitle={pair.book.movieTitle}
+          onClose={close}
+          title={pair.book.title}
+          visible
+        />
+      ) : null}
+      <WallSnippetsModal
+        heading="Threads"
+        onClose={close}
+        visible={openPanel === 'threads'}
+        work={pair.book}>
+        {threads.map((snippet) => (
+          <ThreadSnippet key={snippet.id} library={library} snippet={snippet} />
+        ))}
+      </WallSnippetsModal>
+    </View>
+  );
+}
+
+function WallActionButton({
+  count,
+  icon,
+  label,
+  onPress,
+}: {
+  count?: number;
+  icon: 'premise' | 'comparison' | 'threads';
+  label: string;
+  onPress: () => void;
+}) {
+  const disabled = count === 0;
+  const color = disabled ? '#A9B1AD' : '#163C32';
+  return (
+    <Pressable
+      accessibilityLabel={count ? `${label}, ${count}` : label}
+      accessibilityRole="button"
+      accessibilityState={{ disabled }}
+      disabled={disabled}
+      onPress={onPress}
+      style={({ pressed }) => [styles.actionButton, pressed && !disabled && styles.actionPressed]}>
+      <WallActionIcon color={color} name={icon} />
+      {count ? (
+        <View style={styles.actionCount}>
+          <ThemedText style={styles.actionCountText}>{count}</ThemedText>
+        </View>
+      ) : null}
+    </Pressable>
+  );
+}
+
+function WallActionIcon({
+  color,
+  name,
+}: {
+  color: string;
+  name: 'premise' | 'comparison' | 'threads';
+}) {
+  return (
+    <Svg aria-hidden fill="none" height={22} viewBox="0 0 24 24" width={22}>
+      {name === 'premise' ? (
+        <Path
+          d="M3.5 5.5c3-1.2 5.8-.7 8.5 1.5v13c-2.7-2.2-5.5-2.7-8.5-1.5ZM20.5 5.5c-3-1.2-5.8-.7-8.5 1.5v13c2.7-2.2 5.5-2.7 8.5-1.5Z"
+          stroke={color}
+          strokeLinejoin="round"
+          strokeWidth={1.8}
+        />
+      ) : name === 'comparison' ? (
+        <Path
+          d="M12 3.5v17M7 20.5h10M4.5 7h15M7 7l-3 6.5a3 3 0 0 0 6 0ZM17 7l-3 6.5a3 3 0 0 0 6 0Z"
+          stroke={color}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          strokeWidth={1.8}
+        />
+      ) : (
+        <>
+          <Circle cx={8.5} cy={12} r={5} stroke={color} strokeWidth={1.8} />
+          <Circle cx={15.5} cy={12} r={5} stroke={color} strokeWidth={1.8} />
+        </>
+      )}
+    </Svg>
+  );
+}
+
+function WallSnippetsModal({
+  children,
+  heading,
+  onClose,
+  visible,
+  work,
+}: {
+  children: ReactNode;
+  heading: string;
+  onClose: () => void;
+  visible: boolean;
+  work: LibraryBook;
+}) {
+  return (
+    <Modal animationType="fade" onRequestClose={onClose} transparent visible={visible}>
+      <View style={styles.modalBackdrop}>
+        <View
+          accessibilityLabel={`${heading} for ${work.title}`}
+          accessibilityViewIsModal
+          style={styles.modalDialog}
+          testID={`wall-${heading.toLowerCase()}-${work.isbn13}`}>
+          <View style={styles.modalHeading}>
+            <ThemedText type="smallBold" style={styles.modalEyebrow}>
+              {heading.toUpperCase()}
+            </ThemedText>
+            <ThemedText style={styles.modalTitle}>{work.title}</ThemedText>
+            {work.movieTitle && work.movieTitle !== work.title ? (
+              <ThemedText type="small" themeColor="textSecondary">
+                Film: {work.movieTitle}
+              </ThemedText>
+            ) : null}
+          </View>
+          <ScrollView contentContainerStyle={styles.modalList}>{children}</ScrollView>
+          <Pressable
+            accessibilityLabel={`Close ${heading.toLowerCase()}`}
+            accessibilityRole="button"
+            onPress={onClose}
+            style={styles.modalClose}>
+            <ThemedText type="smallBold" style={styles.modalCloseText}>
+              Close
+            </ThemedText>
+          </Pressable>
+        </View>
+      </View>
+    </Modal>
+  );
+}
+
+function publishedComparison(snippets: WallSnippet[]) {
+  const body = (type: WallSnippetType) => snippets.find((snippet) => snippet.type === type)?.body;
+  return {
+    readFirstIf: body('WHY_READ'),
+    watchFirstIf: body('WHY_WATCH'),
+    oneLineVerdict: body('MAIN_DIFFERENCE'),
+  };
+}
+
+function ThreadSnippet({ library, snippet }: { library?: WallLibrary; snippet: WallSnippet }) {
+  const partnerTitle =
+    snippet.connectionMode === 'BOOK' ? snippet.partner?.title : snippet.partner?.movieTitle;
+  return (
+    <View style={styles.threadItem}>
+      <ThemedText type="smallBold" style={styles.snippetLabel}>
+        In common with <ThemedText style={styles.partnerTitle}>{partnerTitle}</ThemedText>
+      </ThemedText>
+      <View style={styles.connectionRow} testID="common-thread-row">
+        {snippet.partner ? <PartnerThumbnail partner={snippet.partner} /> : null}
+        <View style={styles.connectionText}>
+          {snippet.connectionCategory ? (
+            <ThemedText type="small" style={styles.connectionLabel}>
+              {snippet.connectionCategory}
+            </ThemedText>
+          ) : null}
+          <ThemedText style={styles.snippetBody}>{snippet.body}</ThemedText>
+        </View>
+        {library && snippet.partner ? (
+          <WallLibraryAction library={library} size={24} work={snippet.partner} />
+        ) : null}
+      </View>
+    </View>
+  );
+}
+
+function PartnerThumbnail({ partner }: { partner: LibraryBook }) {
+  const [showBookCover, setShowBookCover] = useState(false);
+  const [previewOpen, setPreviewOpen] = useState(false);
+  const showsBook = Boolean(partner.bookCoverUrl && (showBookCover || !partner.moviePosterPath));
+
+  return (
+    <>
+      <Pressable
+        accessibilityHint="Tap to flip between movie poster and book cover, or long press to enlarge"
+        accessibilityLabel={`${showsBook ? 'Show movie poster' : 'Show book cover'} for ${partner.title}`}
+        accessibilityRole="button"
+        delayLongPress={350}
+        onLongPress={() => setPreviewOpen(true)}
+        onPress={() => setShowBookCover((visible) => !visible)}
+        style={({ pressed }) => [styles.partnerThumbnail, pressed && styles.pressed]}
+        testID={`partner-thumbnail-${partner.isbn13}`}>
+        <BookPosterCover
+          bookCoverPublisher={partner.bookCoverPublisher}
+          bookCoverUrl={partner.bookCoverUrl}
+          fallbackVariant="compact"
+          interactive={false}
+          moviePosterPath={partner.moviePosterPath}
+          movieTitle={partner.movieTitle}
+          showBookCover={showBookCover}
+          showFlipHint={false}
+          title={partner.title}
+          width={44}
+        />
+      </Pressable>
+      <Modal
+        animationType="fade"
+        onRequestClose={() => setPreviewOpen(false)}
+        transparent
+        visible={previewOpen}>
+        {previewOpen ? (
+          <Pressable
+            accessibilityLabel={`Close artwork preview for ${partner.title}`}
+            accessibilityRole="button"
+            onPress={() => setPreviewOpen(false)}
+            style={libraryStyles.libraryArtworkPreviewBackdrop}>
+            <View
+              accessibilityLabel={`Artwork preview for ${partner.title}`}
+              accessibilityViewIsModal
+              style={libraryStyles.libraryArtworkPreviewDialog}
+              testID={`partner-preview-${partner.isbn13}`}>
+              <BookPosterCover
+                bookCoverPublisher={partner.bookCoverPublisher}
+                bookCoverUrl={partner.bookCoverUrl}
+                moviePosterPath={partner.moviePosterPath}
+                movieTitle={partner.movieTitle}
+                onVisibleFaceChange={setShowBookCover}
+                showAttribution
+                showBookCover={showBookCover}
+                title={partner.title}
+                width={240}
+              />
+              <View style={libraryStyles.libraryArtworkPreviewDetails}>
+                <ThemedText type="smallBold" style={libraryStyles.libraryArtworkPreviewMedium}>
+                  {showsBook ? 'Book' : 'Movie'}
+                </ThemedText>
+                <ThemedText type="smallBold" style={libraryStyles.libraryArtworkPreviewTitle}>
+                  {showsBook ? partner.title : (partner.movieTitle ?? partner.title)}
+                </ThemedText>
+                <ThemedText type="small" style={libraryStyles.libraryArtworkPreviewMetadata}>
+                  {(showsBook
+                    ? [partner.author, partner.publicationYear]
+                    : [partner.director, partner.movieYear]
+                  )
+                    .filter(Boolean)
+                    .join(' · ')}
+                </ThemedText>
+              </View>
+              <Pressable
+                accessibilityLabel={`Close enlarged artwork for ${partner.title}`}
+                accessibilityRole="button"
+                onPress={() => setPreviewOpen(false)}
+                style={libraryStyles.dialogClose}>
+                <ThemedText type="smallBold" style={libraryStyles.dialogSecondaryText}>
+                  Close
+                </ThemedText>
+              </Pressable>
+            </View>
+          </Pressable>
+        ) : null}
+      </Modal>
+    </>
+  );
+}
+
+function WallStatus({
+  accessibilityLabel,
   description,
   onRetry,
+  title,
 }: {
-  title: string;
+  accessibilityLabel: string;
   description: string;
   onRetry?: () => void;
-}) {
-  return (
-    <ThemedView style={styles.root}>
-      <SafeAreaView style={styles.statusSafeArea}>
-        <View style={styles.statusPanel}>
-          <ThemedText style={styles.statusIcon}>🎬 📖</ThemedText>
-          <ThemedText type="subtitle" style={styles.centered}>
-            {title}
-          </ThemedText>
-          <ThemedText type="small" themeColor="textSecondary" style={styles.centered}>
-            {description}
-          </ThemedText>
-          {onRetry ? <PrimaryButton label="Try again" onPress={onRetry} /> : null}
-        </View>
-      </SafeAreaView>
-    </ThemedView>
-  );
-}
-
-function RevealView({
-  correct,
-  correctPremise,
-  details,
-  hintsUsed,
-  points,
-  nextLabel,
-  onContinue,
-  saved,
-  onSave,
-}: {
-  correct: boolean;
-  correctPremise: string;
-  details: DailyRoundDetails;
-  hintsUsed: number;
-  points: number;
-  nextLabel: string;
-  onContinue: () => void;
-  saved: boolean;
-  onSave: () => void;
-}) {
-  return (
-    <View style={styles.stack}>
-      <ResultBanner correct={correct} points={points} hintsUsed={hintsUsed} />
-      <View style={styles.correctAnswer}>
-        <ThemedText type="smallBold" style={styles.correctAnswerLabel}>
-          Correct premise
-        </ThemedText>
-        <ThemedText type="small">{correctPremise}</ThemedText>
-      </View>
-      <StoryPremise text={details.storyPremise} />
-
-      <View style={styles.section}>
-        <ThemedText type="smallBold" style={styles.sectionTitle}>
-          Save this book to your library
-        </ThemedText>
-        {saved ? (
-          <ThemedText type="small" themeColor="textSecondary">
-            Already in your library. You can recommend it there.
-          </ThemedText>
-        ) : null}
-        <Pressable
-          accessibilityRole="button"
-          accessibilityState={{ disabled: saved }}
-          disabled={saved}
-          onPress={onSave}
-          style={({ pressed }) => [
-            styles.shelfButton,
-            saved && styles.shelfButtonSelected,
-            pressed && styles.pressed,
-          ]}>
-          <ThemedText
-            type="smallBold"
-            style={saved ? styles.shelfButtonSelectedText : styles.shelfButtonText}>
-            {saved ? '✓ Added to library' : 'Add to library'}
-          </ThemedText>
-        </Pressable>
-      </View>
-      <PrimaryButton label={nextLabel} onPress={onContinue} />
-      <ArtworkAttribution publisher={details.bookCoverPublisher} />
-    </View>
-  );
-}
-
-function ResultBanner({
-  correct,
-  points,
-  hintsUsed,
-}: {
-  correct: boolean;
-  points: number;
-  hintsUsed: number;
-}) {
-  return (
-    <View style={[styles.resultBanner, !correct && styles.resultBannerWrong]}>
-      <ThemedText type="smallBold" style={styles.lightText}>
-        {correct ? '✓ Correct!' : '× Not quite'} · +{points} pts
-      </ThemedText>
-      <ThemedText type="small" style={styles.lightText}>
-        {hintsUsed === 0 ? 'No hints used' : `${hintsUsed} hint${hintsUsed === 1 ? '' : 's'} used`}
-      </ThemedText>
-    </View>
-  );
-}
-
-function BonusView({
-  choices,
-  items,
-  onAnswer,
-  result,
-}: {
-  choices: DailyPuzzle['bonus']['choices'];
-  items: readonly [BonusItem, BonusItem];
-  onAnswer: (choiceId: string) => void;
-  result?: ReactNode;
-}) {
-  return (
-    <View style={styles.stack}>
-      <ThemedText type="smallBold" style={styles.centered}>
-        BONUS ROUND · 3 PTS
-      </ThemedText>
-      <View style={styles.bonusBooks}>
-        {items.map((book, index) => (
-          <View key={book.title} style={styles.bonusBook}>
-            {book.bookCoverUrl ? (
-              <BookPosterCover
-                bookCoverUrl={book.bookCoverUrl}
-                bookCoverPublisher={book.bookCoverPublisher}
-                showFlipHint={false}
-                title={book.title}
-                width="100%"
-              />
-            ) : (
-              <TypographicCover
-                title={book.title}
-                author={book.author}
-                genre={book.genre}
-                coverTheme={book.coverTheme}
-                width="100%"
-              />
-            )}
-            {index === 0 ? <ThemedText style={styles.connector}>×</ThemedText> : null}
-          </View>
-        ))}
-      </View>
-      <ThemedText type="smallBold" style={styles.sectionTitle}>
-        What do these two works have in common?
-      </ThemedText>
-      {result ??
-        choices.map((choice, index) => (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={`Bonus answer ${String.fromCharCode(65 + index)}: ${choice.label}`}
-            key={choice.id}
-            onPress={() => onAnswer(choice.id)}
-            style={({ pressed }) => [styles.choice, pressed && styles.pressed]}>
-            <View style={styles.choiceBadge}>
-              <ThemedText type="smallBold" style={styles.lightText}>
-                {String.fromCharCode(65 + index)}
-              </ThemedText>
-            </View>
-            <ThemedText style={styles.choiceText}>{choice.label}</ThemedText>
-          </Pressable>
-        ))}
-    </View>
-  );
-}
-
-function ResultPanel({
-  correct,
-  points,
-  title,
-  description,
-  actionLabel,
-  onAction,
-}: {
-  correct: boolean;
-  points: number;
   title: string;
-  description: string;
-  actionLabel: string;
-  onAction: (event: GestureResponderEvent) => void;
 }) {
   return (
-    <View style={styles.resultPanel}>
-      <View style={[styles.resultIcon, !correct && styles.resultIconWrong]}>
-        <ThemedText style={styles.resultIconText}>{correct ? '✓' : '×'}</ThemedText>
-      </View>
-      <ThemedText type="smallBold" style={correct ? styles.correctText : styles.wrongText}>
-        +{points} PTS
-      </ThemedText>
+    <View accessibilityLabel={accessibilityLabel} style={styles.status}>
+      <ThemedText style={styles.statusIcon}>🎬 📖</ThemedText>
       <ThemedText type="subtitle" style={styles.centered}>
         {title}
       </ThemedText>
       <ThemedText type="small" themeColor="textSecondary" style={styles.centered}>
         {description}
       </ThemedText>
-      <PrimaryButton label={actionLabel} onPress={onAction} />
-    </View>
-  );
-}
-
-function SummaryView({
-  total,
-  breakdown,
-  savedCount,
-  puzzleNumber,
-  puzzleDate,
-  streak,
-  onReplay,
-}: {
-  total: number;
-  breakdown: number[];
-  savedCount: number;
-  puzzleNumber: string;
-  puzzleDate: string;
-  streak: number;
-  onReplay?: () => Promise<void>;
-}) {
-  const scoreCard = useRef<ViewShotRef>(null);
-  const [shareError, setShareError] = useState<string | null>(null);
-  const shareText = createScoreShareText(puzzleDate, total, breakdown, streak, savedCount);
-
-  const share = async () => {
-    setShareError(null);
-    try {
-      const uri = await captureRef(scoreCard, { format: 'png', quality: 1 });
-      await shareScoreImage(uri, shareText);
-    } catch (error) {
-      setShareError(error instanceof Error ? error.message : 'Unable to share your score.');
-    }
-  };
-
-  return (
-    <View style={styles.summaryStack}>
-      <ViewShot ref={scoreCard} options={{ format: 'png', quality: 1 }}>
-        <View style={styles.shareCard} testID="daily-score-card">
-          <View style={styles.shareBrandRow}>
-            <OpenBookArchAppIcon backgroundColor="#FFF8E7" glyphColor="#173E32" size={34} />
-            <ThemedText type="smallBold" style={styles.shareBrand}>
-              ADAPTLE · {formatPuzzleDate(puzzleDate)}
-            </ThemedText>
-          </View>
-          <ThemedText style={styles.trophy}>🏆</ThemedText>
-          <ThemedText type="subtitle" style={styles.shareScore}>
-            {total} / 18 PTS
-          </ThemedText>
-          <ThemedText type="small" style={styles.shareCardText}>
-            🔥 {streak}-day streak
-          </ThemedText>
-          <ThemedText type="small" style={styles.shareCardText}>
-            I scored {total}/18 📖🎬{createSavedLine(savedCount)}.
-          </ThemedText>
-          <ThemedText type="default" style={styles.shareEmojiGrid}>
-            {createScoreEmojiGrid(breakdown)}
-          </ThemedText>
-          <ThemedText type="small" style={styles.shareCardText}>
-            Can you identify today’s book-to-movie story premises?
-          </ThemedText>
-        </View>
-      </ViewShot>
-      <View style={styles.dailyCompletionActions}>
-        <CompletionAction
-          accessibilityLabel="Share daily score card"
-          accent
-          icon="share"
-          label="Share"
-          onPress={() => void share()}
-          subtle
-        />
-        <CompletionAction
-          accessibilityLabel="Close daily score"
-          icon="close"
-          label="Close"
-          onPress={() => router.push('/library')}
-          subtle
-        />
-      </View>
-      {shareError ? (
-        <ThemedText accessibilityRole="alert" type="small" style={styles.wrongText}>
-          {shareError}
-        </ThemedText>
-      ) : null}
-      <View style={styles.breakdownSection}>
-        <View style={styles.shareDivider} />
-        <ThemedText type="smallBold" themeColor="textSecondary" style={styles.centered}>
-          Round breakdown
-        </ThemedText>
-        <View style={styles.breakdown}>
-          {breakdown.map((points, index) => (
-            <View key={`${index}-${points}`} style={styles.scoreTile}>
-              <ThemedText type="smallBold">{index === 5 ? '★' : index + 1}</ThemedText>
-              <ThemedText type="small">{points}</ThemedText>
-            </View>
-          ))}
-        </View>
-        {savedCount > 0 ? (
-          <ThemedText type="smallBold" style={styles.centered}>
-            {savedCount} {savedCount === 1 ? 'book' : 'books'} saved to your shelf today
-          </ThemedText>
-        ) : null}
-        <View style={styles.shareDivider} />
-      </View>
-      {onReplay ? (
-        <Pressable accessibilityRole="button" onPress={() => void onReplay()}>
-          <ThemedText type="smallBold" style={styles.devReplayButton}>
-            Replay today (development)
+      {onRetry ? (
+        <Pressable accessibilityRole="button" onPress={onRetry} style={styles.retryButton}>
+          <ThemedText type="smallBold" style={styles.lightText}>
+            Try again
           </ThemedText>
         </Pressable>
       ) : null}
@@ -770,384 +525,168 @@ function SummaryView({
   );
 }
 
-function formatPuzzleDate(date: string): string {
-  return new Intl.DateTimeFormat('en-GB', {
-    timeZone: 'UTC',
-    day: '2-digit',
+function formatPublishedAt(value: string): string {
+  return new Intl.DateTimeFormat(undefined, {
+    day: 'numeric',
+    hour: 'numeric',
+    minute: '2-digit',
     month: 'short',
-    year: 'numeric',
-  }).format(new Date(`${date}T12:00:00Z`));
-}
-
-function PrimaryButton({
-  label,
-  onPress,
-}: {
-  label: string;
-  onPress: (event: GestureResponderEvent) => void;
-}) {
-  return (
-    <Pressable
-      accessibilityRole="button"
-      onPress={onPress}
-      style={({ pressed }) => [styles.primaryButton, pressed && styles.pressed]}>
-      <ThemedText type="smallBold" style={styles.lightText}>
-        {label}
-      </ThemedText>
-    </Pressable>
-  );
+  }).format(new Date(value));
 }
 
 const styles = StyleSheet.create({
-  root: {
-    flex: 1,
-    alignItems: 'center',
-  },
-  welcomeSafeArea: {
-    flex: 1,
-    justifyContent: 'center',
-    maxWidth: MaxContentWidth,
-    padding: Spacing.four,
-    width: '100%',
-  },
-  welcomeCard: {
-    ...Depth.raised,
-    alignItems: 'center',
-    backgroundColor: Colors.light.surface,
-    borderRadius: 24,
-    gap: Spacing.three,
-    padding: Spacing.five,
-  },
-  welcomeWordmark: {
-    color: '#173E32',
-    fontSize: 36,
-    fontWeight: '800',
-    letterSpacing: 0.5,
-    lineHeight: 42,
-    marginTop: -Spacing.two,
-  },
-  welcomeEyebrow: {
-    color: '#117579',
-    letterSpacing: 1.5,
-  },
-  welcomeTitle: {
-    textAlign: 'center',
-  },
-  welcomeStatement: {
-    color: '#173E32',
-    fontWeight: '700',
-    textAlign: 'center',
-  },
-  instructions: { alignItems: 'center', gap: Spacing.one, width: '100%' },
-  instructionsToggle: { paddingHorizontal: Spacing.three, paddingVertical: Spacing.one },
-  instructionsLabel: { color: '#117579' },
-  statusSafeArea: {
-    flex: 1,
-    justifyContent: 'center',
-    maxWidth: MaxContentWidth,
+  root: { alignItems: 'center', flex: 1 },
+  safeArea: { flex: 1, maxWidth: MaxContentWidth, width: '100%' },
+  content: {
+    gap: 12,
     padding: Spacing.four,
     paddingHorizontal: Spacing.three,
-    width: '100%',
-  },
-  statusPanel: {
-    ...Depth.raised,
-    alignItems: 'center',
-    backgroundColor: Colors.light.surface,
-    borderRadius: 22,
-    gap: Spacing.three,
-    padding: Spacing.five,
-  },
-  statusIcon: {
-    fontSize: 48,
-    lineHeight: 58,
-  },
-  safeArea: {
-    flex: 1,
-    width: '100%',
-    maxWidth: MaxContentWidth,
-  },
-  content: {
-    gap: Spacing.three,
-    padding: Spacing.four,
     paddingBottom: BottomTabInset + Spacing.six,
   },
-  activeContent: { paddingHorizontal: Spacing.three },
-  headingRow: {
-    alignItems: 'center',
-    flexDirection: 'row',
-    gap: Spacing.two,
-    justifyContent: 'space-between',
-    width: '100%',
-  },
-  brandRow: {
-    alignItems: 'center',
-    flexDirection: 'row',
-    gap: Spacing.two,
-  },
-  headerTitle: {
-    color: '#143326',
-    fontSize: 24,
-    fontWeight: 800,
-    lineHeight: 32,
-  },
+  headingRow: { minHeight: 56, justifyContent: 'center' },
+  brandRow: { alignItems: 'center', flexDirection: 'row', gap: Spacing.two },
   headerLogoSlot: {
     alignItems: 'center',
     height: 56,
     justifyContent: 'center',
     width: 56,
   },
-  headingAction: {
+  headingCopy: { flex: 1, gap: 1 },
+  headerTitle: {
+    color: '#143326',
+    fontSize: 24,
+    fontWeight: 800,
+    lineHeight: 32,
+  },
+  refreshMessage: {
     alignItems: 'center',
-    flexShrink: 0,
-    height: 56,
+    backgroundColor: '#F4EEE6',
+    borderRadius: 12,
+    flexDirection: 'row',
+    gap: Spacing.two,
+    padding: Spacing.two,
+  },
+  retryLink: { minHeight: 44, justifyContent: 'center', paddingHorizontal: Spacing.one },
+  retryText: { color: '#117579' },
+  card: {
+    ...Depth.raised,
+    alignSelf: 'center',
+    backgroundColor: Colors.light.surface,
+    borderRadius: 18,
+    gap: 6,
+    maxWidth: 560,
+    overflow: 'hidden',
+    paddingBottom: Spacing.half,
+    paddingHorizontal: 12,
+    paddingTop: Spacing.two,
+    width: '100%',
+  },
+  cardHeader: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    gap: Spacing.two,
+    minHeight: 32,
+  },
+  cardEyebrow: { color: '#117579', flex: 1 },
+  cardHint: { textAlign: 'center' },
+  cardHeaderActions: { alignItems: 'flex-end', flex: 1 },
+  artworkButton: { alignSelf: 'center', borderRadius: 10, width: '100%' },
+  identity: { alignItems: 'center' },
+  identityLabel: { color: '#A84732', fontSize: 12, letterSpacing: 1.1, lineHeight: 16 },
+  identityTitle: { fontSize: 19, lineHeight: 24, textAlign: 'center' },
+  centered: { textAlign: 'center' },
+  snippetLabel: { color: '#163C32' },
+  partnerTitle: {
+    color: '#A84732',
+    fontSize: 14,
+    fontStyle: 'italic',
+    fontWeight: '700',
+    lineHeight: 20,
+  },
+  connectionLabel: { color: '#117579' },
+  connectionRow: {
+    alignItems: 'center',
+    backgroundColor: '#F4EEE6',
+    borderRadius: 12,
+    flexDirection: 'row',
+    gap: Spacing.two,
+    padding: Spacing.two,
+  },
+  connectionText: { flex: 1, gap: 2 },
+  partnerThumbnail: { borderRadius: 6 },
+  snippetBody: { lineHeight: 22 },
+  actionBar: {
+    borderColor: '#E3DDD3',
+    borderTopWidth: StyleSheet.hairlineWidth,
+    flexDirection: 'row',
+  },
+  actionButton: {
+    alignItems: 'center',
+    borderRadius: 10,
+    flex: 1,
+    flexDirection: 'row',
+    gap: 6,
     justifyContent: 'center',
-    width: 56,
+    minHeight: 40,
   },
-  streak: {
-    ...Depth.surface,
-    backgroundColor: '#FFF1D5',
-    borderRadius: 999,
-    color: '#74421B',
-    paddingHorizontal: Spacing.two,
-    paddingVertical: Spacing.two,
-  },
-  streakModalBackdrop: {
+  actionPressed: { backgroundColor: '#EAE4DA' },
+  actionCount: {
     alignItems: 'center',
-    backgroundColor: 'rgba(0, 0, 0, 0.45)',
+    backgroundColor: '#117579',
+    borderRadius: 999,
+    height: 18,
+    justifyContent: 'center',
+    minWidth: 18,
+    paddingHorizontal: 5,
+  },
+  actionCountText: { color: '#FFFFFF', fontSize: 11, fontWeight: '700', lineHeight: 14 },
+  modalBackdrop: {
+    alignItems: 'center',
+    backgroundColor: 'rgba(0,0,0,0.4)',
     flex: 1,
     justifyContent: 'center',
     padding: Spacing.four,
   },
-  streakModal: {
+  modalDialog: {
     ...Depth.floating,
-    backgroundColor: '#FFFFFF',
-    borderRadius: 22,
-    gap: Spacing.three,
-    maxWidth: 420,
-    padding: Spacing.five,
+    backgroundColor: Colors.light.surface,
+    borderRadius: 18,
+    maxHeight: '82%',
+    maxWidth: 520,
+    padding: Spacing.three,
     width: '100%',
   },
-  stack: {
-    gap: Spacing.three,
-  },
-  section: {
-    gap: Spacing.two,
-  },
-  sectionTitle: {
-    letterSpacing: 0.8,
-    textTransform: 'uppercase',
-  },
-  choice: {
-    ...Depth.surface,
+  modalHeading: { gap: 2, paddingBottom: Spacing.two },
+  modalEyebrow: { color: '#117579', letterSpacing: 1.1 },
+  modalTitle: { color: '#17221D', fontSize: 20, fontWeight: '700', lineHeight: 28 },
+  modalList: { gap: Spacing.two, paddingBottom: Spacing.one },
+  modalClose: {
     alignItems: 'center',
-    backgroundColor: '#F4EEE6',
-    borderRadius: 14,
-    flexDirection: 'row',
-    gap: Spacing.three,
-    padding: Spacing.three,
-  },
-  choiceBadge: {
-    ...Depth.surface,
-    alignItems: 'center',
-    backgroundColor: '#173E32',
-    borderRadius: 999,
-    height: 30,
     justifyContent: 'center',
-    width: 30,
+    minHeight: 44,
+    marginTop: Spacing.two,
   },
-  choiceText: {
-    color: '#1B2924',
-    flex: 1,
-  },
-  pressed: {
-    opacity: 0.65,
-    transform: [{ scale: 0.99 }],
-  },
-  lightText: {
-    color: '#FFFFFF',
-  },
-  resultPanel: {
-    ...Depth.raised,
+  modalCloseText: { color: '#173E32' },
+  threadItem: { gap: Spacing.one },
+  status: {
     alignItems: 'center',
+    alignSelf: 'center',
     backgroundColor: Colors.light.surface,
-    borderRadius: 22,
-    gap: Spacing.three,
-    padding: Spacing.five,
+    borderRadius: 18,
+    gap: Spacing.two,
+    maxWidth: 480,
+    padding: Spacing.four,
+    width: '100%',
   },
-  correctAnswer: {
-    ...Depth.surface,
-    backgroundColor: '#EDF3EC',
-    borderRadius: 14,
-    gap: Spacing.one,
-    padding: Spacing.three,
-  },
-  correctAnswerLabel: {
-    color: '#117579',
-    letterSpacing: 0.8,
-    textTransform: 'uppercase',
-  },
-  resultBanner: {
-    ...Depth.surface,
+  statusIcon: { fontSize: 30, lineHeight: 38 },
+  retryButton: {
     alignItems: 'center',
-    backgroundColor: '#2F7D5D',
-    borderRadius: 12,
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    padding: Spacing.three,
-  },
-  resultBannerWrong: {
-    backgroundColor: '#A84732',
-  },
-  shelfButton: {
-    alignItems: 'center',
-    borderColor: '#173E32',
-    borderRadius: 999,
-    borderWidth: 1,
-    flexGrow: 1,
-    minWidth: 95,
-    paddingHorizontal: Spacing.two,
-    paddingVertical: Spacing.two,
-  },
-  shelfButtonSelected: {
-    ...Depth.surface,
-    backgroundColor: '#173E32',
-  },
-  shelfButtonText: {
-    color: '#173E32',
-  },
-  shelfButtonSelectedText: {
-    color: '#FFFFFF',
-  },
-  resultIcon: {
-    ...Depth.raised,
-    alignItems: 'center',
-    backgroundColor: '#2F7D5D',
-    borderRadius: 999,
-    height: 64,
-    justifyContent: 'center',
-    width: 64,
-  },
-  resultIconWrong: {
-    backgroundColor: '#A84732',
-  },
-  resultIconText: {
-    color: '#FFFFFF',
-    fontSize: 34,
-    lineHeight: 40,
-  },
-  correctText: {
-    color: '#2F7D5D',
-  },
-  wrongText: {
-    color: '#A84732',
-  },
-  centered: {
-    textAlign: 'center',
-  },
-  primaryButton: {
-    ...Depth.raised,
-    alignItems: 'center',
-    alignSelf: 'stretch',
     backgroundColor: '#173E32',
     borderRadius: 999,
-    paddingVertical: Spacing.three,
-  },
-  bonusBooks: {
-    alignItems: 'flex-start',
-    flexDirection: 'row',
-    gap: Spacing.four,
     justifyContent: 'center',
+    minHeight: 48,
+    paddingHorizontal: Spacing.four,
   },
-  bonusBook: {
-    maxWidth: 180,
-    position: 'relative',
-    width: '42%',
-  },
-  connector: {
-    ...Depth.surface,
-    alignItems: 'center',
-    backgroundColor: '#F2A65A',
-    borderRadius: 999,
-    color: '#173E32',
-    fontWeight: '700',
-    height: 36,
-    justifyContent: 'center',
-    lineHeight: 34,
-    position: 'absolute',
-    right: -28,
-    textAlign: 'center',
-    top: '42%',
-    width: 36,
-    zIndex: 1,
-  },
-  trophy: {
-    fontSize: 56,
-    lineHeight: 64,
-  },
-  summaryStack: {
-    gap: Spacing.four,
-  },
-  dailyCompletionActions: {
-    alignItems: 'center',
-    flexDirection: 'row',
-    gap: Spacing.one,
-    paddingHorizontal: Spacing.two,
-  },
-  shareCard: {
-    alignItems: 'center',
-    alignSelf: 'stretch',
-    backgroundColor: '#173E32',
-    borderRadius: 22,
-    gap: Spacing.three,
-    padding: Spacing.five,
-  },
-  shareBrand: {
-    color: '#B9D29C',
-    letterSpacing: 1.8,
-  },
-  shareBrandRow: {
-    alignItems: 'center',
-    flexDirection: 'row',
-    gap: Spacing.two,
-  },
-  shareScore: {
-    color: '#FFF8E7',
-  },
-  shareCardText: {
-    color: '#C9DCCB',
-    textAlign: 'center',
-  },
-  shareEmojiGrid: {
-    color: '#FFF8E7',
-    fontSize: 19,
-    lineHeight: 28,
-    textAlign: 'center',
-  },
-  devReplayButton: {
-    color: '#A84732',
-    padding: Spacing.two,
-    textAlign: 'center',
-  },
-  breakdown: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: Spacing.two,
-    justifyContent: 'center',
-  },
-  breakdownSection: {
-    gap: Spacing.two,
-  },
-  shareDivider: {
-    alignSelf: 'stretch',
-    backgroundColor: '#D8DADD',
-    height: 1,
-    marginVertical: Spacing.two,
-  },
-  scoreTile: {
-    alignItems: 'center',
-    backgroundColor: '#FFF1D5',
-    borderRadius: 12,
-    minWidth: 48,
-    padding: Spacing.two,
-  },
+  lightText: { color: '#FFFFFF' },
+  pressed: { opacity: 0.68 },
 });

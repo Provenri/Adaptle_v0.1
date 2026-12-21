@@ -10,6 +10,7 @@ import {
 import { fetchJson } from './http';
 import type { DailyScore } from './scores';
 import type { PracticeScore } from './practice-scores';
+import { parseWallFeed, type WallFeed } from '@/data/wall-data';
 import {
   hasPlayableAdaptation,
   isAdaptationComparison,
@@ -679,10 +680,22 @@ export async function fetchDailyDiscovery(signal?: AbortSignal): Promise<DailyDi
   ) {
     throw new Error('Invalid daily discovery response');
   }
+
   return {
     pickDate: data.pick_date,
     books: (data.picks as CatalogBookRow[]).map(mapCatalogBookRow),
   };
+}
+
+export async function fetchWallFeed(signal?: AbortSignal): Promise<WallFeed> {
+  const supabase = getSupabaseClient();
+  if (!supabase) throw new Error('Supabase is not configured');
+  await initializeAnonymousSession();
+  const request = supabase.rpc('get_wall_feed');
+  if (signal) request.abortSignal(signal);
+  const { data, error } = await request;
+  if (error) throw error;
+  return parseWallFeed(data);
 }
 
 export type CommonThreadMode = 'BOOK' | 'MOVIE';

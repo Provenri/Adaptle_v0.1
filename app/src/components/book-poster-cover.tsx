@@ -2,6 +2,7 @@ import { Image } from 'expo-image';
 import { useEffect, useState } from 'react';
 import type { DimensionValue } from 'react-native';
 import { Animated, Pressable, StyleSheet, View } from 'react-native';
+import Svg, { Path } from 'react-native-svg';
 
 import { ThemedText } from './themed-text';
 
@@ -18,6 +19,9 @@ export function BookPosterCover({
   interactive = true,
   showFlipHint = true,
   showAttribution,
+  onVisibleFaceChange,
+  banner = false,
+  aspectRatio,
 }: {
   moviePosterPath?: string | null;
   movieTitle?: string | null;
@@ -31,6 +35,9 @@ export function BookPosterCover({
   interactive?: boolean;
   showFlipHint?: boolean;
   showAttribution?: boolean;
+  onVisibleFaceChange?: (showBookCover: boolean) => void;
+  banner?: boolean;
+  aspectRatio?: number;
 }) {
   const [posterFailed, setPosterFailed] = useState(false);
   const [bookCoverFailed, setBookCoverFailed] = useState(false);
@@ -49,21 +56,85 @@ export function BookPosterCover({
     }).start();
   }, [rotation, showBookCover]);
 
+  useEffect(() => {
+    onVisibleFaceChange?.(showBookCover);
+  }, [onVisibleFaceChange, showBookCover]);
+
   const toggle = () => {
     if (!canFlip) return;
-    if (controlledBookCover === undefined) setInternalBookCover((visible) => !visible);
+    const nextFace = !showBookCover;
+    if (controlledBookCover === undefined) setInternalBookCover(nextFace);
+    onVisibleFaceChange?.(nextFace);
   };
 
   const unavailableText = movieTitle
     ? 'Screen poster unavailable'
     : 'No screen adaptation available';
+  const bannerUri = showBookCover
+    ? bookCoverUrl!
+    : `https://image.tmdb.org/t/p/w342${moviePosterPath}`;
   if (hasPoster || hasBookCover) {
     const content = (
       <View style={[styles.coverColumn, { width }]}>
         <View
           testID={`poster-frame-${title}`}
-          style={[styles.poster, actionBandAttached && styles.actionBandAttached, { width }]}>
-          {hasPoster ? (
+          style={[
+            styles.poster,
+            banner && styles.bannerPoster,
+            actionBandAttached && styles.actionBandAttached,
+            { width },
+            aspectRatio ? { aspectRatio } : null,
+          ]}>
+          {banner ? (
+            <View style={styles.bannerStage}>
+              <Image
+                accessibilityElementsHidden
+                blurRadius={18}
+                cachePolicy="memory-disk"
+                contentFit="cover"
+                importantForAccessibility="no-hide-descendants"
+                source={{ uri: bannerUri }}
+                style={StyleSheet.absoluteFill}
+                testID="banner-backdrop"
+              />
+              <View pointerEvents="none" style={styles.bannerMist} />
+              <Image
+                accessibilityLabel={
+                  showBookCover ? `${title} book cover` : `${movieTitle ?? title} poster`
+                }
+                cachePolicy="memory-disk"
+                contentFit="cover"
+                onError={() => {
+                  if (showBookCover) setBookCoverFailed(true);
+                  else setPosterFailed(true);
+                }}
+                source={{ uri: bannerUri }}
+                style={styles.bannerForeground}
+              />
+              {canFlip && showFlipHint ? (
+                <View pointerEvents="none" style={styles.bannerFlipHint}>
+                  <Svg
+                    aria-hidden
+                    fill="none"
+                    height={12}
+                    stroke="#4A4F55"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    strokeWidth={2.2}
+                    viewBox="0 0 24 24"
+                    width={12}>
+                    <Path d="M20 11a8 8 0 0 0-14.5-4.6L4 8" />
+                    <Path d="M4 3v5h5" />
+                    <Path d="M4 13a8 8 0 0 0 14.5 4.6L20 16" />
+                    <Path d="M20 21v-5h-5" />
+                  </Svg>
+                  <ThemedText type="small" style={styles.bannerFlipHintText}>
+                    Tap to flip cover
+                  </ThemedText>
+                </View>
+              ) : null}
+            </View>
+          ) : hasPoster ? (
             <Animated.View
               accessibilityElementsHidden={showBookCover}
               importantForAccessibility={showBookCover ? 'no-hide-descendants' : 'auto'}
@@ -94,7 +165,7 @@ export function BookPosterCover({
               />
             </Animated.View>
           ) : null}
-          {hasBookCover ? (
+          {!banner && hasBookCover ? (
             <Animated.View
               accessibilityElementsHidden={!showBookCover}
               importantForAccessibility={showBookCover ? 'auto' : 'no-hide-descendants'}
@@ -119,7 +190,7 @@ export function BookPosterCover({
               <Image
                 accessibilityLabel={`${title} book cover`}
                 cachePolicy="memory-disk"
-                contentFit="contain"
+                contentFit={banner ? 'cover' : 'contain'}
                 onError={() => {
                   setBookCoverFailed(true);
                   setInternalBookCover(false);
@@ -141,7 +212,7 @@ export function BookPosterCover({
             {showBookCover ? `Publisher: ${bookCoverPublisher!.trim()}` : 'Source: TMDB'}
           </ThemedText>
         ) : null}
-        {canFlip && showFlipHint ? (
+        {canFlip && showFlipHint && !banner ? (
           <ThemedText
             type="small"
             style={[styles.flipHint, fallbackVariant === 'compact' && styles.compactFlipHint]}>
@@ -199,6 +270,9 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.2,
     shadowRadius: 10,
   },
+  bannerPoster: {
+    borderRadius: 10,
+  },
   face: {
     backfaceVisibility: 'hidden',
     bottom: 0,
@@ -253,5 +327,41 @@ const styles = StyleSheet.create({
   },
   compactAttribution: { fontSize: 8, lineHeight: 10 },
   compactFlipHint: { fontSize: 9, lineHeight: 11 },
+  bannerStage: {
+    alignItems: 'center',
+    backgroundColor: '#E7E4DE',
+    borderRadius: 10,
+    height: '100%',
+    justifyContent: 'center',
+    overflow: 'hidden',
+    width: '100%',
+  },
+  bannerMist: {
+    ...StyleSheet.absoluteFill,
+    backgroundColor: 'rgba(245, 242, 236, 0.35)',
+  },
+  bannerForeground: {
+    aspectRatio: 2 / 3,
+    height: '100%',
+  },
+  bannerFlipHint: {
+    alignItems: 'center',
+    alignSelf: 'center',
+    backgroundColor: 'rgba(255, 255, 255, 0.88)',
+    borderColor: 'rgba(0, 0, 0, 0.08)',
+    borderRadius: 999,
+    borderWidth: 1,
+    bottom: 6,
+    flexDirection: 'row',
+    gap: 4,
+    paddingHorizontal: 10,
+    paddingVertical: 3,
+    position: 'absolute',
+  },
+  bannerFlipHintText: {
+    color: '#4A4F55',
+    fontSize: 11,
+    lineHeight: 14,
+  },
   pressed: { opacity: 0.72 },
 });

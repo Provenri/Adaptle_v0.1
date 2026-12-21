@@ -17,6 +17,7 @@ import {
 import { useScores } from '@/providers/app-data-provider';
 
 const PROFILE_LINKS = [
+  { label: "Play today's puzzle", href: '/play' },
   { label: 'Contact', href: '/contact' },
   { label: 'Privacy Policy', href: '/privacy' },
   { label: 'Attributions', href: '/attributions' },
