@@ -537,8 +537,8 @@ function EmptyShelf({ query, filtered }: { query: string; filtered: boolean }) {
       </ThemedText>
       <ThemedText type="small" themeColor="textSecondary" style={styles.centered}>
         {query || filtered
-          ? 'Try another search or filter, or use Find to add a book.'
-          : 'Use Find to discover catalogue adaptations, or save favorites while playing the daily puzzle.'}
+          ? 'Try another search or filter, or use Wall to find a book.'
+          : 'Use Wall to discover catalogue adaptations, or save favorites while playing the daily puzzle.'}
       </ThemedText>
     </View>
   );

@@ -1,7 +1,12 @@
 import { fireEvent, render } from '@testing-library/react-native';
 import { Animated, StyleSheet } from 'react-native';
+import * as Haptics from 'expo-haptics';
 
 import { BookPosterCover } from '@/components/book-poster-cover';
+
+jest.mock('expo-haptics', () => ({
+  selectionAsync: jest.fn(async () => undefined),
+}));
 
 describe('BookPosterCover', () => {
   it('joins the poster cleanly to an action band', async () => {
@@ -45,6 +50,7 @@ describe('BookPosterCover', () => {
     expect(screen.getByText('Tap to see book cover')).toBeTruthy();
     expect(screen.queryByText('Artwork: TMDB')).toBeNull();
     await fireEvent.press(screen.getByRole('button', { name: 'Show book cover for Book' }));
+    expect(Haptics.selectionAsync).toHaveBeenCalledTimes(1);
     expect(screen.queryByText('Cover: Test Publisher')).toBeNull();
     expect(screen.getByText('Tap to see movie poster')).toBeTruthy();
     expect(screen.getByLabelText('Book book cover')).toBeTruthy();
@@ -84,11 +90,18 @@ describe('BookPosterCover', () => {
 
     const backdrop = screen.getByTestId('banner-backdrop', { includeHiddenElements: true });
     const foreground = screen.getByLabelText('Book book cover');
-    expect(backdrop.props.blurRadius).toBeGreaterThan(0);
+    expect(backdrop.props.blurRadius).toBe(3);
     expect(backdrop.props.source).toEqual(foreground.props.source);
     expect(StyleSheet.flatten(foreground.props.style)).toMatchObject({
       aspectRatio: 2 / 3,
+      borderWidth: 1,
+      shadowOpacity: 0.18,
       height: '100%',
+    });
+    expect(
+      screen.getByTestId('banner-mist', { includeHiddenElements: true }).props.style
+    ).toMatchObject({
+      backgroundColor: 'rgba(245, 242, 236, 0.05)',
     });
     expect(screen.queryByLabelText(/poster$/)).toBeNull();
     expect(screen.getByText('Tap to flip cover')).toBeTruthy();

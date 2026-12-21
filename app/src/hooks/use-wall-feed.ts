@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect } from 'react';
 import { AppState, type AppStateStatus } from 'react-native';
 
@@ -15,6 +15,7 @@ function millisecondsUntilNextSlot(): number {
 }
 
 export function useWallFeed() {
+  const client = useQueryClient();
   const query = useQuery({
     queryKey: wallFeedKey,
     queryFn: ({ signal }) => fetchWallFeed(signal),
@@ -22,6 +23,11 @@ export function useWallFeed() {
     gcTime: 12 * 60 * 60 * 1000,
   });
   const { refetch } = query;
+  const refreshNow = async () => {
+    const feed = await fetchWallFeed(undefined, true);
+    client.setQueryData(wallFeedKey, feed);
+    return feed;
+  };
 
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -42,5 +48,5 @@ export function useWallFeed() {
     };
   }, [refetch]);
 
-  return query;
+  return { ...query, refreshNow };
 }

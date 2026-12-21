@@ -1,4 +1,5 @@
 import { Image } from 'expo-image';
+import * as Haptics from 'expo-haptics';
 import { useEffect, useState } from 'react';
 import type { DimensionValue } from 'react-native';
 import { Animated, Pressable, StyleSheet, View } from 'react-native';
@@ -65,6 +66,9 @@ export function BookPosterCover({
 
   const toggle = () => {
     if (!canFlip) return;
+    void Haptics.selectionAsync().catch((error) =>
+      console.warn('Unable to provide cover rotation haptic feedback', error)
+    );
     const nextFace = !showBookCover;
     if (controlledBookCover === undefined) setInternalBookCover(nextFace);
     onVisibleFaceChange?.(nextFace);
@@ -92,7 +96,7 @@ export function BookPosterCover({
             <View style={styles.bannerStage}>
               <Image
                 accessibilityElementsHidden
-                blurRadius={18}
+                blurRadius={3}
                 cachePolicy="memory-disk"
                 contentFit="cover"
                 importantForAccessibility="no-hide-descendants"
@@ -100,7 +104,7 @@ export function BookPosterCover({
                 style={StyleSheet.absoluteFill}
                 testID="banner-backdrop"
               />
-              <View pointerEvents="none" style={styles.bannerMist} />
+              <View pointerEvents="none" style={styles.bannerMist} testID="banner-mist" />
               <Image
                 accessibilityLabel={
                   showBookCover ? `${title} book cover` : `${movieTitle ?? title} poster`
@@ -235,7 +239,16 @@ export function BookPosterCover({
         accessibilityLabel={`${showBookCover ? 'Show movie poster' : 'Show book cover'} for ${title}`}
         accessibilityRole="button"
         delayLongPress={onLongPress ? 350 : undefined}
-        onLongPress={onLongPress}
+        onLongPress={
+          onLongPress
+            ? () => {
+                void Haptics.selectionAsync().catch((error) =>
+                  console.warn('Unable to provide artwork preview haptic feedback', error)
+                );
+                onLongPress();
+              }
+            : undefined
+        }
         onPress={toggle}
         style={({ pressed }) => pressed && styles.pressed}>
         {content}
@@ -348,11 +361,18 @@ const styles = StyleSheet.create({
   },
   bannerMist: {
     ...StyleSheet.absoluteFill,
-    backgroundColor: 'rgba(245, 242, 236, 0.35)',
+    backgroundColor: 'rgba(245, 242, 236, 0.05)',
   },
   bannerForeground: {
     aspectRatio: 2 / 3,
+    borderColor: 'rgba(255, 248, 231, 0.45)',
+    borderWidth: 1,
+    elevation: 4,
     height: '100%',
+    shadowColor: '#173E32',
+    shadowOffset: { height: 2, width: 0 },
+    shadowOpacity: 0.18,
+    shadowRadius: 5,
   },
   bannerFlipHint: {
     alignItems: 'center',

@@ -46,41 +46,36 @@ import {
   useScores,
 } from '@/providers/app-data-provider';
 import { CompletionAction } from '@/components/completion-action';
-import { useStandaloneBack } from '@/hooks/use-standalone-back';
-import { router } from 'expo-router';
 
 export default function PlayScreen() {
   const today = useCurrentPuzzleDate();
-  const puzzleQuery = useDailyPuzzle(today);
+  const [selectedDate, setSelectedDate] = useState<string | null>(null);
+  const puzzleQuery = useDailyPuzzle(selectedDate ?? today);
   const { currentStreak, scores } = useScores();
   const [previousLandingDate, setPreviousLandingDate] = useState<string | null>(() =>
     Platform.OS === 'web' ? null : localStorage.get<string>('play-landing-seen')
   );
-  const [showLanding, setShowLanding] = useState(
-    () => Platform.OS === 'web' || previousLandingDate !== today
-  );
   const [forceReturning, setForceReturning] = useState(false);
   const completedScore = scores.find((score) => score.puzzleDate === today);
+  const practiceMode = selectedDate !== null && selectedDate !== today;
 
   useEffect(() => {
     if (Platform.OS !== 'web') return;
-    queueMicrotask(() => {
-      const storedLandingDate = localStorage.get<string>('play-landing-seen');
-      setPreviousLandingDate(storedLandingDate);
-      setShowLanding(storedLandingDate !== today);
-    });
+    queueMicrotask(() => setPreviousLandingDate(localStorage.get<string>('play-landing-seen')));
   }, [today]);
 
-  if (showLanding) {
+  if (!selectedDate) {
     return (
-      <WelcomeScreen
+      <PlayLandingScreen
         completedScore={completedScore}
         firstVisit={!previousLandingDate && !forceReturning}
-        streak={currentStreak}
         onContinue={() => {
           localStorage.set('play-landing-seen', today);
-          setShowLanding(false);
+          setSelectedDate(today);
         }}
+        onSelectPrevious={setSelectedDate}
+        previousDates={previousPuzzleDates(today, 7)}
+        streak={currentStreak}
       />
     );
   }
@@ -90,63 +85,71 @@ export default function PlayScreen() {
       <DailyGame
         key={puzzleQuery.data.puzzleDate}
         dailyPuzzle={puzzleQuery.data}
+        onClose={() => setSelectedDate(null)}
         onDevelopmentReplay={() => {
           localStorage.set('play-landing-seen', '2000-01-01');
           setForceReturning(true);
-          setShowLanding(true);
+          setSelectedDate(null);
         }}
+        practiceMode={practiceMode}
       />
     );
   }
+  const puzzleLabel = practiceMode ? formatPuzzleDate(selectedDate) : "today's puzzle";
   if (puzzleQuery.isPending) {
-    return <PuzzleStatus title="Preparing today's puzzle" description="Loading today's books…" />;
+    return (
+      <PuzzleStatus
+        description={`Loading ${puzzleLabel}…`}
+        onClose={() => setSelectedDate(null)}
+        title="Preparing puzzle"
+      />
+    );
   }
   const description =
     puzzleQuery.error instanceof Error
       ? puzzleQuery.error.message
-      : "Today's puzzle could not be loaded.";
+      : `The puzzle for ${puzzleLabel} could not be loaded.`;
 
   return (
     <PuzzleStatus
-      title="Today's puzzle is not ready"
       description={description}
+      onClose={() => setSelectedDate(null)}
       onRetry={() => void puzzleQuery.refetch()}
+      title="Puzzle is not ready"
     />
   );
 }
 
-function WelcomeScreen({
+function PlayLandingScreen({
   completedScore,
   firstVisit,
-  streak,
   onContinue,
+  onSelectPrevious,
+  previousDates,
+  streak,
 }: {
   completedScore?: { totalPoints: number };
   firstVisit: boolean;
-  streak: number;
   onContinue: () => void;
+  onSelectPrevious: (date: string) => void;
+  previousDates: string[];
+  streak: number;
 }) {
   const [instructionsOpen, setInstructionsOpen] = useState(firstVisit);
-  const goBack = useStandaloneBack();
 
   return (
     <ThemedView style={styles.root}>
       <SafeAreaView style={styles.welcomeSafeArea}>
-        <Pressable
-          accessibilityLabel="Back to Profile"
-          accessibilityRole="button"
-          onPress={goBack}
-          style={styles.backButton}>
-          <ThemedText type="smallBold">← Back</ThemedText>
-        </Pressable>
-        <View style={styles.welcomeBody}>
+        <ScrollView
+          contentContainerStyle={styles.welcomeScroll}
+          showsVerticalScrollIndicator={false}>
           <View style={styles.welcomeCard}>
             <OpenBookArchLogo size={88} />
             <ThemedText type="subtitle" style={styles.welcomeWordmark}>
               ADAPTLE
             </ThemedText>
             <ThemedText type="smallBold" style={styles.welcomeEyebrow}>
-              {firstVisit ? 'WELCOME TO ADAPTLE' : 'WELCOME BACK'}
+              TODAY
             </ThemedText>
             <ThemedText type="subtitle" style={styles.welcomeTitle}>
               {completedScore ? "You've completed today's Adaptle" : "Today's puzzle is ready"}
@@ -181,18 +184,57 @@ function WelcomeScreen({
               </View>
             ) : null}
           </View>
-        </View>
+
+          <View style={styles.historySection} testID="play-history">
+            <ThemedText type="smallBold" style={styles.historyEyebrow}>
+              PREVIOUS 7 DAYS · PRACTICE
+            </ThemedText>
+            <ThemedText type="small" themeColor="textSecondary" style={styles.centered}>
+              Replay a full past puzzle. Practice does not change scores or your streak.
+            </ThemedText>
+            {previousDates.map((date) => (
+              <Pressable
+                accessibilityLabel={`Play ${formatPuzzleDate(date)} as practice`}
+                accessibilityRole="button"
+                key={date}
+                onPress={() => onSelectPrevious(date)}
+                style={({ pressed }) => [styles.historyRow, pressed && styles.pressed]}>
+                <View style={styles.historyDate}>
+                  <ThemedText type="smallBold">{formatPuzzleDate(date)}</ThemedText>
+                  <ThemedText type="small" themeColor="textSecondary">
+                    5 rounds + Common Thread
+                  </ThemedText>
+                </View>
+                <ThemedText type="smallBold" style={styles.historyAction}>
+                  Play ›
+                </ThemedText>
+              </Pressable>
+            ))}
+          </View>
+        </ScrollView>
       </SafeAreaView>
     </ThemedView>
   );
 }
 
+function previousPuzzleDates(today: string, count: number): string[] {
+  return Array.from({ length: count }, (_, index) => {
+    const date = new Date(`${today}T12:00:00Z`);
+    date.setUTCDate(date.getUTCDate() - index - 1);
+    return date.toISOString().slice(0, 10);
+  });
+}
+
 function DailyGame({
   dailyPuzzle,
+  onClose,
   onDevelopmentReplay,
+  practiceMode,
 }: {
   dailyPuzzle: ProductionDailyPuzzle;
+  onClose: () => void;
   onDevelopmentReplay: () => void;
+  practiceMode: boolean;
 }) {
   const enginePuzzle = dailyPuzzle.puzzle;
   const [state, dispatch] = useReducer(gameReducer, enginePuzzle, createGameState);
@@ -207,13 +249,15 @@ function DailyGame({
   const scrollView = useRef<ComponentRef<typeof ScrollView>>(null);
 
   useEffect(() => {
-    if (state.phase === 'complete' && !completedScoreSaved.current) {
+    if (!practiceMode && state.phase === 'complete' && !completedScoreSaved.current) {
       completedScoreSaved.current = true;
       saveScore(createDailyScore(enginePuzzle, state, new Date(), dailyPuzzle.puzzleDate));
     }
-  }, [dailyPuzzle.puzzleDate, enginePuzzle, saveScore, state]);
+  }, [dailyPuzzle.puzzleDate, enginePuzzle, practiceMode, saveScore, state]);
 
-  const completedScore = scores.find((score) => score.puzzleDate === dailyPuzzle.puzzleDate);
+  const completedScore = practiceMode
+    ? undefined
+    : scores.find((score) => score.puzzleDate === dailyPuzzle.puzzleDate);
   if (completedScore) {
     return (
       <ThemedView style={styles.root}>
@@ -271,8 +315,10 @@ function DailyGame({
               puzzleDate={completedScore.puzzleDate}
               savedCount={Object.keys(savedThisSession).length}
               streak={currentStreak}
+              practiceMode={practiceMode}
+              onClose={onClose}
               onReplay={
-                __DEV__
+                __DEV__ && !practiceMode
                   ? async () => {
                       await resetTodayScore(completedScore.puzzleDate);
                       onDevelopmentReplay();
@@ -322,21 +368,37 @@ function DailyGame({
                 numberOfLines={1}
                 style={styles.headerTitle}
                 type="subtitle">
-                {state.phase === 'bonus' || state.phase === 'bonus-reveal'
-                  ? 'Common Thread'
-                  : state.phase === 'complete'
-                    ? 'Daily complete'
-                    : `Round ${state.roundIndex + 1} of 5`}
+                {practiceMode
+                  ? state.phase === 'bonus' || state.phase === 'bonus-reveal'
+                    ? 'Practice · Common Thread'
+                    : `Practice · Round ${state.roundIndex + 1} of 5`
+                  : state.phase === 'bonus' || state.phase === 'bonus-reveal'
+                    ? 'Common Thread'
+                    : state.phase === 'complete'
+                      ? 'Daily complete'
+                      : `Round ${state.roundIndex + 1} of 5`}
               </ThemedText>
             </View>
             <View style={styles.headingAction}>
-              <Pressable
-                accessibilityLabel={`Current streak: ${currentStreak} days. Show streak details.`}
-                accessibilityRole="button"
-                onPress={() => setStreakDetailsOpen(true)}
-                style={styles.streak}>
-                <ThemedText type="smallBold">🔥 {currentStreak}</ThemedText>
-              </Pressable>
+              {practiceMode ? (
+                <Pressable
+                  accessibilityLabel="Close practice puzzle"
+                  accessibilityRole="button"
+                  onPress={onClose}
+                  style={styles.practiceClose}>
+                  <ThemedText type="smallBold" style={styles.practiceCloseText}>
+                    Close
+                  </ThemedText>
+                </Pressable>
+              ) : (
+                <Pressable
+                  accessibilityLabel={`Current streak: ${currentStreak} days. Show streak details.`}
+                  accessibilityRole="button"
+                  onPress={() => setStreakDetailsOpen(true)}
+                  style={styles.streak}>
+                  <ThemedText type="smallBold">🔥 {currentStreak}</ThemedText>
+                </Pressable>
+              )}
             </View>
           </View>
           <Modal
@@ -423,7 +485,7 @@ function DailyGame({
                         (choice) => choice.id === enginePuzzle.bonus.correctChoiceId
                       )?.label ?? 'the common thread'
                     }.`}
-                    actionLabel="See daily score"
+                    actionLabel={practiceMode ? 'See practice result' : 'See daily score'}
                     onAction={() => {
                       scrollView.current?.scrollTo({ y: 0, animated: false });
                       dispatch({ type: 'continue' });
@@ -442,6 +504,8 @@ function DailyGame({
               puzzleDate={dailyPuzzle.puzzleDate}
               savedCount={Object.keys(savedThisSession).length}
               streak={currentStreak}
+              practiceMode={practiceMode}
+              onClose={onClose}
               onReplay={
                 __DEV__
                   ? async () => {
@@ -463,10 +527,12 @@ function DailyGame({
 function PuzzleStatus({
   title,
   description,
+  onClose,
   onRetry,
 }: {
   title: string;
   description: string;
+  onClose?: () => void;
   onRetry?: () => void;
 }) {
   return (
@@ -481,6 +547,15 @@ function PuzzleStatus({
             {description}
           </ThemedText>
           {onRetry ? <PrimaryButton label="Try again" onPress={onRetry} /> : null}
+          {onClose ? (
+            <CompletionAction
+              accessibilityLabel="Close puzzle"
+              icon="close"
+              label="Close"
+              onPress={onClose}
+              subtle
+            />
+          ) : null}
         </View>
       </SafeAreaView>
     </ThemedView>
@@ -676,6 +751,8 @@ function SummaryView({
   puzzleNumber,
   puzzleDate,
   streak,
+  practiceMode = false,
+  onClose,
   onReplay,
 }: {
   total: number;
@@ -684,6 +761,8 @@ function SummaryView({
   puzzleNumber: string;
   puzzleDate: string;
   streak: number;
+  practiceMode?: boolean;
+  onClose: () => void;
   onReplay?: () => Promise<void>;
 }) {
   const scoreCard = useRef<ViewShotRef>(null);
@@ -715,16 +794,19 @@ function SummaryView({
             {total} / 18 PTS
           </ThemedText>
           <ThemedText type="small" style={styles.shareCardText}>
-            🔥 {streak}-day streak
+            {practiceMode ? 'Practice · score not saved' : `🔥 ${streak}-day streak`}
           </ThemedText>
           <ThemedText type="small" style={styles.shareCardText}>
-            I scored {total}/18 📖🎬{createSavedLine(savedCount)}.
+            {practiceMode ? `Practice result: ${total}/18` : `I scored ${total}/18`} 📖🎬
+            {createSavedLine(savedCount)}.
           </ThemedText>
           <ThemedText type="default" style={styles.shareEmojiGrid}>
             {createScoreEmojiGrid(breakdown)}
           </ThemedText>
           <ThemedText type="small" style={styles.shareCardText}>
-            Can you identify today’s book-to-movie story premises?
+            {practiceMode
+              ? 'Replay any past Adaptle puzzle for practice.'
+              : 'Can you identify today’s book-to-movie story premises?'}
           </ThemedText>
         </View>
       </ViewShot>
@@ -738,10 +820,10 @@ function SummaryView({
           subtle
         />
         <CompletionAction
-          accessibilityLabel="Close daily score"
+          accessibilityLabel={practiceMode ? 'Close practice result' : 'Close daily score'}
           icon="close"
           label="Close"
-          onPress={() => router.push('/library')}
+          onPress={onClose}
           subtle
         />
       </View>
@@ -821,12 +903,10 @@ const styles = StyleSheet.create({
     paddingTop: Spacing.two,
     width: '100%',
   },
-  backButton: {
-    alignSelf: 'flex-start',
-    justifyContent: 'center',
-    minHeight: 44,
+  welcomeScroll: {
+    gap: Spacing.three,
+    paddingBottom: BottomTabInset + Spacing.six,
   },
-  welcomeBody: { flex: 1, justifyContent: 'center' },
   welcomeCard: {
     ...Depth.raised,
     alignItems: 'center',
@@ -858,6 +938,28 @@ const styles = StyleSheet.create({
   instructions: { alignItems: 'center', gap: Spacing.one, width: '100%' },
   instructionsToggle: { paddingHorizontal: Spacing.three, paddingVertical: Spacing.one },
   instructionsLabel: { color: '#117579' },
+  historySection: {
+    ...Depth.surface,
+    backgroundColor: Colors.light.surface,
+    borderRadius: 20,
+    gap: Spacing.two,
+    padding: Spacing.three,
+  },
+  historyEyebrow: { color: '#117579', letterSpacing: 1.1, textAlign: 'center' },
+  historyRow: {
+    alignItems: 'center',
+    backgroundColor: '#FFFFFF',
+    borderColor: '#D9DFDB',
+    borderRadius: 12,
+    borderWidth: 1,
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    minHeight: 60,
+    paddingHorizontal: Spacing.three,
+    paddingVertical: Spacing.two,
+  },
+  historyDate: { gap: 2 },
+  historyAction: { color: '#117579' },
   statusSafeArea: {
     flex: 1,
     justifyContent: 'center',
@@ -928,6 +1030,16 @@ const styles = StyleSheet.create({
     paddingHorizontal: Spacing.two,
     paddingVertical: Spacing.two,
   },
+  practiceClose: {
+    alignItems: 'center',
+    borderColor: '#173E32',
+    borderRadius: 999,
+    borderWidth: 1,
+    justifyContent: 'center',
+    minHeight: 36,
+    minWidth: 56,
+  },
+  practiceCloseText: { color: '#173E32' },
   streakModalBackdrop: {
     alignItems: 'center',
     backgroundColor: 'rgba(0, 0, 0, 0.45)',

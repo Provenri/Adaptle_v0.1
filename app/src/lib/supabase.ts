@@ -642,56 +642,14 @@ export async function fetchPopularBooks(
     .filter(hasPlayableAdaptation);
 }
 
-export type DailyDiscovery = {
-  pickDate: string;
-  books: BookCandidate[];
-};
-
-export async function fetchDailyDiscovery(signal?: AbortSignal): Promise<DailyDiscovery> {
+export async function fetchWallFeed(
+  signal?: AbortSignal,
+  manualRefresh = false
+): Promise<WallFeed> {
   const supabase = getSupabaseClient();
   if (!supabase) throw new Error('Supabase is not configured');
   await initializeAnonymousSession();
-  const request = supabase.rpc('get_daily_discovery');
-  if (signal) request.abortSignal(signal);
-  const { data, error } = await request;
-  if (error) throw error;
-  if (
-    !data ||
-    typeof data.pick_date !== 'string' ||
-    !/^\d{4}-\d{2}-\d{2}$/.test(data.pick_date) ||
-    !Number.isFinite(Date.parse(data.pick_date)) ||
-    new Date(data.pick_date).toISOString().slice(0, 10) !== data.pick_date ||
-    !Array.isArray(data.picks) ||
-    data.picks.length > 6 ||
-    data.picks.some(
-      (row: CatalogBookRow) =>
-        !row ||
-        typeof row.isbn13 !== 'string' ||
-        !/^\d{13}$/.test(row.isbn13) ||
-        typeof row.book_title !== 'string' ||
-        typeof row.author !== 'string' ||
-        typeof row.cover_theme !== 'string' ||
-        !Number.isInteger(row.tmdb_id) ||
-        Number(row.tmdb_id) <= 0 ||
-        typeof row.movie_title !== 'string' ||
-        !row.movie_title.trim()
-    ) ||
-    new Set(data.picks.map((row: CatalogBookRow) => row.isbn13)).size !== data.picks.length
-  ) {
-    throw new Error('Invalid daily discovery response');
-  }
-
-  return {
-    pickDate: data.pick_date,
-    books: (data.picks as CatalogBookRow[]).map(mapCatalogBookRow),
-  };
-}
-
-export async function fetchWallFeed(signal?: AbortSignal): Promise<WallFeed> {
-  const supabase = getSupabaseClient();
-  if (!supabase) throw new Error('Supabase is not configured');
-  await initializeAnonymousSession();
-  const request = supabase.rpc('get_wall_feed');
+  const request = supabase.rpc(manualRefresh ? 'refresh_wall_feed' : 'get_wall_feed');
   if (signal) request.abortSignal(signal);
   const { data, error } = await request;
   if (error) throw error;
@@ -896,20 +854,6 @@ export async function searchBookCatalog(
       candidate.inCatalog &&
       (candidate.hasAdaptation ?? Boolean(candidate.tmdbId && candidate.movieTitle))
   );
-}
-
-export async function browseBookCatalog(signal?: AbortSignal): Promise<BookCandidate[]> {
-  const payload = await invokeBookSearch('?action=browse', signal);
-  return payload.items.filter(
-    (candidate) =>
-      candidate.inCatalog &&
-      (candidate.hasAdaptation ?? Boolean(candidate.tmdbId && candidate.movieTitle))
-  );
-}
-
-export async function getSurpriseBook(): Promise<BookCandidate | null> {
-  const payload = await invokeBookSearch('?action=random');
-  return payload.items[0] ?? null;
 }
 
 export async function getSurpriseBooks(options: {

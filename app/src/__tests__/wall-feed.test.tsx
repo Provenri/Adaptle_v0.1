@@ -2,6 +2,8 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render as baseRender, within } from '@testing-library/react-native';
 import type { ReactElement } from 'react';
 import { StyleSheet } from 'react-native';
+import * as Haptics from 'expo-haptics';
+import * as supabaseModule from '@/lib/supabase';
 
 import WallScreen, { WallCard } from '@/app/index';
 import type { LibraryBook } from '@/data/library-data';
@@ -14,6 +16,20 @@ jest.mock('react-native-mmkv', () => ({
     remove: () => undefined,
     getAllKeys: () => [],
   }),
+}));
+
+jest.mock('expo-haptics', () => ({
+  selectionAsync: jest.fn(async () => undefined),
+}));
+
+jest.mock('@/lib/supabase', () => ({
+  searchBookCatalog: jest.fn(async () => []),
+  getSurpriseBooks: jest.fn(async () => []),
+  fetchCatalogStoryPremise: jest.fn(async () => null),
+  fetchCatalogAdaptationPreview: jest.fn(async () => ({
+    storyPremise: null,
+    adaptationComparison: null,
+  })),
 }));
 
 jest.mock('expo-image', () => {
@@ -97,6 +113,7 @@ const pair: WallPair = {
 };
 
 it('flips Wall artwork and its metadata together', async () => {
+  jest.mocked(Haptics.selectionAsync).mockClear();
   const screen = await render(<WallCard pair={pair} />);
   expect(screen.queryByText('Tap to flip cover')).toBeNull();
   expect(screen.queryByText('Book + movie pair')).toBeNull();
@@ -110,6 +127,7 @@ it('flips Wall artwork and its metadata together', async () => {
   expect(screen.getByText('The Director · 2003')).toBeTruthy();
 
   await fireEvent.press(screen.getByRole('button', { name: 'Show book cover for The Book' }));
+  expect(Haptics.selectionAsync).toHaveBeenCalledTimes(1);
 
   expect(screen.getByText('The Book')).toBeTruthy();
   expect(screen.getByText('The Author · 1999')).toBeTruthy();
@@ -174,17 +192,20 @@ it('hides zero counts and disables empty sections', async () => {
 });
 
 it('flips and enlarges the Common Thread partner thumbnail', async () => {
+  jest.mocked(Haptics.selectionAsync).mockClear();
   const screen = await render(<WallCard pair={pair} />);
   await fireEvent.press(screen.getByRole('button', { name: 'Threads, 1' }));
   const thumbnail = screen.getByRole('button', { name: 'Show book cover for Partner Book' });
 
   await fireEvent.press(thumbnail);
+  expect(Haptics.selectionAsync).toHaveBeenCalledTimes(1);
   expect(screen.getByRole('button', { name: 'Show movie poster for Partner Book' })).toBeTruthy();
 
   await fireEvent(
     screen.getByRole('button', { name: 'Show movie poster for Partner Book' }),
     'longPress'
   );
+  expect(Haptics.selectionAsync).toHaveBeenCalledTimes(2);
   expect(screen.getByTestId('partner-preview-9780000000002')).toBeTruthy();
   expect(screen.getByText('Partner Author · 1985')).toBeTruthy();
 
@@ -225,11 +246,13 @@ it('marks a Wall pair that is already saved', async () => {
 });
 
 it('enlarges the visible banner artwork on long press', async () => {
+  jest.mocked(Haptics.selectionAsync).mockClear();
   const screen = await render(<WallCard pair={pair} />);
   await fireEvent(
     screen.getByRole('button', { name: 'Show book cover for The Book' }),
     'longPress'
   );
+  expect(Haptics.selectionAsync).toHaveBeenCalledTimes(1);
 
   const preview = screen.getByTestId('wall-artwork-preview-9780000000001');
   expect(within(preview).getByText('Movie')).toBeTruthy();
@@ -294,19 +317,111 @@ it('keeps a stale feed visible and offers retry', async () => {
 });
 
 it('refetches the Wall when pulled to refresh', async () => {
-  const refetch = jest.fn().mockResolvedValue(undefined);
+  const refreshNow = jest.fn().mockResolvedValue(undefined);
   mockUseWallFeed.mockReturnValue({
     data: { slotStart: pair.latestSnippetAt, serverTime: pair.latestSnippetAt, pairs: [pair] },
     error: null,
     isPending: false,
-    refetch,
+    refetch: jest.fn(),
+    refreshNow,
   });
   const screen = await render(<WallScreen />);
-  expect(screen.getByText('New updates every 30 minutes')).toBeTruthy();
+  expect(screen.queryByText('New updates every 30 minutes')).toBeNull();
   expect(screen.getByText('Tap a card to flip the artwork. Long-press to enlarge.')).toBeTruthy();
 
   await act(async () => {
     screen.getByTestId('wall-scroll-view').props.refreshControl.props.onRefresh();
   });
-  expect(refetch).toHaveBeenCalledTimes(1);
+  expect(refreshNow).toHaveBeenCalledTimes(1);
+});
+
+it('shows Search and Surprise in the Wall header', async () => {
+  mockUseWallFeed.mockReturnValue({
+    data: { slotStart: pair.latestSnippetAt, serverTime: pair.latestSnippetAt, pairs: [pair] },
+    error: null,
+    isPending: false,
+    refetch: jest.fn(),
+  });
+  const screen = await render(<WallScreen />);
+
+  expect(screen.getByRole('button', { name: 'Search adaptations' })).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Surprise me' })).toBeTruthy();
+  expect(screen.getByTestId('wall-card-9780000000001')).toBeTruthy();
+});
+
+it('searches the full catalogue without replacing the Wall feed', async () => {
+  const candidate = {
+    isbn13: book.isbn13,
+    title: book.title,
+    author: book.author,
+    publicationYear: book.publicationYear ?? null,
+    genre: book.genre,
+    coverTheme: book.coverTheme,
+    bookCoverUrl: book.bookCoverUrl,
+    bookCoverPublisher: book.bookCoverPublisher,
+    numberOfPages: null,
+    subjects: [],
+    source: 'openlibrary_manual' as const,
+    hasAdaptation: true,
+    inCatalog: true,
+    tmdbId: book.tmdbId,
+    movieTitle: book.movieTitle,
+    releaseYear: book.movieYear,
+    director: book.director,
+    moviePosterPath: book.moviePosterPath ?? null,
+  };
+  jest.mocked(supabaseModule.searchBookCatalog).mockResolvedValueOnce([candidate]);
+  mockUseWallFeed.mockReturnValue({
+    data: { slotStart: pair.latestSnippetAt, serverTime: pair.latestSnippetAt, pairs: [pair] },
+    error: null,
+    isPending: false,
+    refetch: jest.fn(),
+  });
+  const screen = await render(<WallScreen />);
+
+  await fireEvent.press(screen.getByRole('button', { name: 'Search adaptations' }));
+  await fireEvent.changeText(screen.getByLabelText('Search book catalog'), 'The Book');
+  await fireEvent(screen.getByLabelText('Search book catalog'), 'submitEditing');
+
+  expect(await screen.findByTestId('wall-search-result-9780000000001')).toBeTruthy();
+  expect(screen.getByTestId('wall-card-9780000000001')).toBeTruthy();
+  await fireEvent.press(screen.getByRole('button', { name: 'Clear and close catalogue search' }));
+  expect(screen.queryByTestId('wall-search-result-9780000000001')).toBeNull();
+  expect(screen.getByTestId('wall-card-9780000000001')).toBeTruthy();
+});
+
+it('loads a Surprise catalogue batch on Wall', async () => {
+  const candidates = [1, 2, 3].map((number) => ({
+    isbn13: `978000000000${number}`,
+    title: `Surprise Book ${number}`,
+    author: 'Surprise Author',
+    publicationYear: 2000 + number,
+    genre: 'Drama',
+    coverTheme: 'literary_terracotta' as const,
+    bookCoverUrl: 'https://example.invalid/cover.jpg',
+    numberOfPages: null,
+    subjects: [],
+    source: 'openlibrary_manual' as const,
+    hasAdaptation: true,
+    inCatalog: true,
+    tmdbId: 100 + number,
+    movieTitle: `Surprise Movie ${number}`,
+    releaseYear: 2010 + number,
+    director: 'Surprise Director',
+    moviePosterPath: `/poster-${number}.jpg`,
+  }));
+  jest.mocked(supabaseModule.getSurpriseBooks).mockResolvedValueOnce(candidates);
+  mockUseWallFeed.mockReturnValue({
+    data: { slotStart: pair.latestSnippetAt, serverTime: pair.latestSnippetAt, pairs: [pair] },
+    error: null,
+    isPending: false,
+    refetch: jest.fn(),
+  });
+  const screen = await render(<WallScreen />);
+
+  await fireEvent.press(screen.getByRole('button', { name: 'Surprise me' }));
+
+  expect(await screen.findByTestId('wall-surprise-section')).toBeTruthy();
+  expect(screen.getByTestId('wall-surprise-grid').children).toHaveLength(3);
+  expect(screen.getByTestId('wall-card-9780000000001')).toBeTruthy();
 });

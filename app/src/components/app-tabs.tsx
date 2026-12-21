@@ -12,7 +12,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Depth, Spacing, TabCapsuleHeight } from '@/constants/theme';
 
-import { TabFindIcon, TabLibraryIcon, TabProfileIcon, TabWallIcon } from './tab-icons';
+import { TabLibraryIcon, TabPlayIcon, TabProfileIcon, TabWallIcon } from './tab-icons';
 import { ThemedText } from './themed-text';
 
 export default function AppTabs() {
@@ -24,11 +24,11 @@ export default function AppTabs() {
           <TabTrigger name="index" href="/" asChild>
             <TabButton icon={TabWallIcon}>Wall</TabButton>
           </TabTrigger>
+          <TabTrigger name="play" href="/play" asChild>
+            <TabButton icon={TabPlayIcon}>Play</TabButton>
+          </TabTrigger>
           <TabTrigger name="library" href="/library" asChild>
             <TabButton icon={TabLibraryIcon}>Library</TabButton>
-          </TabTrigger>
-          <TabTrigger name="find" href={'/find' as Href} asChild>
-            <TabButton icon={TabFindIcon}>Find</TabButton>
           </TabTrigger>
           <TabTrigger name="profile" href={'/profile' as Href} asChild>
             <TabButton icon={TabProfileIcon}>Profile</TabButton>

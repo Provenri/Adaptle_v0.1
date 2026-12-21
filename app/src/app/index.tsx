@@ -1,10 +1,22 @@
 import { useState, type ReactNode } from 'react';
-import { Modal, Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
+import * as Haptics from 'expo-haptics';
+import {
+  ActivityIndicator,
+  Modal,
+  Pressable,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  TextInput,
+  View,
+} from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Svg, { Circle, Path } from 'react-native-svg';
 
 import { BookPosterCover } from '@/components/book-poster-cover';
 import { LibraryActionIcon } from '@/components/library-action-icon';
+import { DiscoveryCard, SwipeableResult } from '@/components/catalogue-result-card';
+import { TabFindIcon, GiftIcon } from '@/components/tab-icons';
 import { ARTWORK_PREVIEW_WIDTH, styles as libraryStyles } from '@/components/library-styles';
 import { OpenBookArchAppIcon } from '@/components/OpenBookArchAppIcon';
 import { PageTransition } from '@/components/page-transition';
@@ -24,15 +36,23 @@ import {
   type WallSnippetType,
 } from '@/data/wall-data';
 import { useWallFeed } from '@/hooks/use-wall-feed';
+import { useCatalogueDiscovery } from '@/hooks/use-catalogue-discovery';
 import { useLibraryData } from '@/providers/app-data-provider';
 
 export default function WallScreen() {
   const feedQuery = useWallFeed();
   const feed = feedQuery.data;
   const [pullRefreshing, setPullRefreshing] = useState(false);
+  const [pullRefreshError, setPullRefreshError] = useState<string | null>(null);
   const { books, pendingUpdateIsbns } = useLibraryData();
   const { addBook, confirmation } = useLibraryAdd();
   const library: WallLibrary = { books, pendingUpdateIsbns, onAdd: addBook };
+  const [searchOpen, setSearchOpen] = useState(false);
+  const discovery = useCatalogueDiscovery({ books });
+  const closeSearch = () => {
+    setSearchOpen(false);
+    discovery.clear();
+  };
 
   return (
     <PageTransition style={styles.root}>
@@ -44,7 +64,15 @@ export default function WallScreen() {
               colors={['#163C32']}
               onRefresh={() => {
                 setPullRefreshing(true);
-                void feedQuery.refetch().finally(() => setPullRefreshing(false));
+                setPullRefreshError(null);
+                void feedQuery
+                  .refreshNow()
+                  .catch((error) =>
+                    setPullRefreshError(
+                      error instanceof Error ? error.message : 'The Wall could not refresh.'
+                    )
+                  )
+                  .finally(() => setPullRefreshing(false));
               }}
               refreshing={pullRefreshing}
               tintColor="#163C32"
@@ -57,14 +85,39 @@ export default function WallScreen() {
               <View style={styles.headerLogoSlot}>
                 <OpenBookArchAppIcon size={48} />
               </View>
-              <View style={styles.headingCopy}>
-                <ThemedText numberOfLines={1} style={styles.headerTitle} type="subtitle">
-                  Wall
-                </ThemedText>
-                <ThemedText type="small" themeColor="textSecondary">
-                  New updates every 30 minutes
-                </ThemedText>
-              </View>
+              <ThemedText numberOfLines={1} style={styles.headerTitle} type="subtitle">
+                Wall
+              </ThemedText>
+            </View>
+            <View style={styles.headerActions}>
+              <Pressable
+                accessibilityLabel="Surprise me"
+                accessibilityRole="button"
+                accessibilityState={{
+                  busy: discovery.isSurprising,
+                  disabled: discovery.isSurprising,
+                }}
+                disabled={discovery.isSurprising}
+                onPress={() => void discovery.surprise()}
+                style={({ pressed }) => [
+                  styles.headerAction,
+                  discovery.isSurprising && styles.disabled,
+                  pressed && !discovery.isSurprising && styles.pressed,
+                ]}>
+                {discovery.isSurprising ? (
+                  <ActivityIndicator color="#163C32" size="small" />
+                ) : (
+                  <GiftIcon color="#163C32" size={22} />
+                )}
+              </Pressable>
+              <Pressable
+                accessibilityLabel={searchOpen ? 'Close search adaptations' : 'Search adaptations'}
+                accessibilityRole="button"
+                accessibilityState={{ expanded: searchOpen }}
+                onPress={() => (searchOpen ? closeSearch() : setSearchOpen(true))}
+                style={({ pressed }) => [styles.headerAction, pressed && styles.pressed]}>
+                <TabFindIcon color="#163C32" size={28} />
+              </Pressable>
             </View>
           </View>
 
@@ -74,11 +127,83 @@ export default function WallScreen() {
             style={libraryStyles.libraryArtworkHelper}>
             Tap a card to flip the artwork. Long-press to enlarge.
           </ThemedText>
+          {searchOpen ? (
+            <View style={libraryStyles.shelfSearchRow}>
+              <TextInput
+                accessibilityLabel="Search book catalog"
+                autoFocus
+                onChangeText={discovery.setQuery}
+                onSubmitEditing={discovery.submitSearch}
+                placeholder="Book, author, or film…"
+                placeholderTextColor="#60646C"
+                returnKeyType="search"
+                style={[libraryStyles.searchInput, libraryStyles.shelfSearchInput]}
+                value={discovery.query}
+              />
+              <Pressable
+                accessibilityLabel="Clear and close catalogue search"
+                accessibilityRole="button"
+                onPress={closeSearch}
+                style={libraryStyles.shelfSearchClose}>
+                <ThemedText type="subtitle">×</ThemedText>
+              </Pressable>
+            </View>
+          ) : null}
+          {discovery.searchQuery.isFetching ? (
+            <View style={libraryStyles.loadingRow}>
+              <ActivityIndicator color="#117579" size="small" />
+              <ThemedText type="small" themeColor="textSecondary">
+                Searching the catalog…
+              </ThemedText>
+            </View>
+          ) : null}
+          {discovery.searchQuery.isError || discovery.surpriseError ? (
+            <ThemedText accessibilityRole="alert" type="small" style={styles.discoveryError}>
+              {discovery.surpriseError ??
+                (discovery.searchQuery.error instanceof Error
+                  ? discovery.searchQuery.error.message
+                  : 'Catalogue search failed.')}
+            </ThemedText>
+          ) : null}
+          {!discovery.searchQuery.isFetching &&
+          !discovery.searchQuery.isError &&
+          discovery.submittedQuery.length >= 2 &&
+          !discovery.searchResult ? (
+            <ThemedText type="small" themeColor="textSecondary" style={styles.centered}>
+              {"This item isn't in Adaptle yet"}
+            </ThemedText>
+          ) : null}
+          {discovery.searchResult ? (
+            <View testID={`wall-search-result-${discovery.searchResult.isbn13}`}>
+              <WallDiscoveryCard
+                candidate={discovery.searchResult}
+                discovery={discovery}
+                library={library}
+              />
+            </View>
+          ) : null}
+          {discovery.surpriseResults.length > 0 ? (
+            <View style={libraryStyles.popularSection} testID="wall-surprise-section">
+              <ThemedText style={libraryStyles.popularHeading}>Surprise me</ThemedText>
+              <View style={libraryStyles.findGrid} testID="wall-surprise-grid">
+                {discovery.surpriseResults.map((candidate) => (
+                  <View key={candidate.isbn13} style={libraryStyles.libraryGridItem}>
+                    <WallDiscoveryCard
+                      candidate={candidate}
+                      discovery={discovery}
+                      layout="grid"
+                      library={library}
+                    />
+                  </View>
+                ))}
+              </View>
+            </View>
+          ) : null}
 
-          {feedQuery.error && feed ? (
+          {(feedQuery.error || pullRefreshError) && feed ? (
             <View style={styles.refreshMessage}>
               <ThemedText accessibilityRole="alert" type="small" themeColor="textSecondary">
-                The Wall could not refresh. Showing the latest saved feed.
+                {pullRefreshError ?? 'The Wall could not refresh. Showing the latest saved feed.'}
               </ThemedText>
               <Pressable
                 accessibilityRole="button"
@@ -162,6 +287,42 @@ function WallLibraryAction({
       savedBook={savedBook}
       size={size}
     />
+  );
+}
+
+function WallDiscoveryCard({
+  candidate,
+  discovery,
+  layout = 'list',
+  library,
+}: {
+  candidate: BookCandidate;
+  discovery: ReturnType<typeof useCatalogueDiscovery>;
+  layout?: 'list' | 'grid';
+  library: WallLibrary;
+}) {
+  const savedBook = findExistingLibraryMatch(library.books, candidate);
+  const pendingUpdate =
+    Boolean(savedBook && library.pendingUpdateIsbns.includes(savedBook.isbn13)) ||
+    library.pendingUpdateIsbns.includes(candidate.isbn13);
+  return (
+    <SwipeableResult onDismiss={() => discovery.dismiss(candidate.isbn13)}>
+      <View style={libraryStyles.resultCard} testID={`find-result-${candidate.isbn13}`}>
+        <DiscoveryCard
+          candidate={candidate}
+          layout={layout}
+          leadingAction={
+            <LibraryActionIcon
+              candidate={candidate}
+              onPress={() => library.onAdd(candidate)}
+              pendingUpdate={pendingUpdate}
+              savedBook={savedBook}
+            />
+          }
+          savedBook={savedBook}
+        />
+      </View>
+    </SwipeableResult>
   );
 }
 
@@ -432,8 +593,18 @@ function PartnerThumbnail({ partner }: { partner: LibraryBook }) {
         accessibilityLabel={`${showsBook ? 'Show movie poster' : 'Show book cover'} for ${partner.title}`}
         accessibilityRole="button"
         delayLongPress={350}
-        onLongPress={() => setPreviewOpen(true)}
-        onPress={() => setShowBookCover((visible) => !visible)}
+        onLongPress={() => {
+          void Haptics.selectionAsync().catch((error) =>
+            console.warn('Unable to provide artwork preview haptic feedback', error)
+          );
+          setPreviewOpen(true);
+        }}
+        onPress={() => {
+          void Haptics.selectionAsync().catch((error) =>
+            console.warn('Unable to provide cover rotation haptic feedback', error)
+          );
+          setShowBookCover((visible) => !visible);
+        }}
         style={({ pressed }) => [styles.partnerThumbnail, pressed && styles.pressed]}
         testID={`partner-thumbnail-${partner.isbn13}`}>
         <BookPosterCover
@@ -580,7 +751,14 @@ const styles = StyleSheet.create({
     paddingHorizontal: Spacing.three,
     paddingBottom: BottomTabInset + Spacing.six,
   },
-  headingRow: { minHeight: 56, justifyContent: 'center' },
+  headingRow: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    gap: Spacing.two,
+    justifyContent: 'space-between',
+    minHeight: 56,
+    width: '100%',
+  },
   brandRow: { alignItems: 'center', flexDirection: 'row', gap: Spacing.two },
   headerLogoSlot: {
     alignItems: 'center',
@@ -588,12 +766,19 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     width: 56,
   },
-  headingCopy: { flex: 1, gap: 1 },
   headerTitle: {
     color: '#143326',
     fontSize: 24,
     fontWeight: 800,
     lineHeight: 32,
+  },
+  headerActions: { alignItems: 'center', flexDirection: 'row', gap: 0 },
+  headerAction: {
+    alignItems: 'center',
+    borderRadius: 999,
+    height: 44,
+    justifyContent: 'center',
+    width: 44,
   },
   refreshMessage: {
     alignItems: 'center',
@@ -605,6 +790,8 @@ const styles = StyleSheet.create({
   },
   retryLink: { minHeight: 44, justifyContent: 'center', paddingHorizontal: Spacing.one },
   retryText: { color: '#117579' },
+  discoveryError: { color: '#A84732', textAlign: 'center' },
+  disabled: { opacity: 0.45 },
   card: {
     ...Depth.raised,
     alignSelf: 'center',
