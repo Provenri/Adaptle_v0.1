@@ -8,7 +8,7 @@ let persistTimer: ReturnType<typeof setTimeout> | null = null;
 const CACHEABLE_PREFIXES = [
   'daily-puzzle',
   'adaptation-practice',
-  'catalogue-search-v2',
+  'catalogue-search-v44',
   'book-common-threads',
   'wall-feed-v1',
 ] as const;

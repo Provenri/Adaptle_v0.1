@@ -75,6 +75,8 @@ const book: LibraryBook = {
   movieYear: 2003,
   director: 'The Director',
   moviePosterPath: '/movie.jpg',
+  storyPremise: 'A complete Wall premise carried with the pair snapshot.',
+  premiseAvailable: true,
 };
 
 const pair: WallPair = {
@@ -144,6 +146,16 @@ it('shows Premise, Comparison and Threads with counts instead of an inline threa
   expect(screen.queryByText('Read for the richer inner narrative.')).toBeNull();
   expect(screen.queryByText('Directed by the same filmmaker')).toBeNull();
   expect(screen.getAllByText(/Dec 21/)).toHaveLength(1);
+});
+
+it('opens the premise from the first publication snapshot without another request', async () => {
+  jest.mocked(supabaseModule.fetchCatalogStoryPremise).mockClear();
+  const screen = await render(<WallCard pair={pair} />);
+
+  await fireEvent.press(screen.getByRole('button', { name: 'Premise' }));
+
+  expect(screen.getByText(book.storyPremise!)).toBeTruthy();
+  expect(supabaseModule.fetchCatalogStoryPremise).not.toHaveBeenCalled();
 });
 
 it('shows published comparison parts in the Which first dialog', async () => {
@@ -321,6 +333,26 @@ it('rejects unordered or incomplete Wall responses', () => {
   ).toThrow('Invalid Wall work response');
 });
 
+it('retains premise data from a Wall publication snapshot', () => {
+  const feed = parseWallFeed({
+    slotStart: pair.latestSnippetAt,
+    serverTime: pair.latestSnippetAt,
+    pairs: [
+      {
+        ...pair,
+        book: {
+          ...pair.book,
+          storyPremise: 'Snapshot premise',
+          premiseAvailable: true,
+        },
+      },
+    ],
+  });
+
+  expect(feed.pairs[0]?.book.storyPremise).toBe('Snapshot premise');
+  expect(feed.pairs[0]?.book.premiseAvailable).toBe(true);
+});
+
 it('keeps a stale feed visible and offers retry', async () => {
   const refetch = jest.fn().mockResolvedValue(undefined);
   mockUseWallFeed.mockReturnValue({
@@ -353,9 +385,12 @@ it('refetches the Wall when pulled to refresh', async () => {
   const screen = await render(<WallScreen />);
   expect(screen.queryByText('New updates every 30 minutes')).toBeNull();
   const helper = screen.getByText(
-    'Tap a card to flip the artwork. Long-press to enlarge. Pull down to refresh.'
+    'Tap a card to flip the artwork. Long-press to enlarge. Search the catalogue for book-movie pairs.'
   );
-  expect(StyleSheet.flatten(helper.props.style)).toMatchObject({ marginTop: -8 });
+  expect(StyleSheet.flatten(helper.props.style)).toMatchObject({
+    marginBottom: 16,
+    marginTop: 0,
+  });
 
   await act(async () => {
     screen.getByTestId('wall-scroll-view').props.refreshControl.props.onRefresh();

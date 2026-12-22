@@ -2,11 +2,13 @@ begin;
 
 insert into public.catalog_items (
   isbn13, book_title, author, publication_year, genre, cover_theme,
-  book_cover_url, tmdb_id, movie_title, release_year, director, movie_poster_path
+  book_cover_url, tmdb_id, movie_title, release_year, director, movie_poster_path,
+  story_premise
 ) values (
   '9799920000001', 'Difference test', 'Author', 2000, 'Drama',
   'literary_terracotta', 'https://example.invalid/book.jpg',
-  42, 'Difference film', 2010, 'Director', '/poster.jpg'
+  42, 'Difference film', 2010, 'Director', '/poster.jpg',
+  'A complete premise for the difference test.'
 );
 
 insert into public.adaptation_comparisons (

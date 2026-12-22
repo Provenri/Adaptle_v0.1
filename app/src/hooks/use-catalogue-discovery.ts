@@ -22,7 +22,7 @@ export function useCatalogueDiscovery({
   const [isSurprising, setIsSurprising] = useState(false);
   const [surpriseError, setSurpriseError] = useState<string | null>(null);
   const searchQuery = useQuery({
-    queryKey: ['catalogue-search-v2', submittedQuery],
+    queryKey: ['catalogue-search-v44', submittedQuery],
     queryFn: ({ signal }) => searchBookCatalog(submittedQuery, signal),
     enabled: submittedQuery.length >= 2,
     staleTime: 5 * 60 * 1000,

@@ -56,6 +56,8 @@ export function wallWorkToCandidate(work: LibraryBook): BookCandidate {
     releaseYear: work.movieYear ?? null,
     director: work.director,
     moviePosterPath: work.moviePosterPath ?? null,
+    storyPremise: work.storyPremise,
+    premiseAvailable: work.premiseAvailable,
     numberOfPages: null,
     publicationYear: work.publicationYear ?? null,
     subjects: [],
@@ -116,6 +118,12 @@ function readWork(value: unknown): LibraryBook {
     movieYear: Number(value.movieYear),
     director: value.director,
     moviePosterPath: value.moviePosterPath,
+    storyPremise:
+      typeof value.storyPremise === 'string' && value.storyPremise.trim()
+        ? value.storyPremise
+        : undefined,
+    premiseAvailable:
+      typeof value.premiseAvailable === 'boolean' ? value.premiseAvailable : undefined,
   };
 }
 

@@ -12,7 +12,7 @@ grant select on public.find_catalogue_adaptations to authenticated, service_role
 insert into public.catalog_items (
   isbn13, book_title, author, publication_year, genre, cover_theme,
   book_cover_url, book_cover_publisher, tmdb_id, movie_title, release_year,
-  director, movie_poster_path
+  director, movie_poster_path, story_premise
 )
 select
   '979987000000' || n,
@@ -27,7 +27,8 @@ select
   'Wall film ' || n,
   2010 + n,
   'Wall director ' || n,
-  '/wall-' || n || '.jpg'
+  '/wall-' || n || '.jpg',
+  'A complete premise for Wall book ' || n || '.'
 from generate_series(1, 3) as n;
 
 insert into public.adaptation_comparisons (
@@ -64,13 +65,20 @@ insert into public.adaptation_comparisons (
     now()
   );
 
+insert into public.book_connections (
+  isbn13, mode, rank, partner_isbn13, connection_category, connection_detail
+) values (
+  '9799870000002', 'MOVIE', 1, '9799870000003',
+  'The Director', 'Directed by the same filmmaker'
+);
+
 create or replace function public.current_wall_slot()
 returns timestamptz
 language sql
 stable
 as $$ select timestamptz '2099-01-01 00:00:00+00' $$;
 
-do $$
+do $wall_order_test$
 declare
   first_feed jsonb;
   first_pair jsonb;
@@ -88,16 +96,17 @@ begin
   if jsonb_array_length(first_feed -> 'pairs') <> 1
     or first_pair -> 'book' ->> 'isbn13' <> '9799870000002'
     or first_pair -> 'snippets' -> 0 ->> 'body' like 'Draft %'
+    or jsonb_array_length(first_pair -> 'snippets') <> 2
   then
     raise exception 'Wall must publish only approved copy for complete source pairs';
   end if;
 
   perform public.get_wall_feed();
-  if (select count(*) from public.wall_snippets) <> 1 then
+  if (select count(*) from public.wall_snippets) <> 2 then
     raise exception 'Repeated calls within one slot must not publish duplicates';
   end if;
 end;
-$$;
+$wall_order_test$;
 
 update public.adaptation_comparisons
 set editorial_status = 'APPROVED', reviewed_at = now()
@@ -114,17 +123,14 @@ declare
   second_feed jsonb;
 begin
   second_feed := public.get_wall_feed();
-  if second_feed -> 'pairs' -> 0 -> 'book' ->> 'isbn13' <> '9799870000001' then
-    raise exception 'A pair distinct from the previous slot should be preferred';
+  if second_feed -> 'pairs' -> 0 -> 'book' ->> 'isbn13' <> '9799870000002' then
+    raise exception 'A snippet slot should update an existing Wall pair';
   end if;
-  if (select count(*) from public.wall_snippets) <> 2 then
+  if (select count(*) from public.wall_snippets) <> 3 then
     raise exception 'The next half-hour slot should publish one new snippet';
   end if;
 end;
 $$;
-
-delete from public.adaptation_comparisons
-where isbn13 in ('9799870000001', '9799870000002');
 
 insert into public.book_connections (
   isbn13,
@@ -159,13 +165,13 @@ begin
   original_snapshot := (
     select pair_snapshot
     from public.wall_snippets
-    where isbn13 = '9799870000001'
+    where isbn13 = '9799870000002'
     order by slot_start
     limit 1
   );
   update public.catalog_items
   set movie_title = 'Wall film 1 revised'
-  where isbn13 = '9799870000001';
+  where isbn13 = '9799870000002';
 
   feed := public.get_wall_feed();
   first_pair := feed -> 'pairs' -> 0;
@@ -173,9 +179,14 @@ begin
   older := first_pair -> 'snippets' -> 1;
 
   if first_pair -> 'book' ->> 'isbn13' <> '9799870000001'
-    or newest ->> 'type' <> 'COMMON_THREAD'
-    or newest -> 'partner' ->> 'isbn13' <> '9799870000003'
-    or newest ->> 'connectionMode' <> 'MOVIE'
+    or jsonb_array_length(first_pair -> 'snippets') <> 2
+    or not exists (
+      select 1
+      from jsonb_array_elements(first_pair -> 'snippets') as item
+      where item ->> 'type' = 'COMMON_THREAD'
+        and item -> 'partner' ->> 'isbn13' = '9799870000003'
+        and item ->> 'connectionMode' = 'MOVIE'
+    )
     or newest ->> 'publishedAt' < older ->> 'publishedAt'
   then
     raise exception 'Common threads must be complete and snippet order must be newest first';
@@ -183,15 +194,15 @@ begin
   if (
     select pair_snapshot
     from public.wall_snippets
-    where isbn13 = '9799870000001'
+    where isbn13 = '9799870000002'
     order by slot_start
     limit 1
   ) <> original_snapshot
   then
     raise exception 'Published pair snapshots must be immutable';
   end if;
-  if first_pair -> 'book' ->> 'movieTitle' <> 'Wall film 1 revised' then
-    raise exception 'The newest source snapshot should contain current catalogue metadata';
+  if original_snapshot ->> 'movieTitle' = 'Wall film 1 revised' then
+    raise exception 'An existing pair snapshot must remain unchanged';
   end if;
 end;
 $$;
@@ -205,5 +216,56 @@ begin
 end;
 $$;
 reset role;
+
+do $wall_order_test$
+declare
+  older_isbn text;
+  older_snapshot jsonb;
+begin
+  select pair_snapshot
+  into older_snapshot
+  from public.wall_snippets
+  where isbn13 <> '9799870000002'
+  order by published_at desc, slot_start desc
+  limit 1;
+
+  older_isbn := older_snapshot ->> 'isbn13';
+
+  insert into public.wall_snippets (
+    slot_start,
+    publication_kind,
+    isbn13,
+    snippet_type,
+    snippet_body,
+    connection_category,
+    connection_mode,
+    pair_snapshot,
+    partner_snapshot,
+    published_at
+  )
+  values (
+    timestamptz '2099-01-01 02:00:00+00',
+    'SCHEDULED',
+    older_isbn,
+    'MAIN_DIFFERENCE',
+    'A newly published comparison for the older pair.',
+    null,
+    null,
+    older_snapshot,
+    null,
+    timestamptz '2099-01-01 02:00:00+00'
+  );
+
+  create or replace function public.current_wall_slot()
+  returns timestamptz
+  language sql
+  stable
+  as $$ select timestamptz '2099-01-01 02:00:00+00' $$;
+
+  if public.get_wall_feed() -> 'pairs' -> 0 -> 'book' ->> 'isbn13' <> older_isbn then
+    raise exception 'An existing pair with a new snippet must move to the top of the Wall';
+  end if;
+end;
+$wall_order_test$;
 
 rollback;

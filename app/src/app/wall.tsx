@@ -115,7 +115,8 @@ export default function WallScreen() {
             type="small"
             themeColor="textSecondary"
             style={[libraryStyles.libraryArtworkHelper, styles.wallArtworkHelper]}>
-            Tap a card to flip the artwork. Long-press to enlarge. Pull down to refresh.
+            Tap a card to flip the artwork. Long-press to enlarge. Search the catalogue for
+            book-movie pairs.
           </ThemedText>
           {searchOpen ? (
             <View style={libraryStyles.shelfSearchRow}>
@@ -382,6 +383,7 @@ export function WallCard({ library, pair }: { library?: WallLibrary; pair: WallP
         <PremiseDialog
           isbn13={pair.book.isbn13}
           onClose={close}
+          text={pair.book.storyPremise}
           title={pair.book.title}
           visible
         />
@@ -750,7 +752,7 @@ const styles = StyleSheet.create({
     minHeight: 56,
     width: '100%',
   },
-  wallArtworkHelper: { marginTop: -Spacing.two },
+  wallArtworkHelper: { marginBottom: Spacing.three, marginTop: 0 },
   brandRow: { alignItems: 'center', flexDirection: 'row', gap: Spacing.two },
   headerLogoSlot: {
     alignItems: 'center',
