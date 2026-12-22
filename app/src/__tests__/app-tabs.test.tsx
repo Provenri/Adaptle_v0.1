@@ -1,11 +1,20 @@
 import { StyleSheet, View } from 'react-native';
 import { render } from '@testing-library/react-native';
 
-import { TabButton } from '@/components/app-tabs';
+import { APP_TABS, TabButton } from '@/components/app-tabs';
 
 jest.mock('expo-router/ui', () => ({}));
 
 describe('TabButton', () => {
+  it('opens Play as the first tab and Wall as the second', () => {
+    expect(APP_TABS.map(({ label, href }) => ({ label, href }))).toEqual([
+      { label: 'Play', href: '/' },
+      { label: 'Wall', href: '/wall' },
+      { label: 'Library', href: '/library' },
+      { label: 'Profile', href: '/profile' },
+    ]);
+  });
+
   it('places the icon above the label while preserving accessibility', async () => {
     const screen = await render(
       <TabButton accessibilityRole="button" icon={() => <View testID="tab-icon" />} isFocused>

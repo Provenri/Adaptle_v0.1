@@ -5,7 +5,7 @@ import { StyleSheet } from 'react-native';
 import * as Haptics from 'expo-haptics';
 import * as supabaseModule from '@/lib/supabase';
 
-import WallScreen, { WallCard } from '@/app/index';
+import WallScreen, { WallCard } from '@/app/wall';
 import type { LibraryBook } from '@/data/library-data';
 import { parseWallFeed, type WallPair } from '@/data/wall-data';
 
@@ -174,11 +174,15 @@ it('shows specific differences as published Wall comparison parts', async () => 
     <WallCard pair={{ ...pair, snippets: [specificSnippet, ...pair.snippets] }} />
   );
 
-  expect(screen.getByRole('button', { name: 'Comparison, 2' })).toBeTruthy();
-  await fireEvent.press(screen.getByRole('button', { name: 'Comparison, 2' }));
+  expect(screen.getByRole('button', { name: 'Comparison, 1' })).toBeTruthy();
+  await fireEvent.press(screen.getByRole('button', { name: 'Comparison, 1' }));
   expect(screen.getByText('Specific differences')).toBeTruthy();
   expect(screen.getByText('Character')).toBeTruthy();
   expect(screen.getByText('The film combines three investigators into one lead.')).toBeTruthy();
+  expect(screen.queryByText('Read first if…')).toBeNull();
+  expect(screen.queryByText('Read for the richer inner narrative.')).toBeNull();
+  expect(screen.queryByText('Watch first if…')).toBeNull();
+  expect(screen.queryByText('Adaptation takeaway')).toBeNull();
 });
 
 it('shows action icons without visible labels', async () => {
@@ -348,7 +352,10 @@ it('refetches the Wall when pulled to refresh', async () => {
   });
   const screen = await render(<WallScreen />);
   expect(screen.queryByText('New updates every 30 minutes')).toBeNull();
-  expect(screen.getByText('Tap a card to flip the artwork. Long-press to enlarge.')).toBeTruthy();
+  const helper = screen.getByText(
+    'Tap a card to flip the artwork. Long-press to enlarge. Pull down to refresh.'
+  );
+  expect(StyleSheet.flatten(helper.props.style)).toMatchObject({ marginTop: -8 });
 
   await act(async () => {
     screen.getByTestId('wall-scroll-view').props.refreshControl.props.onRefresh();
@@ -356,7 +363,7 @@ it('refetches the Wall when pulled to refresh', async () => {
   expect(refreshNow).toHaveBeenCalledTimes(1);
 });
 
-it('shows Search and Surprise in the Wall header', async () => {
+it('shows only Search in the Wall header', async () => {
   mockUseWallFeed.mockReturnValue({
     data: { slotStart: pair.latestSnippetAt, serverTime: pair.latestSnippetAt, pairs: [pair] },
     error: null,
@@ -366,7 +373,7 @@ it('shows Search and Surprise in the Wall header', async () => {
   const screen = await render(<WallScreen />);
 
   expect(screen.getByRole('button', { name: 'Search adaptations' })).toBeTruthy();
-  expect(screen.getByRole('button', { name: 'Surprise me' })).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'Surprise me' })).toBeNull();
   expect(screen.getByTestId('wall-card-9780000000001')).toBeTruthy();
 });
 
@@ -408,41 +415,5 @@ it('searches the full catalogue without replacing the Wall feed', async () => {
   expect(screen.getByTestId('wall-card-9780000000001')).toBeTruthy();
   await fireEvent.press(screen.getByRole('button', { name: 'Clear and close catalogue search' }));
   expect(screen.queryByTestId('wall-search-result-9780000000001')).toBeNull();
-  expect(screen.getByTestId('wall-card-9780000000001')).toBeTruthy();
-});
-
-it('loads a Surprise catalogue batch on Wall', async () => {
-  const candidates = [1, 2, 3].map((number) => ({
-    isbn13: `978000000000${number}`,
-    title: `Surprise Book ${number}`,
-    author: 'Surprise Author',
-    publicationYear: 2000 + number,
-    genre: 'Drama',
-    coverTheme: 'literary_terracotta' as const,
-    bookCoverUrl: 'https://example.invalid/cover.jpg',
-    numberOfPages: null,
-    subjects: [],
-    source: 'openlibrary_manual' as const,
-    hasAdaptation: true,
-    inCatalog: true,
-    tmdbId: 100 + number,
-    movieTitle: `Surprise Movie ${number}`,
-    releaseYear: 2010 + number,
-    director: 'Surprise Director',
-    moviePosterPath: `/poster-${number}.jpg`,
-  }));
-  jest.mocked(supabaseModule.getSurpriseBooks).mockResolvedValueOnce(candidates);
-  mockUseWallFeed.mockReturnValue({
-    data: { slotStart: pair.latestSnippetAt, serverTime: pair.latestSnippetAt, pairs: [pair] },
-    error: null,
-    isPending: false,
-    refetch: jest.fn(),
-  });
-  const screen = await render(<WallScreen />);
-
-  await fireEvent.press(screen.getByRole('button', { name: 'Surprise me' }));
-
-  expect(await screen.findByTestId('wall-surprise-section')).toBeTruthy();
-  expect(screen.getByTestId('wall-surprise-grid').children).toHaveLength(3);
   expect(screen.getByTestId('wall-card-9780000000001')).toBeTruthy();
 });

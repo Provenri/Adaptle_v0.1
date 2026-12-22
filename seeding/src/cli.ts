@@ -102,6 +102,8 @@ Options:
                         --isbn, and --refresh-covers)
   --retry-source-failures
                         generate-adaptation-comparisons: retry remembered source failures
+  --differences-only     generate/upload-adaptation-comparisons: enrich existing approved
+                        comparisons without replacing their Which first? copy
   --isbn <isbn13>       Restrict metadata backfill to one ISBN-13
   --isbns <csv>         generate-adaptation-comparisons: restrict to an ISBN-13 list
   --one-sided           generate-connections: only fill a mode that is empty while the
@@ -146,6 +148,7 @@ async function main() {
       "open-library-edition-isbn": { type: "string" },
       "refresh-isbndb-originals": { type: "boolean", default: false },
       "retry-source-failures": { type: "boolean", default: false },
+      "differences-only": { type: "boolean", default: false },
       "one-sided": { type: "boolean", default: false },
       isbn: { type: "string" },
       isbns: { type: "string" },
@@ -410,11 +413,13 @@ async function main() {
           ? values.isbns.split(",").map((isbn13) => isbn13.trim()).filter(Boolean)
           : undefined,
         retrySourceFailures: values["retry-source-failures"],
+        differencesOnly: values["differences-only"],
       });
       break;
     case "upload-adaptation-comparisons": {
       const result = await uploadApprovedAdaptationComparisons({
         apply: values.apply,
+        differencesOnly: values["differences-only"],
       });
       console.log(`Uploaded ${result.uploaded}; skipped ${result.skipped} unapproved drafts.`);
       break;

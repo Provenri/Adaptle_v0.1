@@ -3,10 +3,15 @@ import { describe, expect, it } from "vitest";
 import { buildPremisePrompt } from "../steps/backfill-story-premises.js";
 import { buildHintPrompt, HINT_JSON_SCHEMA } from "../steps/generate-hints.js";
 import {
+  buildAdaptationUploadRows,
   buildComparisonPrompt,
+  buildDifferencePrompt,
   COMPARISON_JSON_SCHEMA,
-  validateComparisonCopy,
+  prioritizeWallDifferenceCandidates,
+  selectDifferenceBackfillCandidates,
   selectComparisonCandidates,
+  validateComparisonCopy,
+  validateSpecificDifferenceCopy,
 } from "../steps/adaptation-comparisons.js";
 import {
   buildPremiseReviewPrompt,
@@ -272,6 +277,157 @@ describe("buildHintPrompt", () => {
       expect(selected.map((book) => book.book_title)).toEqual(["two", "three"]);
     });
 
+    it("selects only approved comparisons missing differences for a safe backfill", () => {
+      const books = ["one", "two", "three"].map((suffix) => ({
+        isbn13: `978000000000${suffix}`,
+        book_title: suffix,
+        author: "Author",
+        movie_title: "Movie",
+        release_year: 2020,
+        tmdb_id: 1,
+      }));
+      const approved = new Set(["978000000000one", "978000000000two"]);
+      const existingDifferences = new Set(["978000000000one"]);
+
+      expect(
+        selectDifferenceBackfillCandidates(
+          books,
+          approved,
+          existingDifferences,
+          undefined,
+        ).map((book) => book.book_title),
+      ).toEqual(["two"]);
+      expect(
+        selectDifferenceBackfillCandidates(
+          books,
+          approved,
+          existingDifferences,
+          undefined,
+          true,
+        ).map((book) => book.book_title),
+      ).toEqual(["one", "two"]);
+    });
+
+    it("prioritizes existing Wall pairs for the pilot batch", () => {
+      const books = ["one", "two", "three"].map((suffix) => ({
+        isbn13: `978000000000${suffix}`,
+        book_title: suffix,
+        author: "Author",
+        movie_title: "Movie",
+        release_year: 2020,
+        tmdb_id: 1,
+      }));
+
+      expect(
+        prioritizeWallDifferenceCandidates(
+          books,
+          new Set(["978000000000three"]),
+        ).map((book) => book.book_title),
+      ).toEqual(["three", "one", "two"]);
+    });
+
+    it("builds a difference-only prompt and rejects spoiler details", () => {
+      const prompt = buildDifferencePrompt({
+        bookTitle: "Some Book",
+        author: "Some Author",
+        movieTitle: "Some Movie",
+        releaseYear: 2020,
+        bookSynopsis: "A book source synopsis with enough detail.",
+        movieSynopsis: "A movie source synopsis with enough detail.",
+        bookSource: "GOOGLE_BOOKS",
+      });
+      expect(prompt).toContain("up to 3 entries");
+      expect(prompt).toContain("social-media-ready contrast");
+      expect(prompt).toContain("Return only {\"specific_differences\":[...]}");
+      expect(() =>
+        validateSpecificDifferenceCopy({
+          specific_differences: [
+            {
+              category: "ENDING",
+              detail: "In the end, the central character survives.",
+            },
+          ],
+        }),
+      ).toThrow(/outcome or ending/);
+      expect(() =>
+        validateSpecificDifferenceCopy({
+          specific_differences: [
+            {
+              category: "CHARACTER",
+              detail:
+                "The film adds a guide that the book excerpt does not mention.",
+            },
+          ],
+        }),
+      ).toThrow(/supplied sources/);
+      expect(() =>
+        validateSpecificDifferenceCopy({
+          specific_differences: [
+            {
+              category: "PLOT",
+              detail:
+                "The film is loosely based on the same event but takes liberties with the comic.",
+            },
+          ],
+        }),
+      ).toThrow(/too vague/);
+      expect(() =>
+        validateSpecificDifferenceCopy({
+          specific_differences: [
+            {
+              category: "TONE",
+              detail:
+                "The book's framing centers on family tension, while the film presents its story as a thriller.",
+            },
+          ],
+        }),
+      ).toThrow(/supplied sources/);
+    });
+
+    it("uploads difference-only checkpoints without replacing base comparison copy", () => {
+      const approved = AdaptationComparisonSchema.parse({
+        isbn13: "9780000000001",
+        bookTitle: "Some Book",
+        author: "Some Author",
+        movieTitle: "Some Film",
+        releaseYear: 2001,
+        bookSource: "GOOGLE_BOOKS",
+        movieSource: "TMDB",
+        sourcesRetrievedAt: "2026-12-05T12:05:00.000Z",
+        archetype: "REMIX",
+        badgeLabel: "Different Stories",
+        recommendedOrder: "EITHER",
+        readFirstIf: "You want the source story's full structure.",
+        watchFirstIf: "You want the film's focused structure.",
+        oneLineVerdict: "Shared premise, distinct story structures.",
+        specificDifferences: [
+          {
+            category: "CHARACTER",
+            detail: "The film combines two investigators into one lead.",
+          },
+        ],
+        updateScope: "DIFFERENCES_ONLY",
+        editorialStatus: "APPROVED",
+        contentVersion: 1,
+        generatedAt: "2026-12-05T12:00:00.000Z",
+        reviewedAt: "2026-12-05T13:00:00.000Z",
+      });
+      const upload = buildAdaptationUploadRows([approved]);
+
+      expect(upload.comparisonRows).toEqual([]);
+      expect(upload.differenceRows).toEqual([
+        expect.objectContaining({
+          isbn13: "9780000000001",
+          category: "CHARACTER",
+          detail: "The film combines two investigators into one lead.",
+        }),
+      ]);
+      expect(
+        buildAdaptationUploadRows([{ ...approved, updateScope: "FULL" }])
+          .comparisonRows,
+      ).toHaveLength(1);
+    });
+
     it("requires an editorial review timestamp before approval", () => {
       const draft = {
         isbn13: "9780000000001",
@@ -296,12 +452,18 @@ describe("buildHintPrompt", () => {
       expect(() => AdaptationComparisonSchema.parse(draft)).toThrow(
         /reviewedAt/,
       );
+      const approvedDraft = AdaptationComparisonSchema.parse({
+        ...draft,
+        reviewedAt: "2026-12-05T13:00:00.000Z",
+      });
+      expect(approvedDraft.editorialStatus).toBe("APPROVED");
+      expect(approvedDraft.updateScope).toBe("FULL");
       expect(
         AdaptationComparisonSchema.parse({
-          ...draft,
-          reviewedAt: "2026-12-05T13:00:00.000Z",
-        }).editorialStatus,
-      ).toBe("APPROVED");
+          ...approvedDraft,
+          movieSource: "MANUAL_RESEARCH",
+        }).movieSource,
+      ).toBe("MANUAL_RESEARCH");
     });
   });
 

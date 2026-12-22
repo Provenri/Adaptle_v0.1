@@ -84,6 +84,7 @@ export function AdaptationComparisonDialog({
   bookCoverUrl,
   isbn13,
   comparison,
+  specificDifferencesOnly = false,
   visible,
   onClose,
 }: {
@@ -99,6 +100,7 @@ export function AdaptationComparisonDialog({
       'readFirstIf' | 'watchFirstIf' | 'oneLineVerdict' | 'specificDifferences'
     >
   >;
+  specificDifferencesOnly?: boolean;
   visible: boolean;
   onClose: () => void;
 }) {
@@ -117,6 +119,8 @@ export function AdaptationComparisonDialog({
     query.data?.adaptationDifferences ??
     resolvedComparison?.specificDifferences ??
     [];
+  const hasSpecificDifferences = specificDifferences.length > 0;
+  const hideBaseComparison = specificDifferencesOnly && hasSpecificDifferences;
   return (
     <Modal animationType="fade" transparent visible={visible} onRequestClose={onClose}>
       <View style={styles.backdrop}>
@@ -133,9 +137,10 @@ export function AdaptationComparisonDialog({
                 </ThemedText>
               ) : null}
             </View>
-            {resolvedComparison ? (
+            {resolvedComparison || hasSpecificDifferences ? (
               <>
-                {resolvedComparison.readFirstIf || resolvedComparison.watchFirstIf ? (
+                {!hideBaseComparison &&
+                (resolvedComparison?.readFirstIf || resolvedComparison?.watchFirstIf) ? (
                   <View style={styles.reasons}>
                     {resolvedComparison.readFirstIf ? (
                       <View accessibilityLabel="When to read first" style={styles.reasonBook}>
@@ -189,7 +194,7 @@ export function AdaptationComparisonDialog({
                     ) : null}
                   </View>
                 ) : null}
-                {resolvedComparison.oneLineVerdict ? (
+                {!hideBaseComparison && resolvedComparison?.oneLineVerdict ? (
                   <View style={styles.verdict}>
                     <View style={styles.comparisonLabelRow}>
                       <ComparisonLabelIcon name="sparkle" color="#60646C" />
@@ -200,7 +205,7 @@ export function AdaptationComparisonDialog({
                     <ThemedText>{resolvedComparison.oneLineVerdict}</ThemedText>
                   </View>
                 ) : null}
-                {specificDifferences.length ? (
+                {hasSpecificDifferences ? (
                   <View style={styles.specificDifferences}>
                     <ThemedText type="smallBold" style={styles.title}>
                       Specific differences

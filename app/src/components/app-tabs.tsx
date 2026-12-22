@@ -15,24 +15,24 @@ import { Depth, Spacing, TabCapsuleHeight } from '@/constants/theme';
 import { TabLibraryIcon, TabPlayIcon, TabProfileIcon, TabWallIcon } from './tab-icons';
 import { ThemedText } from './themed-text';
 
+export const APP_TABS = [
+  { name: 'index', href: '/', label: 'Play', icon: TabPlayIcon },
+  { name: 'wall', href: '/wall', label: 'Wall', icon: TabWallIcon },
+  { name: 'library', href: '/library', label: 'Library', icon: TabLibraryIcon },
+  { name: 'profile', href: '/profile', label: 'Profile', icon: TabProfileIcon },
+] as const;
+
 export default function AppTabs() {
   return (
     <Tabs>
       <TabSlot style={styles.tabSlot} />
       <TabList asChild>
         <CustomTabList>
-          <TabTrigger name="index" href="/" asChild>
-            <TabButton icon={TabWallIcon}>Wall</TabButton>
-          </TabTrigger>
-          <TabTrigger name="play" href="/play" asChild>
-            <TabButton icon={TabPlayIcon}>Play</TabButton>
-          </TabTrigger>
-          <TabTrigger name="library" href="/library" asChild>
-            <TabButton icon={TabLibraryIcon}>Library</TabButton>
-          </TabTrigger>
-          <TabTrigger name="profile" href={'/profile' as Href} asChild>
-            <TabButton icon={TabProfileIcon}>Profile</TabButton>
-          </TabTrigger>
+          {APP_TABS.map(({ name, href, label, icon }) => (
+            <TabTrigger key={name} name={name} href={href as Href} asChild>
+              <TabButton icon={icon}>{label}</TabButton>
+            </TabTrigger>
+          ))}
         </CustomTabList>
       </TabList>
     </Tabs>

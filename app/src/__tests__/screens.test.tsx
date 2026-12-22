@@ -18,7 +18,7 @@ import {
 import { act, fireEvent, render, waitFor, within } from '@testing-library/react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
-import PlayScreen from '@/app/play';
+import PlayScreen from '@/app/index';
 import LibraryScreen, { shouldRemoveLibraryCardOnSwipe } from '@/app/library';
 import PrivacyPolicyScreen from '@/app/privacy';
 import ContactScreen from '@/app/contact';
@@ -1774,6 +1774,7 @@ describe('compact recommendation heart', () => {
     expect(
       within(screen.getByLabelText('When to watch first')).getByLabelText('One: The Movie poster')
     ).toBeTruthy();
+    expect(screen.getByText('Adaptation takeaway')).toBeTruthy();
     expect(screen.queryByText('Different Stories')).toBeNull();
     expect(screen.getByText('Specific differences')).toBeTruthy();
     expect(screen.getByText('Character')).toBeTruthy();

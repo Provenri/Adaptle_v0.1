@@ -65,10 +65,15 @@ describe('app layout', () => {
     expect(mockTabMounts).toBe(0);
   });
 
-  it('renders Play inside the tab shell', async () => {
-    mockPathname = '/play';
+  it('renders Play and Wall inside the tab shell', async () => {
+    mockPathname = '/';
     await render(<TabLayout />);
 
+    expect(mockTabMounts).toBe(1);
+
+    mockPathname = '/wall';
+    mockTabMounts = 0;
+    await render(<TabLayout />);
     expect(mockTabMounts).toBe(1);
   });
 });

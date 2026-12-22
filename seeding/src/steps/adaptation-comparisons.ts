@@ -60,6 +60,23 @@ const BANNED_COMPLEX_TERMS = [
   "tentative",
   "cautious comparison",
 ] as const;
+const SOURCE_META_TERMS = [
+  "source",
+  "source material",
+  "synopsis",
+  "summary",
+  "excerpt",
+  "description",
+  "described as",
+] as const;
+const BANNED_EDITORIAL_STYLE = [
+  "framing",
+  "framed as",
+  "frames its",
+  "presents the story",
+  "presents its story",
+  "centers on",
+] as const;
 
 function wordCount(value: string): number {
   return value.trim().split(/\s+/).filter(Boolean).length;
@@ -70,6 +87,11 @@ export const COMPARISON_SYSTEM_PROMPT =
   "Write original, factual, spoiler-aware comparisons in neutral language. " +
   "Never copy publisher blurbs or film synopses, invent differences, or name outcomes, " +
   "deaths, twists, or endings. Prefer uncertainty or decline to classify when evidence is weak.";
+
+export const DIFFERENCE_SYSTEM_PROMPT =
+  "You are an editorial expert on book-to-screen adaptation differences. " +
+  "Write original, concrete, factual, spoiler-free differences in neutral language. " +
+  "Never copy source prose, invent a change, reveal an outcome, or mention an ending.";
 
 export function buildComparisonPrompt(input: {
   bookTitle: string;
@@ -120,12 +142,51 @@ STRICT RULES:
 - Ground every factual claim in the supplied source excerpts; do not rely on uncited prior knowledge
 - A specific difference must name a concrete change in ${"`"}category${"`"} detail, such as a combined character, changed location, omitted subplot, shortened timeline, or shifted tone
 - Specific differences must not repeat the same idea or category
+- Write specific differences as concise, social-media-ready contrasts, without editorial setup
 - If the excerpts do not support a concrete difference, return fewer bullets or an empty array
 - Analyze and transform the excerpts; never quote, copy, closely paraphrase, or reproduce their wording
 - If evidence for a specific archetype is insufficient, still choose the closest supported category but keep the wording cautious
 - Never mention source summaries, excerpts, supplied text, evidence, or uncertainty about the research
 - If the sources do not support a useful comparison, do not invent one; the generator will reject weak output
 - Return only the requested JSON object`;
+}
+
+export function buildDifferencePrompt(
+  input: Parameters<typeof buildComparisonPrompt>[0],
+): string {
+  return `Identify concrete differences between the book "${input.bookTitle}" by ${
+    input.author
+  } and its screen adaptation "${input.movieTitle}"${
+    input.releaseYear ? ` (${input.releaseYear})` : ""
+  }.
+
+Use these source excerpts as the factual basis:
+
+BOOK SOURCE (${input.bookSource}):
+"""${input.bookSynopsis}"""
+
+MOVIE SOURCE (TMDB):
+"""${input.movieSynopsis}"""
+
+Write up to 3 entries. Each entry must contain:
+- category: exactly one of ${DIFFERENCE_CATEGORIES.join(", ")}
+- detail: one short, concrete book-versus-film sentence of 20-180 characters
+
+STRICT RULES:
+- Name a supported change such as a combined character, changed location, omitted subplot, shortened timeline, or shifted tone
+- Prefer direct wording such as "The book..." and "The film..."
+- Do not repeat the same idea or category
+- Do not disclose outcomes, deaths, twists, secret identities, or endings
+- Do not use vague phrases such as "more detailed", "deeper", "faster", or "different pacing"
+- Do not repeat general medium facts or fidelity claims; focus on story, characters, setting, timeline, or tone
+- Ground every claim in the supplied excerpts and do not rely on prior knowledge
+- A detail being absent from one excerpt is not evidence that the medium lacks it
+- Analyze and transform the excerpts; do not copy or closely paraphrase their wording
+- Never use the words source, synopsis, summary, excerpt, description, or "described as"
+- Use a concise, social-media-ready contrast: direct subject, concrete change, no setup paragraph
+- Avoid editorial phrases such as "the framing," "centers on," or "presents its story"
+- If the excerpts do not support a concrete difference, return fewer entries or an empty array
+- Return only {"specific_differences":[...]}`
 }
 
 export const COMPARISON_JSON_SCHEMA = {
@@ -163,6 +224,38 @@ export const COMPARISON_JSON_SCHEMA = {
   additionalProperties: false,
 } as const;
 
+export const DIFFERENCE_JSON_SCHEMA = {
+  type: "object",
+  properties: {
+    specific_differences: {
+      type: "array",
+      maxItems: 3,
+      items: {
+        type: "object",
+        properties: {
+          category: { type: "string", enum: DIFFERENCE_CATEGORIES },
+          detail: { type: "string", minLength: 20, maxLength: 180 },
+        },
+        required: ["category", "detail"],
+        additionalProperties: false,
+      },
+    },
+  },
+  required: ["specific_differences"],
+  additionalProperties: false,
+} as const;
+
+const LlmDifferencesSchema = z.object({
+  specific_differences: z
+    .array(
+      z.object({
+        category: z.enum(DIFFERENCE_CATEGORIES),
+        detail: z.string().trim().min(20).max(180),
+      }),
+    )
+    .max(3),
+});
+
 const LlmComparisonSchema = z.object({
   archetype: z.enum(ADAPTATION_ARCHETYPES),
   badge_label: z.string().trim().min(1).max(40),
@@ -180,6 +273,63 @@ const LlmComparisonSchema = z.object({
     .max(3)
     .default([]),
 });
+
+function validateSpecificDifferences(
+  specificDifferences: z.infer<typeof LlmDifferencesSchema>["specific_differences"],
+) {
+  const categories = specificDifferences.map((difference) => difference.category);
+  if (new Set(categories).size !== categories.length) {
+    throw new Error("Specific differences must use distinct categories");
+  }
+  const differenceDetails = specificDifferences.map((difference) =>
+    difference.detail.toLocaleLowerCase(),
+  );
+  const complexDifference = differenceDetails.find((detail) =>
+    [
+      ...BANNED_COMPLEX_TERMS,
+      ...SOURCE_META_TERMS,
+      ...BANNED_EDITORIAL_STYLE,
+    ].some((term) => detail.includes(term)),
+  );
+  if (complexDifference) {
+    throw new Error(
+      "Specific differences must not mention supplied sources or use research language",
+    );
+  }
+  const differenceSpoiler = differenceDetails.find((detail) =>
+    SPOILER_PATTERNS.some((pattern) => pattern.test(detail)),
+  );
+  if (differenceSpoiler) {
+    throw new Error(
+      "Specific differences may not disclose a story outcome or ending",
+    );
+  }
+  const vagueDifference = differenceDetails.find((detail) =>
+    [
+      "more detailed",
+      "deeper",
+      "faster",
+      "slower",
+      "different pacing",
+      "more complex",
+      "loosely based",
+      "looser liberties",
+      "takes liberties",
+      "epic retelling",
+      "moving images",
+      "collected comic",
+    ].some((phrase) => detail.includes(phrase)),
+  );
+  if (vagueDifference) {
+    throw new Error(`Specific difference is too vague: "${vagueDifference}"`);
+  }
+}
+
+export function validateSpecificDifferenceCopy(value: unknown) {
+  const parsed = LlmDifferencesSchema.parse(value);
+  validateSpecificDifferences(parsed.specific_differences);
+  return parsed;
+}
 
 export function validateComparisonCopy(value: unknown) {
   const parsed = LlmComparisonSchema.parse(value);
@@ -236,36 +386,7 @@ export function validateComparisonCopy(value: unknown) {
   ]);
   if (distinct.size !== 3)
     throw new Error("Comparison fields must be distinct");
-  const categories = parsed.specific_differences.map(
-    (difference) => difference.category,
-  );
-  if (new Set(categories).size !== categories.length) {
-    throw new Error("Specific differences must use distinct categories");
-  }
-  const differenceDetails = parsed.specific_differences.map((difference) =>
-    difference.detail.toLocaleLowerCase(),
-  );
-  const differenceSpoiler = differenceDetails.find((detail) =>
-    SPOILER_PATTERNS.some((pattern) => pattern.test(detail)),
-  );
-  if (differenceSpoiler) {
-    throw new Error(
-      "Specific differences may not disclose a story outcome or ending",
-    );
-  }
-  const vagueDifference = differenceDetails.find((detail) =>
-    [
-      "more detailed",
-      "deeper",
-      "faster",
-      "slower",
-      "different pacing",
-      "more complex",
-    ].some((phrase) => detail.includes(phrase)),
-  );
-  if (vagueDifference) {
-    throw new Error(`Specific difference is too vague: "${vagueDifference}"`);
-  }
+  validateSpecificDifferences(parsed.specific_differences);
   return parsed;
 }
 
@@ -276,6 +397,18 @@ type CatalogComparisonSource = {
   movie_title: string;
   release_year: number | null;
   tmdb_id: number;
+};
+
+type StoredComparison = {
+  isbn13: string;
+  archetype: string;
+  badge_label: string;
+  recommended_order: string;
+  read_first_if: string;
+  watch_first_if: string;
+  one_line_verdict: string;
+  content_version: number;
+  editorial_status: "DRAFT" | "APPROVED" | "REJECTED";
 };
 
 type GoogleBooksVolume = {
@@ -333,6 +466,33 @@ export function selectComparisonCandidates(
       (retrySourceFailures || !sourceFailureIsbns.has(book.isbn13)),
   );
   return limit ? available.slice(0, limit) : available;
+}
+
+export function selectDifferenceBackfillCandidates(
+  books: readonly CatalogComparisonSource[],
+  approvedComparisons: ReadonlySet<string>,
+  existingDifferences: ReadonlySet<string>,
+  limit: number | undefined,
+  explicitSelection = false,
+): CatalogComparisonSource[] {
+  const available = books.filter(
+    (book) =>
+      approvedComparisons.has(book.isbn13) &&
+      (explicitSelection || !existingDifferences.has(book.isbn13)),
+  );
+  return limit ? available.slice(0, limit) : available;
+}
+
+export function prioritizeWallDifferenceCandidates(
+  books: readonly CatalogComparisonSource[],
+  wallIsbns: ReadonlySet<string>,
+): CatalogComparisonSource[] {
+  return [...books].sort((left, right) => {
+    const wallPriority =
+      Number(!wallIsbns.has(left.isbn13)) -
+      Number(!wallIsbns.has(right.isbn13));
+    return wallPriority || 0;
+  });
 }
 
 function readSourceFailures(): Map<string, ComparisonFailure> {
@@ -503,11 +663,30 @@ export async function fetchComparisonSourceEvidence(input: {
   };
 }
 
+async function fetchAllComparisonRows<T>(
+  url: string,
+  serviceKey: string,
+): Promise<T[]> {
+  const pageSize = 1_000;
+  const rows: T[] = [];
+  for (let offset = 0; ; offset += pageSize) {
+    const page = await fetchJson<T[]>(url, {
+      headers: {
+        apikey: serviceKey,
+        Range: `${offset}-${offset + pageSize - 1}`,
+      },
+    });
+    rows.push(...(page ?? []));
+    if (!page || page.length < pageSize) return rows;
+  }
+}
+
 export async function generateAdaptationComparisons(options: {
   limit?: number;
   isbn13?: string;
   isbn13s?: readonly string[];
   retrySourceFailures?: boolean;
+  differencesOnly?: boolean;
   client?: LlmJsonClient;
 }): Promise<string> {
   const client = options.client ?? createLlmClient();
@@ -529,26 +708,62 @@ export async function generateAdaptationComparisons(options: {
     throw new Error(
       "No adapted catalogue books matched the comparison request.",
     );
-  const existingRows = await fetchJson<Array<{ isbn13: string }>>(
-    `${baseUrl}/rest/v1/adaptation_comparisons?select=isbn13`,
-    { headers: { apikey: serviceKey } },
+  const existingRows = await fetchAllComparisonRows<StoredComparison>(
+    `${baseUrl}/rest/v1/adaptation_comparisons?select=isbn13,archetype,badge_label,recommended_order,read_first_if,watch_first_if,one_line_verdict,content_version,editorial_status`,
+    serviceKey,
   );
-  const existingIsbns = new Set((existingRows ?? []).map((row) => row.isbn13));
+  const existingByIsbn = new Map(
+    (existingRows ?? [])
+      .filter((row) => row.editorial_status === "APPROVED")
+      .map((row) => [row.isbn13, row]),
+  );
+  const allExistingIsbns = new Set((existingRows ?? []).map((row) => row.isbn13));
+  const existingDifferencesRows = options.differencesOnly
+    ? await fetchAllComparisonRows<{ isbn13: string }>(
+        `${baseUrl}/rest/v1/adaptation_differences?select=isbn13&editorial_status=eq.APPROVED`,
+        serviceKey,
+      )
+    : [];
+  const existingDifferences = new Set(
+    (existingDifferencesRows ?? []).map((row) => row.isbn13),
+  );
+  const wallRows = options.differencesOnly
+    ? await fetchAllComparisonRows<{ isbn13: string }>(
+      `${baseUrl}/rest/v1/wall_snippets?select=isbn13`,
+        serviceKey,
+      )
+    : [];
+  const wallIsbns = new Set((wallRows ?? []).map((row) => row.isbn13));
   const rememberedSourceFailures = readSourceFailures();
   const sourceFailureIsbns =
     options.isbn13 || options.isbn13s
       ? new Set<string>()
       : new Set(rememberedSourceFailures.keys());
-  const books = selectComparisonCandidates(
-    catalogueBooks,
-    existingIsbns,
-    sourceFailureIsbns,
-    options.limit,
-    options.retrySourceFailures,
-  );
+  const explicitSelection = Boolean(options.isbn13 || options.isbn13s?.length);
+  const differenceSourceBooks =
+    explicitSelection || options.retrySourceFailures
+      ? catalogueBooks
+      : catalogueBooks.filter((book) => !sourceFailureIsbns.has(book.isbn13));
+  const books = options.differencesOnly
+    ? selectDifferenceBackfillCandidates(
+        prioritizeWallDifferenceCandidates(differenceSourceBooks, wallIsbns),
+        new Set(existingByIsbn.keys()),
+        existingDifferences,
+        options.limit,
+        explicitSelection,
+      )
+    : selectComparisonCandidates(
+        catalogueBooks,
+        allExistingIsbns,
+        sourceFailureIsbns,
+        options.limit,
+        options.retrySourceFailures,
+      );
   if (!books.length)
     throw new Error(
-      "Every matched adapted catalogue book already has a comparison.",
+      options.differencesOnly
+        ? "No matched approved comparisons are missing specific differences."
+        : "Every matched adapted catalogue book already has a comparison.",
     );
 
   const prepared: Array<{
@@ -597,17 +812,57 @@ export async function generateAdaptationComparisons(options: {
     LLM_CONCURRENCY,
     async ({ book, evidence }) => {
       try {
-        const raw = await client.completeJson({
-          system: COMPARISON_SYSTEM_PROMPT,
-          prompt: buildComparisonPrompt({
+        const promptInput = {
+          bookTitle: book.book_title,
+          author: book.author,
+          movieTitle: book.movie_title,
+          releaseYear: book.release_year,
+          bookSynopsis: evidence.bookSynopsis,
+          movieSynopsis: evidence.movieSynopsis,
+          bookSource: evidence.bookSource,
+        };
+        if (options.differencesOnly) {
+          const raw = await client.completeJson({
+            system: DIFFERENCE_SYSTEM_PROMPT,
+            prompt: buildDifferencePrompt(promptInput),
+            schemaName: "adaptation_differences",
+            jsonSchema: DIFFERENCE_JSON_SCHEMA as unknown as Record<
+              string,
+              unknown
+            >,
+          });
+          const copy = validateSpecificDifferenceCopy(raw);
+          const existing = existingByIsbn.get(book.isbn13);
+          if (!existing)
+            throw new Error(
+              `No approved base comparison exists for ISBN ${book.isbn13}.`,
+            );
+          return AdaptationComparisonSchema.parse({
+            isbn13: book.isbn13,
             bookTitle: book.book_title,
             author: book.author,
             movieTitle: book.movie_title,
             releaseYear: book.release_year,
-            bookSynopsis: evidence.bookSynopsis,
-            movieSynopsis: evidence.movieSynopsis,
             bookSource: evidence.bookSource,
-          }),
+            movieSource: "TMDB",
+            sourcesRetrievedAt: evidence.retrievedAt,
+            archetype: existing.archetype,
+            badgeLabel: existing.badge_label,
+            recommendedOrder: existing.recommended_order,
+            readFirstIf: existing.read_first_if,
+            watchFirstIf: existing.watch_first_if,
+            oneLineVerdict: existing.one_line_verdict,
+            specificDifferences: copy.specific_differences,
+            updateScope: "DIFFERENCES_ONLY",
+            editorialStatus: "DRAFT",
+            contentVersion: existing.content_version,
+            generatedAt: new Date().toISOString(),
+            reviewedAt: null,
+          });
+        }
+        const raw = await client.completeJson({
+          system: COMPARISON_SYSTEM_PROMPT,
+          prompt: buildComparisonPrompt(promptInput),
           schemaName: "adaptation_comparison",
           jsonSchema: COMPARISON_JSON_SCHEMA as unknown as Record<
             string,
@@ -634,6 +889,7 @@ export async function generateAdaptationComparisons(options: {
             category: difference.category,
             detail: difference.detail,
           })),
+          updateScope: "FULL",
           editorialStatus: "DRAFT",
           contentVersion: 1,
           generatedAt: new Date().toISOString(),
@@ -655,7 +911,10 @@ export async function generateAdaptationComparisons(options: {
   );
   for (const result of results) if (result) generated.push(result);
 
-  const path = writeCheckpoint("adaptation-comparison-candidates", generated);
+  const checkpointName = options.differencesOnly
+    ? "adaptation-difference-candidates"
+    : "adaptation-comparison-candidates";
+  const path = writeCheckpoint(checkpointName, generated);
   for (const failure of sourceFailures) {
     rememberedSourceFailures.set(failure.isbn13, {
       stage: "SOURCE",
@@ -681,13 +940,33 @@ export async function generateAdaptationComparisons(options: {
 
 export async function uploadApprovedAdaptationComparisons(options: {
   apply: boolean;
+  differencesOnly?: boolean;
 }): Promise<{ uploaded: number; skipped: number }> {
+  const checkpointName = options.differencesOnly
+    ? "adaptation-difference-candidates"
+    : "adaptation-comparison-candidates";
   const raw = JSON.parse(
-    readFileSync(checkpointPath("adaptation-comparison-candidates"), "utf8"),
+    readFileSync(checkpointPath(checkpointName), "utf8"),
   );
   if (!Array.isArray(raw))
     throw new Error("Comparison checkpoint must contain an array.");
   const comparisons = raw.map((item) => AdaptationComparisonSchema.parse(item));
+  if (
+    options.differencesOnly &&
+    comparisons.some((item) => item.updateScope !== "DIFFERENCES_ONLY")
+  ) {
+    throw new Error(
+      "The difference-only checkpoint contains a full comparison update.",
+    );
+  }
+  if (
+    !options.differencesOnly &&
+    comparisons.some((item) => item.updateScope !== "FULL")
+  ) {
+    throw new Error(
+      "The full-comparison checkpoint contains a difference-only update.",
+    );
+  }
   for (const item of comparisons) {
     validateComparisonCopy({
       archetype: item.archetype,
@@ -705,7 +984,7 @@ export async function uploadApprovedAdaptationComparisons(options: {
   const skipped = comparisons.length - approved.length;
   if (!options.apply) {
     console.log(
-      `Dry run: ${approved.length} approved comparisons would be uploaded; ${skipped} skipped.`,
+      `Dry run: ${approved.length} approved comparison updates would be uploaded; ${skipped} skipped.`,
     );
     return { uploaded: 0, skipped };
   }
@@ -713,15 +992,48 @@ export async function uploadApprovedAdaptationComparisons(options: {
     throw new Error("No approved comparisons are ready to upload.");
   const baseUrl = requireEnv("SUPABASE_URL").replace(/\/$/, "");
   const serviceKey = requireEnv("SUPABASE_SERVICE_ROLE_KEY");
+  const upload = buildAdaptationUploadRows(approved);
+  if (upload.comparisonRows.length) {
+    await fetchJson(
+      `${baseUrl}/rest/v1/adaptation_comparisons?on_conflict=isbn13`,
+      {
+        method: "POST",
+        headers: {
+          apikey: serviceKey,
+          Prefer: "resolution=merge-duplicates,return=minimal",
+        },
+        body: upload.comparisonRows,
+      },
+    );
+  }
+  const approvedIsbns = approved.map((item) => item.isbn13);
   await fetchJson(
-    `${baseUrl}/rest/v1/adaptation_comparisons?on_conflict=isbn13`,
+    `${baseUrl}/rest/v1/adaptation_differences?isbn13=in.(${approvedIsbns.join(",")})`,
     {
+      method: "DELETE",
+      headers: { apikey: serviceKey, Prefer: "return=minimal" },
+    },
+  );
+  if (upload.differenceRows.length) {
+    await fetchJson(`${baseUrl}/rest/v1/adaptation_differences`, {
       method: "POST",
       headers: {
         apikey: serviceKey,
-        Prefer: "resolution=merge-duplicates,return=minimal",
+        Prefer: "return=minimal",
       },
-      body: approved.map((item) => ({
+      body: upload.differenceRows,
+    });
+  }
+  return { uploaded: approved.length, skipped };
+}
+
+export function buildAdaptationUploadRows(
+  approved: readonly AdaptationComparison[],
+) {
+  return {
+    comparisonRows: approved
+      .filter((item) => item.updateScope === "FULL")
+      .map((item) => ({
         isbn13: item.isbn13,
         archetype: item.archetype,
         badge_label: item.badgeLabel,
@@ -737,40 +1049,20 @@ export async function uploadApprovedAdaptationComparisons(options: {
         generated_at: item.generatedAt,
         reviewed_at: item.reviewedAt,
       })),
-    },
-  );
-  const approvedIsbns = approved.map((item) => item.isbn13);
-  await fetchJson(
-    `${baseUrl}/rest/v1/adaptation_differences?isbn13=in.(${approvedIsbns.join(",")})`,
-    {
-      method: "DELETE",
-      headers: { apikey: serviceKey, Prefer: "return=minimal" },
-    },
-  );
-  const differences = approved.flatMap((item) =>
-    item.specificDifferences.map((difference, index) => ({
-      isbn13: item.isbn13,
-      position: index + 1,
-      category: difference.category,
-      detail: difference.detail,
-      editorial_status: "APPROVED",
-      book_source: item.bookSource,
-      movie_source: item.movieSource,
-      sources_retrieved_at: item.sourcesRetrievedAt,
-      content_version: item.contentVersion,
-      generated_at: item.generatedAt,
-      reviewed_at: item.reviewedAt,
-    })),
-  );
-  if (differences.length) {
-    await fetchJson(`${baseUrl}/rest/v1/adaptation_differences`, {
-      method: "POST",
-      headers: {
-        apikey: serviceKey,
-        Prefer: "return=minimal",
-      },
-      body: differences,
-    });
-  }
-  return { uploaded: approved.length, skipped };
+    differenceRows: approved.flatMap((item) =>
+      item.specificDifferences.map((difference, index) => ({
+        isbn13: item.isbn13,
+        position: index + 1,
+        category: difference.category,
+        detail: difference.detail,
+        editorial_status: "APPROVED",
+        book_source: item.bookSource,
+        movie_source: item.movieSource,
+        sources_retrieved_at: item.sourcesRetrievedAt,
+        content_version: item.contentVersion,
+        generated_at: item.generatedAt,
+        reviewed_at: item.reviewedAt,
+      })),
+    ),
+  };
 }

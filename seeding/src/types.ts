@@ -181,7 +181,7 @@ export const AdaptationComparisonSchema = z
     movieTitle: z.string().min(1),
     releaseYear: z.number().int().nullable(),
     bookSource: z.enum(["GOOGLE_BOOKS", "OPEN_LIBRARY", "ISBNDB"]),
-    movieSource: z.literal("TMDB"),
+    movieSource: z.enum(["TMDB", "MANUAL_RESEARCH"]),
     sourcesRetrievedAt: z.string().datetime(),
     archetype: AdaptationArchetypeSchema,
     badgeLabel: z.string().trim().min(1).max(40),
@@ -190,6 +190,9 @@ export const AdaptationComparisonSchema = z
     watchFirstIf: z.string().trim().min(8).max(150),
     oneLineVerdict: z.string().trim().min(8).max(120),
     specificDifferences: z.array(AdaptationDifferenceSchema).max(3).default([]),
+    updateScope: z
+      .enum(["FULL", "DIFFERENCES_ONLY"])
+      .default("FULL"),
     editorialStatus: z.enum(["DRAFT", "APPROVED", "REJECTED"]),
     contentVersion: z.number().int().positive().default(1),
     generatedAt: z.string().datetime(),
