@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import * as Haptics from 'expo-haptics';
 import {
   ActivityIndicator,
@@ -12,9 +12,11 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import Svg, { Circle, Path } from 'react-native-svg';
+import Svg, { Path } from 'react-native-svg';
 
 import { BookPosterCover } from '@/components/book-poster-cover';
+import { ComparisonBalanceIcon } from '@/components/comparison-balance-icon';
+import { CommonThreadIcon } from '@/components/common-thread-icon';
 import { LibraryActionIcon } from '@/components/library-action-icon';
 import { DiscoveryCard, SwipeableResult } from '@/components/catalogue-result-card';
 import { TabFindIcon } from '@/components/tab-icons';
@@ -230,34 +232,66 @@ export default function WallScreen() {
 export type WallLibrary = {
   books: LibraryBook[];
   pendingUpdateIsbns: string[];
-  onAdd: (candidate: BookCandidate) => void;
+  onAdd: (candidate: BookCandidate) => boolean;
 };
 
 function WallLibraryAction({
   compact,
   library,
+  showAddedNotice = true,
   size,
   work,
 }: {
   compact?: boolean;
   library: WallLibrary;
+  showAddedNotice?: boolean;
   size?: number;
   work: LibraryBook;
 }) {
   const candidate = wallWorkToCandidate(work);
+  const [addedVisible, setAddedVisible] = useState(false);
+  const addedTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const savedBook = findExistingLibraryMatch(library.books, candidate);
   const pendingUpdate =
     Boolean(savedBook && library.pendingUpdateIsbns.includes(savedBook.isbn13)) ||
     library.pendingUpdateIsbns.includes(candidate.isbn13);
+
+  useEffect(
+    () => () => {
+      if (addedTimer.current) clearTimeout(addedTimer.current);
+    },
+    []
+  );
+
+  const addToLibrary = () => {
+    if (!library.onAdd(candidate)) return;
+    if (!showAddedNotice) return;
+    if (addedTimer.current) clearTimeout(addedTimer.current);
+    setAddedVisible(true);
+    addedTimer.current = setTimeout(() => {
+      addedTimer.current = null;
+      setAddedVisible(false);
+    }, 1800);
+  };
+
   return (
-    <LibraryActionIcon
-      candidate={candidate}
-      onPress={() => library.onAdd(candidate)}
-      pendingUpdate={pendingUpdate}
-      compact={compact}
-      savedBook={savedBook}
-      size={size}
-    />
+    <View style={styles.wallLibraryAction}>
+      {addedVisible ? (
+        <View accessibilityLiveRegion="polite" style={styles.addedNotice}>
+          <ThemedText style={styles.addedNoticeText} type="smallBold">
+            Added to Library
+          </ThemedText>
+        </View>
+      ) : null}
+      <LibraryActionIcon
+        candidate={candidate}
+        onPress={addToLibrary}
+        pendingUpdate={pendingUpdate}
+        compact={compact}
+        savedBook={savedBook}
+        size={size}
+      />
+    </View>
   );
 }
 
@@ -303,10 +337,7 @@ export function WallCard({ library, pair }: { library?: WallLibrary; pair: WallP
     'premise' | 'comparison' | 'threads' | 'artwork' | null
   >(null);
   const comparisons = pair.snippets.filter((snippet) => snippet.type !== 'COMMON_THREAD');
-  const specificDifferences = comparisons.filter(
-    (snippet) => snippet.type === 'SPECIFIC_DIFFERENCE'
-  );
-  const visibleComparisonCount = specificDifferences.length || comparisons.length;
+  const visibleComparisonCount = comparisons.length;
   const threads = pair.snippets.filter((snippet) => snippet.type === 'COMMON_THREAD');
   const close = () => setOpenPanel(null);
 
@@ -402,7 +433,6 @@ export function WallCard({ library, pair }: { library?: WallLibrary; pair: WallP
           movieYear={pair.book.movieYear}
           onClose={close}
           publicationYear={pair.book.publicationYear}
-          specificDifferencesOnly
           title={pair.book.title}
           visible
         />
@@ -460,6 +490,12 @@ function WallActionIcon({
   color: string;
   name: 'premise' | 'comparison' | 'threads';
 }) {
+  if (name === 'comparison') {
+    return <ComparisonBalanceIcon color={color} size={22} />;
+  }
+  if (name === 'threads') {
+    return <CommonThreadIcon color={color} size={22} />;
+  }
   return (
     <Svg aria-hidden fill="none" height={22} viewBox="0 0 24 24" width={22}>
       {name === 'premise' ? (
@@ -469,20 +505,7 @@ function WallActionIcon({
           strokeLinejoin="round"
           strokeWidth={1.8}
         />
-      ) : name === 'comparison' ? (
-        <Path
-          d="M12 3.5v17M7 20.5h10M4.5 7h15M7 7l-3 6.5a3 3 0 0 0 6 0ZM17 7l-3 6.5a3 3 0 0 0 6 0Z"
-          stroke={color}
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          strokeWidth={1.8}
-        />
-      ) : (
-        <>
-          <Circle cx={8.5} cy={12} r={5} stroke={color} strokeWidth={1.8} />
-          <Circle cx={15.5} cy={12} r={5} stroke={color} strokeWidth={1.8} />
-        </>
-      )}
+      ) : null}
     </Svg>
   );
 }
@@ -510,7 +533,7 @@ function WallSnippetsModal({
           testID={`wall-${heading.toLowerCase()}-${work.isbn13}`}>
           <View style={styles.modalHeading}>
             <View accessibilityLabel={`${heading} heading`} style={styles.modalEyebrowRow}>
-              <WallActionIcon color="#117579" name="threads" />
+              <CommonThreadIcon color="#117579" size={22} />
               <ThemedText type="smallBold" style={styles.modalEyebrow}>
                 {heading}
               </ThemedText>
@@ -574,7 +597,12 @@ function ThreadSnippet({ library, snippet }: { library?: WallLibrary; snippet: W
           <ThemedText style={styles.snippetBody}>{snippet.body}</ThemedText>
         </View>
         {library && snippet.partner ? (
-          <WallLibraryAction library={library} size={24} work={snippet.partner} />
+          <WallLibraryAction
+            library={library}
+            showAddedNotice={false}
+            size={24}
+            work={snippet.partner}
+          />
         ) : null}
       </View>
     </View>
@@ -816,6 +844,14 @@ const styles = StyleSheet.create({
   },
   cardEyebrow: { color: '#117579', flex: 1 },
   cardHeaderActions: { alignItems: 'flex-end', flex: 1 },
+  wallLibraryAction: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    gap: Spacing.one,
+    justifyContent: 'flex-end',
+  },
+  addedNotice: { alignItems: 'center', justifyContent: 'center' },
+  addedNoticeText: { color: '#173E32', fontSize: 12, lineHeight: 16 },
   artworkButton: { alignSelf: 'center', borderRadius: 10, width: '100%' },
   identity: { alignItems: 'center' },
   identityLabel: { color: '#A84732', fontSize: 12, letterSpacing: 1.1, lineHeight: 16 },

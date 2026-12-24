@@ -236,13 +236,13 @@ it('shows specific differences as published Wall comparison parts', async () => 
     <WallCard pair={{ ...pair, snippets: [specificSnippet, ...pair.snippets] }} />
   );
 
-  expect(screen.getByRole('button', { name: 'Comparison, 1' })).toBeTruthy();
-  await fireEvent.press(screen.getByRole('button', { name: 'Comparison, 1' }));
+  expect(screen.getByRole('button', { name: 'Comparison, 2' })).toBeTruthy();
+  await fireEvent.press(screen.getByRole('button', { name: 'Comparison, 2' }));
   expect(screen.getByText('Specific differences')).toBeTruthy();
   expect(screen.getByText('Character')).toBeTruthy();
   expect(screen.getByText('The film combines three investigators into one lead.')).toBeTruthy();
-  expect(screen.queryByText('Read first if…')).toBeNull();
-  expect(screen.queryByText('Read for the richer inner narrative.')).toBeNull();
+  expect(screen.getByText('Read first if…')).toBeTruthy();
+  expect(screen.getByText('Read for the richer inner narrative.')).toBeTruthy();
   expect(screen.queryByText('Watch first if…')).toBeNull();
   expect(screen.queryByText('Adaptation takeaway')).toBeNull();
 });
@@ -306,24 +306,35 @@ it('flips and enlarges the Common Thread partner thumbnail', async () => {
 });
 
 it('adds the pair and the Common Thread partner to the Library', async () => {
-  const onAdd = jest.fn();
-  const screen = await render(
-    <WallCard library={{ books: [], pendingUpdateIsbns: [], onAdd }} pair={pair} />
-  );
+  jest.useFakeTimers();
+  try {
+    const onAdd = jest.fn(() => true);
+    const screen = await render(
+      <WallCard library={{ books: [], pendingUpdateIsbns: [], onAdd }} pair={pair} />
+    );
 
-  await fireEvent.press(screen.getByRole('button', { name: 'Add to library' }));
-  await fireEvent.press(screen.getByRole('button', { name: 'Threads, 1' }));
-  const popup = screen.getByTestId('wall-threads-9780000000001');
-  await fireEvent.press(within(popup).getByRole('button', { name: 'Add to library' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Add to library' }));
+    expect(screen.getByText('Added to Library')).toBeTruthy();
+    await fireEvent.press(screen.getByRole('button', { name: 'Threads, 1' }));
+    const popup = screen.getByTestId('wall-threads-9780000000001');
+    await fireEvent.press(within(popup).getByRole('button', { name: 'Add to library' }));
+    expect(screen.getAllByText('Added to Library')).toHaveLength(1);
+    expect(within(popup).queryByText('Added to Library')).toBeNull();
 
-  expect(onAdd).toHaveBeenNthCalledWith(
-    1,
-    expect.objectContaining({ isbn13: book.isbn13, movieTitle: 'The Movie', releaseYear: 2003 })
-  );
-  expect(onAdd).toHaveBeenNthCalledWith(
-    2,
-    expect.objectContaining({ isbn13: '9780000000002', title: 'Partner Book' })
-  );
+    expect(onAdd).toHaveBeenNthCalledWith(
+      1,
+      expect.objectContaining({ isbn13: book.isbn13, movieTitle: 'The Movie', releaseYear: 2003 })
+    );
+    expect(onAdd).toHaveBeenNthCalledWith(
+      2,
+      expect.objectContaining({ isbn13: '9780000000002', title: 'Partner Book' })
+    );
+
+    await act(async () => jest.advanceTimersByTime(1800));
+    expect(screen.queryAllByText('Added to Library')).toHaveLength(0);
+  } finally {
+    jest.useRealTimers();
+  }
 });
 
 it('marks a Wall pair that is already saved', async () => {

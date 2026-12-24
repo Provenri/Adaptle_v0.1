@@ -19,6 +19,7 @@ import {
   type CommonThreadMode,
 } from '@/lib/supabase';
 import { useLibraryData } from '@/providers/app-data-provider';
+import { CommonThreadIcon } from './common-thread-icon';
 import { BookPosterCover } from './book-poster-cover';
 import { ThemedText } from './themed-text';
 import { TypographicCover, type CoverTheme } from './typographic-cover';
@@ -34,9 +35,16 @@ type ThreadWork = {
   moviePosterPath?: string | null;
 };
 
-function workKey(title: string, author?: string | null): string | null {
+function workKey(
+  title: string,
+  author?: string | null,
+  movieTitle?: string | null
+): string | null {
   const normalize = (value: string) => value.trim().replace(/\s+/g, ' ').toLowerCase();
-  return author?.trim() ? `${normalize(title)}\u0000${normalize(author)}` : null;
+  if (!author?.trim()) return null;
+  const bookKey = `${normalize(title)}\u0000${normalize(author)}`;
+  const movieKey = movieTitle?.trim() ? normalize(movieTitle) : '';
+  return `${bookKey}\u0000${movieKey}`;
 }
 
 export function distinctThreadWorks(
@@ -44,10 +52,10 @@ export function distinctThreadWorks(
   source: ThreadWork
 ): CommonThreadConnection[] {
   const seen = new Set<string>();
-  const sourceKey = workKey(source.title, source.author);
+  const sourceKey = workKey(source.title, source.author, source.movieTitle);
   if (sourceKey) seen.add(sourceKey);
   return threads.filter(({ partner }) => {
-    const key = workKey(partner.title, partner.author);
+    const key = workKey(partner.title, partner.author, partner.movieTitle);
     if (!key) return true;
     if (seen.has(key)) return false;
     seen.add(key);
@@ -73,6 +81,7 @@ export function CommonThreadDialog({
     queryKey: ['book-common-threads', 'unified-v1', isbn13],
     queryFn: ({ signal }) => fetchBookCommonThreads(isbn13, signal),
     staleTime: 60 * 60 * 1000,
+    refetchOnMount: 'always',
   });
   const threads = useMemo(() => distinctThreadWorks(query.data ?? [], book), [query.data, book]);
   const count = threads.length;
@@ -164,19 +173,22 @@ export function CommonThreadDialog({
       <View style={styles.backdrop}>
         <View
           accessibilityViewIsModal
-          accessibilityLabel={`Common Thread for ${book.title}`}
+          accessibilityLabel={`Threads for ${book.title}`}
           style={styles.dialog}>
           <ScrollView contentContainerStyle={styles.content}>
-            <ThemedText accessibilityRole="header" type="smallBold" style={styles.title}>
-              Common Thread
-            </ThemedText>
+            <View testID="library-common-thread-heading-icon" style={styles.headingRow}>
+              <CommonThreadIcon color="#117579" size={20} />
+              <ThemedText accessibilityRole="header" type="smallBold" style={styles.headingText}>
+                Threads
+              </ThemedText>
+            </View>
             {thread && partner ? (
               <>
                 {count > 1 ? (
                   <View style={styles.navigation}>
                     <Pressable
                       accessibilityRole="button"
-                      accessibilityLabel="Previous Common Thread"
+                      accessibilityLabel="Previous Thread"
                       accessibilityState={{ disabled: currentIndex === 0 }}
                       disabled={currentIndex === 0}
                       onPress={() => setIndex(currentIndex - 1)}
@@ -193,7 +205,7 @@ export function CommonThreadDialog({
                     </View>
                     <Pressable
                       accessibilityRole="button"
-                      accessibilityLabel="Next Common Thread"
+                      accessibilityLabel="Next Thread"
                       accessibilityState={{ disabled: currentIndex === count - 1 }}
                       disabled={currentIndex === count - 1}
                       onPress={() => setIndex(currentIndex + 1)}
@@ -261,7 +273,7 @@ export function CommonThreadDialog({
                 <ThemedText accessibilityRole="alert" type="small">
                   {query.error instanceof Error
                     ? query.error.message
-                    : 'Unable to load the Common Thread.'}
+                    : 'Unable to load Threads.'}
                 </ThemedText>
                 <Pressable
                   accessibilityRole="button"
@@ -272,13 +284,13 @@ export function CommonThreadDialog({
               </View>
             ) : (
               <ThemedText type="small" themeColor="textSecondary">
-                {query.isFetching ? 'Loading Common Thread…' : 'No Common Thread is available yet.'}
+                {query.isFetching ? 'Loading Threads…' : 'No Threads are available yet.'}
               </ThemedText>
             )}
           </ScrollView>
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="Close Common Thread"
+            accessibilityLabel="Close Threads"
             onPress={onClose}
             style={styles.close}>
             <ThemedText type="smallBold" style={styles.title}>
@@ -360,6 +372,8 @@ const styles = StyleSheet.create({
     width: '100%',
   },
   content: { gap: Spacing.three },
+  headingRow: { alignItems: 'center', flexDirection: 'row', gap: Spacing.two },
+  headingText: { color: '#117579' },
   navigation: { alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between' },
   navButton: {
     alignItems: 'center',

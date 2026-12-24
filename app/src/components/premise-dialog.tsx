@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 
+import { ComparisonBalanceIcon } from './comparison-balance-icon';
 import { Colors, Depth, Spacing } from '@/constants/theme';
 import type { AdaptationComparison } from '@/data/library-data';
 import { fetchCatalogAdaptationPreview, fetchCatalogStoryPremise } from '@/lib/supabase';
@@ -92,7 +93,6 @@ export function AdaptationComparisonDialog({
   publicationYear,
   isbn13,
   comparison,
-  specificDifferencesOnly = false,
   enlargeThumbnails = false,
   visible,
   onClose,
@@ -114,7 +114,6 @@ export function AdaptationComparisonDialog({
       'readFirstIf' | 'watchFirstIf' | 'oneLineVerdict' | 'specificDifferences'
     >
   >;
-  specificDifferencesOnly?: boolean;
   enlargeThumbnails?: boolean;
   visible: boolean;
   onClose: () => void;
@@ -136,7 +135,6 @@ export function AdaptationComparisonDialog({
     resolvedComparison?.specificDifferences ??
     [];
   const hasSpecificDifferences = specificDifferences.length > 0;
-  const hideBaseComparison = specificDifferencesOnly && hasSpecificDifferences;
   const closeComparison = () => {
     setPreviewFace(null);
     onClose();
@@ -148,21 +146,15 @@ export function AdaptationComparisonDialog({
           <View accessibilityViewIsModal style={styles.dialog}>
             <ScrollView contentContainerStyle={styles.content}>
               <View style={styles.heading}>
-                {specificDifferencesOnly ? (
-                  <View accessibilityLabel="Book and Movie comparison" style={styles.comparisonTitle}>
-                    <ThemedText type="smallBold" style={styles.comparisonTitleText}>
-                      Book
-                    </ThemedText>
-                    <ComparisonBalanceIcon />
-                    <ThemedText type="smallBold" style={styles.comparisonTitleText}>
-                      Movie
-                    </ThemedText>
-                  </View>
-                ) : (
-                  <ThemedText type="smallBold" style={styles.title}>
-                    Book ↔ Movie
+                <View accessibilityLabel="Book and Movie comparison" style={styles.comparisonTitle}>
+                  <ThemedText type="smallBold" style={styles.comparisonTitleText}>
+                    Book
                   </ThemedText>
-                )}
+                  <ComparisonBalanceIcon />
+                  <ThemedText type="smallBold" style={styles.comparisonTitleText}>
+                    Movie
+                  </ThemedText>
+                </View>
                 <ThemedText style={styles.workTitle}>{title}</ThemedText>
                 {movieTitle?.trim() ? (
                   <ThemedText type="small" themeColor="textSecondary">
@@ -172,8 +164,7 @@ export function AdaptationComparisonDialog({
               </View>
               {resolvedComparison || hasSpecificDifferences ? (
               <>
-                {!hideBaseComparison &&
-                (resolvedComparison?.readFirstIf || resolvedComparison?.watchFirstIf) ? (
+                {resolvedComparison?.readFirstIf || resolvedComparison?.watchFirstIf ? (
                   <View style={styles.reasons}>
                     {resolvedComparison.readFirstIf ? (
                       <View accessibilityLabel="When to read first" style={styles.reasonBook}>
@@ -230,7 +221,7 @@ export function AdaptationComparisonDialog({
                     ) : null}
                   </View>
                 ) : null}
-                {!hideBaseComparison && resolvedComparison?.oneLineVerdict ? (
+                {resolvedComparison?.oneLineVerdict ? (
                   <View style={styles.verdict}>
                     <View style={styles.comparisonLabelRow}>
                       <ComparisonLabelIcon name="sparkle" color="#60646C" />
@@ -438,20 +429,6 @@ function ComparisonArtworkPreview({
 
 function formatDifferenceCategory(category: string): string {
   return category.toLocaleLowerCase().replace(/^./, (letter) => letter.toLocaleUpperCase());
-}
-
-function ComparisonBalanceIcon() {
-  return (
-    <Svg aria-hidden fill="none" height={18} viewBox="0 0 24 24" width={18}>
-      <Path
-        d="M12 3.5v17M7 20.5h10M4.5 7h15M7 7l-3 6.5a3 3 0 0 0 6 0ZM17 7l-3 6.5a3 3 0 0 0 6 0Z"
-        stroke="#117579"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        strokeWidth={1.8}
-      />
-    </Svg>
-  );
 }
 
 function ComparisonLabelIcon({

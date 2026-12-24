@@ -4,6 +4,7 @@ import { Alert, Dimensions, Modal, Pressable, View } from 'react-native';
 import Svg, { Circle, Path, Polygon } from 'react-native-svg';
 import { CompactWorkSummary } from '@/components/compact-work-summary';
 import { BookPosterCover } from '@/components/book-poster-cover';
+import { ComparisonBalanceIcon } from '@/components/comparison-balance-icon';
 import { ThemedText } from '@/components/themed-text';
 import type { LibraryBook, Recommendation } from '@/data/library-data';
 import type { CommonThreadMode } from '@/lib/supabase';
@@ -300,7 +301,7 @@ export function CompactBookCard({
         accessibilityLabel={`More actions for ${book.title}`}
         accessibilityHint={
           showCommonThread
-            ? 'Open Premise, Play, Which first?, and Common Thread actions'
+            ? 'Open Premise, Play, Which first?, and Threads actions'
             : 'Open Premise, Play, and Which first? actions'
         }
         accessibilityState={{ expanded: actionMenuOpen }}
@@ -536,7 +537,9 @@ export function CompactBookCard({
                     !canViewComparison && styles.disabledControl,
                     pressed && styles.pressed,
                   ]}>
-                  <LibraryIcon name="bookmark" color={actionIconColor} size={20} />
+                  <View testID="which-first-balance-icon">
+                    <ComparisonBalanceIcon color={actionIconColor} size={20} />
+                  </View>
                   <ThemedText type="smallBold" style={styles.libraryActionMenuText}>
                     Which first?
                   </ThemedText>
@@ -544,7 +547,7 @@ export function CompactBookCard({
                 {showCommonThread ? (
                   <Pressable
                     accessibilityRole="button"
-                    accessibilityLabel={`Common Thread for ${book.title}`}
+                    accessibilityLabel={`Threads for ${book.title}`}
                     onPress={() => {
                       setActionMenuOpen(false);
                       void Haptics.selectionAsync().catch((error) =>
@@ -560,7 +563,7 @@ export function CompactBookCard({
                     ]}>
                     <LibraryIcon name="thread" color={actionIconColor} size={20} />
                     <ThemedText type="smallBold" style={styles.libraryActionMenuText}>
-                      Common Thread
+                      Threads
                     </ThemedText>
                   </Pressable>
                 ) : null}

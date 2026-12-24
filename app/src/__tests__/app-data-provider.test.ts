@@ -243,6 +243,48 @@ describe('library refresh merging', () => {
     ).toBe(savedDune);
   });
 
+  it('keeps different adaptations of the same novel independently saveable', () => {
+    const partOne: LibraryBook = {
+      ...localBook,
+      isbn13: '9780340960196',
+      title: 'Dune',
+      author: 'Frank Herbert',
+      tmdbId: 438631,
+      movieTitle: 'Dune: Part One',
+    };
+    const partTwo = {
+      isbn13: '9780593099322',
+      title: 'Dune',
+      author: 'Frank Herbert',
+      tmdbId: 693134,
+      movieTitle: 'Dune: Part Two',
+    };
+
+    expect(findExistingLibraryMatch([partOne], partTwo)).toBeUndefined();
+    expect(
+      findExistingLibraryMatch([partOne, { ...partOne, ...partTwo }], partTwo)?.isbn13
+    ).toBe(partTwo.isbn13);
+  });
+
+  it('still upgrades an unspecific saved edition to a matching adaptation', () => {
+    const savedDune: LibraryBook = {
+      ...localBook,
+      isbn13: '9780441172719',
+      title: 'Dune',
+      author: 'Frank Herbert',
+    };
+
+    expect(
+      findExistingLibraryMatch([savedDune], {
+        isbn13: '9780593099322',
+        title: 'Dune',
+        author: 'Frank Herbert',
+        tmdbId: 693134,
+        movieTitle: 'Dune: Part Two',
+      })
+    ).toBe(savedDune);
+  });
+
   it('maps an adaptation release year when adding a book', () => {
     const result = upsertBookAtFront([localBook], {
       isbn13: '9780000000002',

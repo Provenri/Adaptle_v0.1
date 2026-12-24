@@ -171,7 +171,7 @@ export function hasPlayableAdaptation(
 
 type LibraryMatchIndex = {
   byIsbn: Map<string, LibraryBook>;
-  byIdentity?: Map<string, LibraryBook>;
+  byIdentity?: Map<string, LibraryBook[]>;
 };
 
 // Shelf arrays and their books are immutable; obsolete indexes can be garbage-collected with them.
@@ -179,7 +179,8 @@ const libraryMatchIndexes = new WeakMap<readonly LibraryBook[], LibraryMatchInde
 
 export function findExistingLibraryMatch(
   books: readonly LibraryBook[],
-  candidate: Pick<BookCandidate, 'isbn13' | 'title' | 'author'>
+  candidate: Pick<BookCandidate, 'isbn13' | 'title' | 'author'> &
+    Partial<Pick<BookCandidate, 'tmdbId' | 'movieTitle'>>
 ): LibraryBook | undefined {
   let index = libraryMatchIndexes.get(books);
   if (!index) {
@@ -194,14 +195,28 @@ export function findExistingLibraryMatch(
   if (exact) return exact;
 
   if (!index.byIdentity) {
-    const byIdentity = new Map<string, LibraryBook>();
+    const byIdentity = new Map<string, LibraryBook[]>();
     for (const book of books) {
       const identity = normalizeBookIdentity(book.title, book.author);
-      if (!byIdentity.has(identity)) byIdentity.set(identity, book);
+      const matches = byIdentity.get(identity);
+      if (matches) matches.push(book);
+      else byIdentity.set(identity, [book]);
     }
     index.byIdentity = byIdentity;
   }
-  return index.byIdentity.get(normalizeBookIdentity(candidate.title, candidate.author));
+  const matches = index.byIdentity.get(normalizeBookIdentity(candidate.title, candidate.author));
+  if (!matches?.length) return undefined;
+  if (!candidate.tmdbId && !candidate.movieTitle?.trim()) return matches[0];
+
+  const sameAdaptation = matches.find(
+    (book) =>
+      (candidate.tmdbId !== undefined && book.tmdbId === candidate.tmdbId) ||
+      (candidate.movieTitle &&
+        book.movieTitle &&
+        normalizeBookText(candidate.movieTitle) === normalizeBookText(book.movieTitle))
+  );
+  if (sameAdaptation) return sameAdaptation;
+  return matches.find((book) => !book.tmdbId && !book.movieTitle?.trim());
 }
 
 export function canUpdateSavedBook(
