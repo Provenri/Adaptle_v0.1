@@ -17,6 +17,7 @@ import {
 import { useScores } from '@/providers/app-data-provider';
 
 const PROFILE_LINKS = [
+  { label: 'User guide', href: '/guide' },
   { label: 'Contact', href: '/contact' },
   { label: 'Privacy Policy', href: '/privacy' },
   { label: 'Attributions', href: '/attributions' },
@@ -83,8 +84,14 @@ export default function ProfileScreen() {
                 </Pressable>
               ) : null}
             </View>
-            <ThemedText type="small" themeColor="textSecondary" style={styles.statLabel}>
-              Your book-inspired alias stays on this device.
+            <ThemedText
+              accessibilityRole={identityError ? 'alert' : undefined}
+              type="small"
+              themeColor="textSecondary"
+              style={styles.statLabel}>
+              {identityError
+                ? 'Guest identity is unavailable.'
+                : 'Your book-inspired alias stays on this device.'}
             </ThemedText>
             <View style={styles.statsRow}>
               <View style={styles.stat}>
@@ -121,14 +128,6 @@ export default function ProfileScreen() {
               </ThemedText>
               <ThemedText type="subtitle" style={styles.practicePointsValue}>
                 {practiceTotalPoints}
-              </ThemedText>
-            </View>
-            <View style={styles.userIdBlock}>
-              <ThemedText type="smallBold" themeColor="textSecondary">
-                Supabase user ID
-              </ThemedText>
-              <ThemedText selectable type="code" style={styles.userId}>
-                {identity?.userId ?? (identityError ? 'Unavailable' : 'Loading…')}
               </ThemedText>
             </View>
           </View>
@@ -348,13 +347,6 @@ const styles = StyleSheet.create({
     fontSize: 24,
     lineHeight: 32,
   },
-  userIdBlock: {
-    borderTopColor: '#E0D8CF',
-    borderTopWidth: 1,
-    gap: Spacing.one,
-    paddingTop: Spacing.two,
-  },
-  userId: { color: '#163C32', flexShrink: 1 },
   links: {
     ...Depth.raised,
     backgroundColor: Colors.light.surface,

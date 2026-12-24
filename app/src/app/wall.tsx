@@ -390,12 +390,18 @@ export function WallCard({ library, pair }: { library?: WallLibrary; pair: WallP
       ) : null}
       {openPanel === 'comparison' ? (
         <AdaptationComparisonDialog
+          author={pair.book.author}
           bookCoverUrl={pair.book.bookCoverUrl}
+          bookCoverPublisher={pair.book.bookCoverPublisher}
           comparison={publishedComparison(comparisons)}
+          director={pair.book.director}
+          enlargeThumbnails
           isbn13={pair.book.isbn13}
           moviePosterPath={pair.book.moviePosterPath}
           movieTitle={pair.book.movieTitle}
+          movieYear={pair.book.movieYear}
           onClose={close}
+          publicationYear={pair.book.publicationYear}
           specificDifferencesOnly
           title={pair.book.title}
           visible
@@ -503,9 +509,12 @@ function WallSnippetsModal({
           style={styles.modalDialog}
           testID={`wall-${heading.toLowerCase()}-${work.isbn13}`}>
           <View style={styles.modalHeading}>
-            <ThemedText type="smallBold" style={styles.modalEyebrow}>
-              {heading.toUpperCase()}
-            </ThemedText>
+            <View accessibilityLabel={`${heading} heading`} style={styles.modalEyebrowRow}>
+              <WallActionIcon color="#117579" name="threads" />
+              <ThemedText type="smallBold" style={styles.modalEyebrow}>
+                {heading}
+              </ThemedText>
+            </View>
             <ThemedText style={styles.modalTitle}>{work.title}</ThemedText>
             {work.movieTitle && work.movieTitle !== work.title ? (
               <ThemedText type="small" themeColor="textSecondary">
@@ -874,7 +883,8 @@ const styles = StyleSheet.create({
     width: '100%',
   },
   modalHeading: { gap: 2, paddingBottom: Spacing.two },
-  modalEyebrow: { color: '#117579', letterSpacing: 1.1 },
+  modalEyebrowRow: { alignItems: 'center', flexDirection: 'row', gap: Spacing.two },
+  modalEyebrow: { color: '#117579' },
   modalTitle: { color: '#17221D', fontSize: 20, fontWeight: '700', lineHeight: 28 },
   modalList: { gap: Spacing.two, paddingBottom: Spacing.one },
   modalClose: {

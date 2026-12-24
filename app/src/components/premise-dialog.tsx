@@ -1,4 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
+import * as Haptics from 'expo-haptics';
+import { useState } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 
@@ -6,6 +8,7 @@ import { Colors, Depth, Spacing } from '@/constants/theme';
 import type { AdaptationComparison } from '@/data/library-data';
 import { fetchCatalogAdaptationPreview, fetchCatalogStoryPremise } from '@/lib/supabase';
 import { BookPosterCover } from './book-poster-cover';
+import { ARTWORK_PREVIEW_WIDTH, styles as libraryStyles } from './library-styles';
 import { StoryPremise } from './story-premise';
 import { ThemedText } from './themed-text';
 
@@ -81,17 +84,28 @@ export function AdaptationComparisonDialog({
   title,
   movieTitle,
   moviePosterPath,
+  director,
+  movieYear,
   bookCoverUrl,
+  bookCoverPublisher,
+  author,
+  publicationYear,
   isbn13,
   comparison,
   specificDifferencesOnly = false,
+  enlargeThumbnails = false,
   visible,
   onClose,
 }: {
   title: string;
   movieTitle?: string;
   moviePosterPath?: string | null;
+  director?: string | null;
+  movieYear?: number | null;
   bookCoverUrl?: string | null;
+  bookCoverPublisher?: string | null;
+  author?: string;
+  publicationYear?: number | null;
   isbn13?: string;
   /** Any subset of parts may be supplied; only supplied parts are shown. */
   comparison?: Partial<
@@ -101,9 +115,11 @@ export function AdaptationComparisonDialog({
     >
   >;
   specificDifferencesOnly?: boolean;
+  enlargeThumbnails?: boolean;
   visible: boolean;
   onClose: () => void;
 }) {
+  const [previewFace, setPreviewFace] = useState<'book' | 'movie' | null>(null);
   const query = useQuery({
     queryKey: ['catalog-adaptation-preview', isbn13],
     queryFn: ({ signal }) => {
@@ -121,23 +137,40 @@ export function AdaptationComparisonDialog({
     [];
   const hasSpecificDifferences = specificDifferences.length > 0;
   const hideBaseComparison = specificDifferencesOnly && hasSpecificDifferences;
+  const closeComparison = () => {
+    setPreviewFace(null);
+    onClose();
+  };
   return (
-    <Modal animationType="fade" transparent visible={visible} onRequestClose={onClose}>
-      <View style={styles.backdrop}>
-        <View accessibilityViewIsModal style={styles.dialog}>
-          <ScrollView contentContainerStyle={styles.content}>
-            <View style={styles.heading}>
-              <ThemedText type="smallBold" style={styles.title}>
-                Book ↔ Movie
-              </ThemedText>
-              <ThemedText style={styles.workTitle}>{title}</ThemedText>
-              {movieTitle?.trim() ? (
-                <ThemedText type="small" themeColor="textSecondary">
-                  Film: {movieTitle}
-                </ThemedText>
-              ) : null}
-            </View>
-            {resolvedComparison || hasSpecificDifferences ? (
+    <>
+      <Modal animationType="fade" transparent visible={visible} onRequestClose={closeComparison}>
+        <View style={styles.backdrop}>
+          <View accessibilityViewIsModal style={styles.dialog}>
+            <ScrollView contentContainerStyle={styles.content}>
+              <View style={styles.heading}>
+                {specificDifferencesOnly ? (
+                  <View accessibilityLabel="Book and Movie comparison" style={styles.comparisonTitle}>
+                    <ThemedText type="smallBold" style={styles.comparisonTitleText}>
+                      Book
+                    </ThemedText>
+                    <ComparisonBalanceIcon />
+                    <ThemedText type="smallBold" style={styles.comparisonTitleText}>
+                      Movie
+                    </ThemedText>
+                  </View>
+                ) : (
+                  <ThemedText type="smallBold" style={styles.title}>
+                    Book ↔ Movie
+                  </ThemedText>
+                )}
+                <ThemedText style={styles.workTitle}>{title}</ThemedText>
+                {movieTitle?.trim() ? (
+                  <ThemedText type="small" themeColor="textSecondary">
+                    Film: {movieTitle}
+                  </ThemedText>
+                ) : null}
+              </View>
+              {resolvedComparison || hasSpecificDifferences ? (
               <>
                 {!hideBaseComparison &&
                 (resolvedComparison?.readFirstIf || resolvedComparison?.watchFirstIf) ? (
@@ -152,13 +185,14 @@ export function AdaptationComparisonDialog({
                         </View>
                         <View style={styles.reasonContent}>
                           {bookCoverUrl ? (
-                            <BookPosterCover
+                            <ComparisonThumbnail
+                              accessibilityLabel={`Enlarge book cover for ${title}`}
+                              face="book"
+                              onEnlarge={
+                                enlargeThumbnails ? () => setPreviewFace('book') : undefined
+                              }
                               title={title}
                               bookCoverUrl={bookCoverUrl}
-                              showBookCover
-                              interactive={false}
-                              showFlipHint={false}
-                              width={48}
                             />
                           ) : null}
                           <ThemedText type="small" style={styles.reasonCopy}>
@@ -177,13 +211,15 @@ export function AdaptationComparisonDialog({
                         </View>
                         <View style={styles.reasonContent}>
                           {moviePosterPath ? (
-                            <BookPosterCover
+                            <ComparisonThumbnail
+                              accessibilityLabel={`Enlarge movie poster for ${movieTitle ?? title}`}
+                              face="movie"
+                              onEnlarge={
+                                enlargeThumbnails ? () => setPreviewFace('movie') : undefined
+                              }
                               title={title}
                               movieTitle={movieTitle}
                               moviePosterPath={moviePosterPath}
-                              interactive={false}
-                              showFlipHint={false}
-                              width={48}
                             />
                           ) : null}
                           <ThemedText type="small" style={styles.reasonCopy}>
@@ -242,24 +278,180 @@ export function AdaptationComparisonDialog({
                   : 'This comparison is not available yet.'}
               </ThemedText>
             )}
-          </ScrollView>
+            </ScrollView>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Close adaptation comparison"
+              onPress={closeComparison}
+              style={styles.close}>
+              <ThemedText type="smallBold" style={styles.title}>
+                Close
+              </ThemedText>
+            </Pressable>
+          </View>
+        </View>
+      </Modal>
+      {enlargeThumbnails && previewFace ? (
+        <ComparisonArtworkPreview
+          author={author}
+          bookCoverPublisher={bookCoverPublisher}
+          bookCoverUrl={bookCoverUrl}
+          director={director}
+          face={previewFace}
+          moviePosterPath={moviePosterPath}
+          movieTitle={movieTitle}
+          movieYear={movieYear}
+          onClose={() => setPreviewFace(null)}
+          publicationYear={publicationYear}
+          title={title}
+        />
+      ) : null}
+    </>
+  );
+}
+
+function ComparisonThumbnail({
+  accessibilityLabel,
+  bookCoverUrl,
+  face,
+  moviePosterPath,
+  movieTitle,
+  onEnlarge,
+  title,
+}: {
+  accessibilityLabel: string;
+  bookCoverUrl?: string | null;
+  face: 'book' | 'movie';
+  moviePosterPath?: string | null;
+  movieTitle?: string;
+  onEnlarge?: () => void;
+  title: string;
+}) {
+  const cover = (
+    <BookPosterCover
+      title={title}
+      bookCoverUrl={bookCoverUrl}
+      movieTitle={movieTitle}
+      moviePosterPath={moviePosterPath}
+      showBookCover={face === 'book'}
+      interactive={false}
+      showFlipHint={false}
+      width={48}
+    />
+  );
+  if (!onEnlarge) return cover;
+  return (
+    <Pressable
+      accessibilityHint="Long press to enlarge the artwork"
+      accessibilityLabel={accessibilityLabel}
+      accessibilityRole="button"
+      delayLongPress={350}
+      onLongPress={() => {
+        void Haptics.selectionAsync().catch((error) =>
+          console.warn('Unable to provide artwork preview haptic feedback', error)
+        );
+        onEnlarge();
+      }}
+      style={({ pressed }) => pressed && styles.comparisonThumbnailPressed}>
+      {cover}
+    </Pressable>
+  );
+}
+
+function ComparisonArtworkPreview({
+  author,
+  bookCoverPublisher,
+  bookCoverUrl,
+  director,
+  face,
+  moviePosterPath,
+  movieTitle,
+  movieYear,
+  onClose,
+  publicationYear,
+  title,
+}: {
+  author?: string;
+  bookCoverPublisher?: string | null;
+  bookCoverUrl?: string | null;
+  director?: string | null;
+  face: 'book' | 'movie';
+  moviePosterPath?: string | null;
+  movieTitle?: string;
+  movieYear?: number | null;
+  onClose: () => void;
+  publicationYear?: number | null;
+  title: string;
+}) {
+  const showsBook = face === 'book';
+  return (
+    <Modal animationType="fade" onRequestClose={onClose} transparent visible>
+      <Pressable
+        accessibilityLabel={`Close artwork preview for ${title}`}
+        accessibilityRole="button"
+        onPress={onClose}
+        style={libraryStyles.libraryArtworkPreviewBackdrop}>
+        <View
+          accessibilityLabel={`Artwork preview for ${title}`}
+          accessibilityViewIsModal
+          style={libraryStyles.libraryArtworkPreviewDialog}
+          testID={`comparison-artwork-preview-${showsBook ? 'book' : 'movie'}`}>
+          <BookPosterCover
+            bookCoverPublisher={bookCoverPublisher}
+            bookCoverUrl={bookCoverUrl}
+            interactive={false}
+            moviePosterPath={moviePosterPath}
+            movieTitle={movieTitle}
+            showAttribution
+            showBookCover={showsBook}
+            showFlipHint={false}
+            title={title}
+            width={ARTWORK_PREVIEW_WIDTH}
+          />
+          <View style={libraryStyles.libraryArtworkPreviewDetails}>
+            <ThemedText type="smallBold" style={libraryStyles.libraryArtworkPreviewMedium}>
+              {showsBook ? 'Book' : 'Movie'}
+            </ThemedText>
+            <ThemedText type="smallBold" style={libraryStyles.libraryArtworkPreviewTitle}>
+              {showsBook ? title : (movieTitle ?? title)}
+            </ThemedText>
+            <ThemedText type="small" style={libraryStyles.libraryArtworkPreviewMetadata}>
+              {(showsBook ? [author, publicationYear] : [director, movieYear])
+                .filter(Boolean)
+                .join(' · ')}
+            </ThemedText>
+          </View>
           <Pressable
+            accessibilityLabel={`Close enlarged artwork for ${title}`}
             accessibilityRole="button"
-            accessibilityLabel="Close adaptation comparison"
             onPress={onClose}
-            style={styles.close}>
-            <ThemedText type="smallBold" style={styles.title}>
+            style={libraryStyles.dialogClose}>
+            <ThemedText type="smallBold" style={libraryStyles.dialogSecondaryText}>
               Close
             </ThemedText>
           </Pressable>
         </View>
-      </View>
+      </Pressable>
     </Modal>
   );
 }
 
 function formatDifferenceCategory(category: string): string {
   return category.toLocaleLowerCase().replace(/^./, (letter) => letter.toLocaleUpperCase());
+}
+
+function ComparisonBalanceIcon() {
+  return (
+    <Svg aria-hidden fill="none" height={18} viewBox="0 0 24 24" width={18}>
+      <Path
+        d="M12 3.5v17M7 20.5h10M4.5 7h15M7 7l-3 6.5a3 3 0 0 0 6 0ZM17 7l-3 6.5a3 3 0 0 0 6 0Z"
+        stroke="#117579"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        strokeWidth={1.8}
+      />
+    </Svg>
+  );
 }
 
 function ComparisonLabelIcon({
@@ -339,6 +531,8 @@ const styles = StyleSheet.create({
   content: { gap: Spacing.three },
   heading: { gap: Spacing.one },
   title: { color: '#173E32' },
+  comparisonTitle: { alignItems: 'center', flexDirection: 'row', gap: Spacing.two },
+  comparisonTitleText: { color: '#117579' },
   workTitle: { color: '#17221D', fontSize: 20, fontWeight: '700', lineHeight: 28 },
   reasons: { gap: Spacing.two },
   comparisonLabelRow: { alignItems: 'center', flexDirection: 'row', gap: Spacing.two },
@@ -357,6 +551,7 @@ const styles = StyleSheet.create({
   reasonLabel: { color: '#173E32' },
   reasonContent: { alignItems: 'flex-start', flexDirection: 'row', gap: Spacing.two },
   reasonCopy: { flex: 1 },
+  comparisonThumbnailPressed: { opacity: 0.72 },
   verdict: {
     borderColor: '#D9DFDB',
     borderRadius: 14,

@@ -24,6 +24,7 @@ import PrivacyPolicyScreen from '@/app/privacy';
 import ContactScreen from '@/app/contact';
 import ImpressumScreen, { ImpressumContent } from '@/app/impressum';
 import ProfileScreen from '@/app/profile';
+import GuideScreen, { GuideContent } from '@/app/guide';
 import { AttributionsContent } from '@/app/attributions';
 import SharedPracticeScreen from '@/app/practice';
 import { CompactBookCard } from '@/components/library-card';
@@ -48,6 +49,7 @@ import { createLibraryStorage } from '@/lib/library-storage';
 import { currentPuzzleDate, type DailyScore } from '@/lib/scores';
 import type { PracticeScore } from '@/lib/practice-scores';
 import { filterFindCandidate } from '@/data/catalogue-discovery';
+import { setFloatingGuideEnabled } from '@/lib/user-guide-preference';
 
 describe('Find filters', () => {
   const candidate: BookCandidate = {
@@ -970,13 +972,15 @@ describe('tab screens', () => {
       StyleSheet.flatten(screen.getByTestId('profile-scroll-view').props.contentContainerStyle)
     ).toMatchObject({ padding: 24, paddingHorizontal: 16 });
     expect(await screen.findByText('Atticus 550')).toBeTruthy();
-    expect(await screen.findByText('00000000-0000-4000-8000-000000000001')).toBeTruthy();
+    expect(screen.queryByText('Supabase user ID')).toBeNull();
+    expect(screen.queryByText('00000000-0000-4000-8000-000000000001')).toBeNull();
     expect(screen.getByText('GUEST')).toBeTruthy();
     expect(screen.getByText('Puzzle total points')).toBeTruthy();
     expect(screen.getByText('Puzzles completed')).toBeTruthy();
     expect(screen.getByText('Day streak')).toBeTruthy();
     expect(screen.getByText('Practice total points')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Contact' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'User guide' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Privacy Policy' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Attributions' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Impressum' })).toBeTruthy();
@@ -984,9 +988,35 @@ describe('tab screens', () => {
       .getAllByRole('button')
       .map((button) => button.props.accessibilityLabel)
       .filter((label) =>
-        ['Contact', 'Privacy Policy', 'Attributions', 'Impressum'].includes(label)
+        ['User guide', 'Contact', 'Privacy Policy', 'Attributions', 'Impressum'].includes(label)
       );
-    expect(linkOrder).toEqual(['Contact', 'Privacy Policy', 'Attributions', 'Impressum']);
+    expect(linkOrder).toEqual([
+      'User guide',
+      'Contact',
+      'Privacy Policy',
+      'Attributions',
+      'Impressum',
+    ]);
+  });
+
+  it('shows a concise user guide with Play, Wall, Library, and Profile guidance', async () => {
+    setFloatingGuideEnabled(false);
+    const onBack = jest.fn();
+    const screen = await render(<GuideContent onBack={onBack} />);
+
+    expect(screen.getByText('User guide')).toBeTruthy();
+    expect(screen.getByLabelText('Play guide section')).toBeTruthy();
+    expect(screen.getByLabelText('Wall guide section')).toBeTruthy();
+    expect(screen.getByLabelText('Library guide section')).toBeTruthy();
+    expect(screen.getByLabelText('Profile and progress guide section')).toBeTruthy();
+    expect(screen.getByText(/five rounds and the Common Thread bonus/)).toBeTruthy();
+    expect(screen.getByText('The draggable ? helper is currently hidden.')).toBeTruthy();
+    await fireEvent.press(screen.getByRole('button', { name: 'Show helper' }));
+    expect(
+      screen.getByText('The draggable ? helper is currently shown on app pages.')
+    ).toBeTruthy();
+    await fireEvent.press(screen.getByRole('button', { name: '← Back' }));
+    expect(onBack).toHaveBeenCalledTimes(1);
   });
 
   it('shows accessible API attributions and provider links on the shared page', async () => {
@@ -1634,6 +1664,7 @@ describe('tab screens', () => {
   });
 
   it.each([
+    ['User guide', GuideScreen],
     ['Contact', ContactScreen],
     ['Privacy Policy', PrivacyPolicyScreen],
     ['Impressum', ImpressumScreen],

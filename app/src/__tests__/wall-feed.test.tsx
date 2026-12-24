@@ -162,7 +162,8 @@ it('shows published comparison parts in the Which first dialog', async () => {
   const screen = await render(<WallCard pair={pair} />);
   await fireEvent.press(screen.getByRole('button', { name: 'Comparison, 1' }));
 
-  expect(screen.getByText('Book ↔ Movie')).toBeTruthy();
+  expect(screen.getByLabelText('Book and Movie comparison')).toBeTruthy();
+  expect(screen.queryByText('Book ↔ Movie')).toBeNull();
   expect(screen.getByText('Read first if…')).toBeTruthy();
   expect(screen.getByText('Read for the richer inner narrative.')).toBeTruthy();
   expect(screen.queryByText('Watch first if…')).toBeNull();
@@ -170,6 +171,55 @@ it('shows published comparison parts in the Which first dialog', async () => {
 
   await fireEvent.press(screen.getByRole('button', { name: 'Close adaptation comparison' }));
   expect(screen.queryByText('Read first if…')).toBeNull();
+});
+
+it('enlarges read-first artwork with book metadata when tapped', async () => {
+  jest.mocked(Haptics.selectionAsync).mockClear();
+  const screen = await render(<WallCard pair={pair} />);
+  await fireEvent.press(screen.getByRole('button', { name: 'Comparison, 1' }));
+  await fireEvent(
+    screen.getByRole('button', { name: 'Enlarge book cover for The Book' }),
+    'longPress'
+  );
+
+  expect(Haptics.selectionAsync).toHaveBeenCalledTimes(1);
+  const preview = screen.getByTestId('comparison-artwork-preview-book');
+  expect(within(preview).getByText('Book')).toBeTruthy();
+  expect(within(preview).getByText('The Book')).toBeTruthy();
+  expect(within(preview).getByText('The Author · 1999')).toBeTruthy();
+  expect(within(preview).getByText('Publisher: The Publisher')).toBeTruthy();
+
+  await fireEvent.press(
+    screen.getByRole('button', { name: 'Close enlarged artwork for The Book' })
+  );
+  expect(screen.queryByTestId('comparison-artwork-preview-book')).toBeNull();
+});
+
+it('enlarges watch-first artwork with movie metadata when tapped', async () => {
+  const watchSnippet = {
+    id: 'watch',
+    type: 'WHY_WATCH' as const,
+    body: 'Watch for the visceral screen treatment.',
+    publishedAt: '2026-12-21T14:00:00+00:00',
+    connectionCategory: null,
+    connectionMode: null,
+    partner: null,
+  };
+  const screen = await render(
+    <WallCard pair={{ ...pair, snippets: [pair.snippets[0]!, watchSnippet] }} />
+  );
+
+  await fireEvent.press(screen.getByRole('button', { name: 'Comparison, 1' }));
+  await fireEvent(
+    screen.getByRole('button', { name: 'Enlarge movie poster for The Movie' }),
+    'longPress'
+  );
+
+  const preview = screen.getByTestId('comparison-artwork-preview-movie');
+  expect(within(preview).getByText('Movie')).toBeTruthy();
+  expect(within(preview).getByText('The Movie')).toBeTruthy();
+  expect(within(preview).getByText('The Director · 2003')).toBeTruthy();
+  expect(within(preview).getByText('Source: TMDB')).toBeTruthy();
 });
 
 it('shows specific differences as published Wall comparison parts', async () => {
@@ -209,6 +259,9 @@ it('lists Common Threads in the Threads popup with partner title styling', async
   await fireEvent.press(screen.getByRole('button', { name: 'Threads, 1' }));
 
   const popup = screen.getByTestId('wall-threads-9780000000001');
+  expect(within(popup).getByLabelText('Threads heading')).toBeTruthy();
+  expect(within(popup).getByText('Threads')).toBeTruthy();
+  expect(within(popup).queryByText('THREADS')).toBeNull();
   expect(within(popup).getByText(/In common with/)).toBeTruthy();
   expect(StyleSheet.flatten(within(popup).getByText('Partner Movie').props.style)).toMatchObject({
     color: '#A84732',
