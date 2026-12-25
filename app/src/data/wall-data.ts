@@ -27,6 +27,9 @@ export type WallSnippet = {
 };
 
 export type WallPair = {
+  id: string;
+  source: 'ADAPTLE' | 'USER';
+  sharedByAlias: string | null;
   book: LibraryBook;
   latestSnippetAt: string;
   snippets: WallSnippet[];
@@ -209,11 +212,25 @@ export function parseWallFeed(value: unknown): WallFeed {
   const pairs = value.pairs.map((candidate): WallPair => {
     if (
       !isRecord(candidate) ||
+      typeof candidate.id !== 'string' ||
+      !candidate.id.trim() ||
+      (candidate.source !== 'ADAPTLE' && candidate.source !== 'USER') ||
       !isTimestamp(candidate.latestSnippetAt) ||
       !Array.isArray(candidate.snippets) ||
-      candidate.snippets.length === 0 ||
       typeof candidate.hasMoreSnippets !== 'boolean'
     ) {
+      throw new Error('Invalid Wall pair response');
+    }
+    let sharedByAlias: string | null = null;
+    if (candidate.source === 'USER') {
+      if (typeof candidate.sharedByAlias !== 'string' || !candidate.sharedByAlias.trim()) {
+        throw new Error('Invalid Wall attribution response');
+      }
+      sharedByAlias = candidate.sharedByAlias;
+    } else if (candidate.sharedByAlias !== null) {
+      throw new Error('Invalid Wall attribution response');
+    }
+    if (candidate.source === 'ADAPTLE' && candidate.snippets.length === 0) {
       throw new Error('Invalid Wall pair response');
     }
     const snippets = candidate.snippets.map(readSnippet);
@@ -223,6 +240,9 @@ export function parseWallFeed(value: unknown): WallFeed {
       }
     }
     return {
+      id: candidate.id,
+      source: candidate.source,
+      sharedByAlias,
       book: readWork(candidate.book),
       latestSnippetAt: candidate.latestSnippetAt,
       snippets,

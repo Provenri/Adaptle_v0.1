@@ -80,6 +80,9 @@ const book: LibraryBook = {
 };
 
 const pair: WallPair = {
+  id: 'adaptle:9780000000001',
+  source: 'ADAPTLE',
+  sharedByAlias: null,
   book,
   latestSnippetAt: '2026-12-21T14:30:00+00:00',
   hasMoreSnippets: false,
@@ -146,6 +149,24 @@ it('shows Premise, Comparison and Threads with counts instead of an inline threa
   expect(screen.queryByText('Read for the richer inner narrative.')).toBeNull();
   expect(screen.queryByText('Directed by the same filmmaker')).toBeNull();
   expect(screen.getAllByText(/Dec 21/)).toHaveLength(1);
+});
+
+it('shows the public alias on a user-shared pair with no editorial snippets', async () => {
+  const sharedPair: WallPair = {
+    ...pair,
+    id: 'user:share-1',
+    source: 'USER',
+    sharedByAlias: 'Watson 314',
+    snippets: [],
+  };
+  const screen = await render(<WallCard pair={sharedPair} />);
+
+  expect(screen.getByText('Shared by Watson 314')).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Premise' })).toBeTruthy();
+  const comparison = screen.getByRole('button', { name: 'Comparison' });
+  const threads = screen.getByRole('button', { name: 'Threads' });
+  expect(comparison.props.accessibilityState.disabled).toBe(true);
+  expect(threads.props.accessibilityState.disabled).toBe(true);
 });
 
 it('opens the premise from the first publication snapshot without another request', async () => {
@@ -417,6 +438,35 @@ it('retains premise data from a Wall publication snapshot', () => {
   expect(feed.pairs[0]?.book.premiseAvailable).toBe(true);
 });
 
+it('preserves separate user shares for the same Wall pair', () => {
+  const feed = parseWallFeed({
+    slotStart: pair.latestSnippetAt,
+    serverTime: '2026-12-21T15:00:00+00:00',
+    pairs: [
+      {
+        ...pair,
+        id: 'user:share-new',
+        source: 'USER',
+        sharedByAlias: 'Watson 314',
+        latestSnippetAt: '2026-12-21T15:00:00+00:00',
+        snippets: [],
+      },
+      {
+        ...pair,
+        id: 'user:share-old',
+        source: 'USER',
+        sharedByAlias: 'Darcy 271',
+        latestSnippetAt: '2026-12-21T14:45:00+00:00',
+        snippets: [],
+      },
+    ],
+  });
+
+  expect(feed.pairs.map((item) => item.id)).toEqual(['user:share-new', 'user:share-old']);
+  expect(feed.pairs.map((item) => item.book.isbn13)).toEqual([book.isbn13, book.isbn13]);
+  expect(feed.pairs.map((item) => item.sharedByAlias)).toEqual(['Watson 314', 'Darcy 271']);
+});
+
 it('keeps a stale feed visible and offers retry', async () => {
   const refetch = jest.fn().mockResolvedValue(undefined);
   mockUseWallFeed.mockReturnValue({
@@ -473,10 +523,10 @@ it('shows only Search in the Wall header', async () => {
 
   expect(screen.getByRole('button', { name: 'Search adaptations' })).toBeTruthy();
   expect(screen.queryByRole('button', { name: 'Surprise me' })).toBeNull();
-  expect(screen.getByTestId('wall-card-9780000000001')).toBeTruthy();
+  expect(screen.getByTestId('wall-card-adaptle:9780000000001')).toBeTruthy();
 });
 
-it('searches the full catalogue without replacing the Wall feed', async () => {
+it('shows all catalogue matches without replacing the Wall feed', async () => {
   const candidate = {
     isbn13: book.isbn13,
     title: book.title,
@@ -497,7 +547,15 @@ it('searches the full catalogue without replacing the Wall feed', async () => {
     director: book.director,
     moviePosterPath: book.moviePosterPath ?? null,
   };
-  jest.mocked(supabaseModule.searchBookCatalog).mockResolvedValueOnce([candidate]);
+  const secondCandidate = {
+    ...candidate,
+    isbn13: '9780000000002',
+    title: 'The Other Book',
+    movieTitle: 'The Other Book Movie',
+  };
+  jest
+    .mocked(supabaseModule.searchBookCatalog)
+    .mockResolvedValueOnce([candidate, secondCandidate]);
   mockUseWallFeed.mockReturnValue({
     data: { slotStart: pair.latestSnippetAt, serverTime: pair.latestSnippetAt, pairs: [pair] },
     error: null,
@@ -511,8 +569,10 @@ it('searches the full catalogue without replacing the Wall feed', async () => {
   await fireEvent(screen.getByLabelText('Search book catalog'), 'submitEditing');
 
   expect(await screen.findByTestId('wall-search-result-9780000000001')).toBeTruthy();
-  expect(screen.getByTestId('wall-card-9780000000001')).toBeTruthy();
+  expect(screen.getByTestId('wall-search-result-9780000000002')).toBeTruthy();
+  expect(screen.getByTestId('wall-card-adaptle:9780000000001')).toBeTruthy();
   await fireEvent.press(screen.getByRole('button', { name: 'Clear and close catalogue search' }));
   expect(screen.queryByTestId('wall-search-result-9780000000001')).toBeNull();
-  expect(screen.getByTestId('wall-card-9780000000001')).toBeTruthy();
+  expect(screen.queryByTestId('wall-search-result-9780000000002')).toBeNull();
+  expect(screen.getByTestId('wall-card-adaptle:9780000000001')).toBeTruthy();
 });

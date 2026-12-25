@@ -1,7 +1,17 @@
 import * as Haptics from 'expo-haptics';
+import { useQueryClient } from '@tanstack/react-query';
 import { usePathname } from 'expo-router';
 import { memo, useCallback, useMemo, useState } from 'react';
-import { Animated, FlatList, Modal, PanResponder, Pressable, TextInput, View } from 'react-native';
+import {
+  Alert,
+  Animated,
+  FlatList,
+  Modal,
+  PanResponder,
+  Pressable,
+  TextInput,
+  View,
+} from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Svg, { Path, Rect } from 'react-native-svg';
 
@@ -20,7 +30,9 @@ import { hasPlayableAdaptation, type BookCandidate, type LibraryBook } from '@/d
 import { useLibraryData } from '@/providers/app-data-provider';
 import { AdaptationPractice } from '@/components/adaptation-practice';
 import { CommonThreadDialog } from '@/components/common-thread-dialog';
-import type { CommonThreadMode } from '@/lib/supabase';
+import { getGuestIdentity } from '@/lib/guest-identity';
+import { wallFeedKey } from '@/lib/query-client';
+import { shareWallPair, type CommonThreadMode } from '@/lib/supabase';
 
 type LibraryFilter = 'ALL' | 'UNRATED' | 'BOOK' | 'MOVIE';
 const LIBRARY_BATCH_SIZE = 12;
@@ -38,6 +50,7 @@ const LibraryContent = memo(
     library: ReturnType<typeof useLibraryData>;
     active: boolean;
   }) {
+    const queryClient = useQueryClient();
     const [filter, setFilter] = useState<LibraryFilter>('ALL');
     const [recommendationIsbn, setRecommendationIsbn] = useState<string | null>(null);
     const [query, setQuery] = useState('');
@@ -52,6 +65,51 @@ const LibraryContent = memo(
     const openCommonThread = useCallback((book: LibraryBook, initialMode: CommonThreadMode) => {
       setCommonThread({ book, initialMode });
     }, []);
+    const shareBookToWall = useCallback(
+      (book: LibraryBook) => {
+        void (async () => {
+          try {
+            const identity = await getGuestIdentity();
+            if (!identity) throw new Error('Guest profile is unavailable.');
+            Alert.alert(
+              'Share to the Wall?',
+              `Publish this book-and-movie pair to the public Wall as ${identity.alias}?`,
+              [
+                { text: 'Cancel', style: 'cancel' },
+                {
+                  text: 'Share',
+                  onPress: () => {
+                    void (async () => {
+                      try {
+                        const result = await shareWallPair(book.isbn13, identity.alias);
+                        await queryClient.invalidateQueries({ queryKey: wallFeedKey });
+                        Alert.alert(
+                          result.alreadyShared ? 'Already on the Wall' : 'Shared to the Wall',
+                          result.alreadyShared
+                            ? `You already shared this pair as ${result.sharedAlias}.`
+                            : `Your pair is now visible as ${result.sharedAlias}.`
+                        );
+                      } catch (error) {
+                        Alert.alert(
+                          'Unable to share',
+                          error instanceof Error ? error.message : 'Please try again.'
+                        );
+                      }
+                    })();
+                  },
+                },
+              ]
+            );
+          } catch (error) {
+            Alert.alert(
+              'Unable to share',
+              error instanceof Error ? error.message : 'Please try again.'
+            );
+          }
+        })();
+      },
+      [queryClient]
+    );
     const [practiceBook, setPracticeBook] = useState<{
       isbn13: string;
       title: string;
@@ -154,6 +212,7 @@ const LibraryContent = memo(
                     onRemove={removeBook}
                     onPractice={openPractice}
                     onCommonThread={openCommonThread}
+                    onShare={shareBookToWall}
                   />
                 ))}
               </View>
@@ -400,6 +459,7 @@ const LibraryShelfItem = memo(function LibraryShelfItem({
   onRemove,
   onPractice,
   onCommonThread,
+  onShare,
 }: {
   book: LibraryBook;
   viewMode: 'grid' | 'list';
@@ -409,6 +469,7 @@ const LibraryShelfItem = memo(function LibraryShelfItem({
   onRemove: (isbn13: string) => void;
   onPractice: (book: LibraryBook) => void;
   onCommonThread: (book: LibraryBook, initialMode: CommonThreadMode) => void;
+  onShare: (book: LibraryBook) => void;
 }) {
   const practice = hasPlayableAdaptation(book) ? () => onPractice(book) : undefined;
   return viewMode === 'grid' ? (
@@ -419,6 +480,7 @@ const LibraryShelfItem = memo(function LibraryShelfItem({
         enableArtworkPreview
         commonThread
         onCommonThread={(initialMode) => onCommonThread(book, initialMode)}
+        onShare={canShareBookToWall(book) ? () => onShare(book) : undefined}
         listMenuOpen={listMenuOpen}
         onListMenuOpenChange={(open) => onListMenuOpenChange(book.isbn13, open)}
         premiseAvailable={Boolean(book.storyPremise?.trim() || hasPlayableAdaptation(book))}
@@ -435,6 +497,7 @@ const LibraryShelfItem = memo(function LibraryShelfItem({
       onRemove={() => confirmLibraryBookRemoval(book, () => onRemove(book.isbn13))}
       onPractice={practice}
       onCommonThread={(initialMode) => onCommonThread(book, initialMode)}
+      onShare={canShareBookToWall(book) ? () => onShare(book) : undefined}
     />
   );
 });
@@ -447,6 +510,7 @@ function LibraryBookCard({
   listMenuOpen,
   onListMenuOpenChange,
   onCommonThread,
+  onShare,
 }: {
   book: LibraryBook;
   onRecommend: () => void;
@@ -455,6 +519,7 @@ function LibraryBookCard({
   listMenuOpen: boolean;
   onListMenuOpenChange: (open: boolean) => void;
   onCommonThread: (initialMode: CommonThreadMode) => void;
+  onShare?: () => void;
 }) {
   const [translateX] = useState(() => new Animated.Value(0));
   const panResponder = useMemo(
@@ -509,6 +574,7 @@ function LibraryBookCard({
             premiseAvailable={Boolean(book.storyPremise?.trim() || hasPlayableAdaptation(book))}
             commonThread
             onCommonThread={onCommonThread}
+            onShare={onShare}
             onRecommend={onRecommend}
             onPractice={onPractice}
             listOverflow
@@ -521,6 +587,29 @@ function LibraryBookCard({
         </Animated.View>
       </View>
     </View>
+  );
+}
+
+export function canShareBookToWall(
+  book: Pick<
+    LibraryBook,
+    | 'publicationYear'
+    | 'bookCoverUrl'
+    | 'tmdbId'
+    | 'movieYear'
+    | 'director'
+    | 'moviePosterPath'
+    | 'storyPremise'
+  >
+): boolean {
+  return Boolean(
+    book.publicationYear &&
+    book.bookCoverUrl &&
+    book.tmdbId &&
+    book.movieYear &&
+    book.director?.trim() &&
+    book.moviePosterPath &&
+    book.storyPremise?.trim()
   );
 }
 

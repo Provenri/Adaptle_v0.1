@@ -64,7 +64,7 @@ export default function WallScreen() {
           contentContainerStyle={styles.content}
           data={feed?.pairs ?? []}
           initialNumToRender={5}
-          keyExtractor={(pair) => pair.book.isbn13}
+          keyExtractor={(pair) => pair.id}
           maxToRenderPerBatch={4}
           refreshControl={
             <RefreshControl
@@ -342,11 +342,21 @@ export function WallCard({ library, pair }: { library?: WallLibrary; pair: WallP
   const close = () => setOpenPanel(null);
 
   return (
-    <View style={styles.card} testID={`wall-card-${pair.book.isbn13}`}>
+    <View style={styles.card} testID={`wall-card-${pair.id}`}>
       <View style={styles.cardHeader}>
-        <ThemedText numberOfLines={1} type="smallBold" style={styles.cardEyebrow}>
-          {formatPublishedAt(pair.latestSnippetAt)}
-        </ThemedText>
+        <View style={styles.cardAttribution}>
+          {pair.source === 'USER' ? (
+            <ThemedText numberOfLines={1} type="smallBold" style={styles.cardEyebrow}>
+              Shared by {pair.sharedByAlias}
+            </ThemedText>
+          ) : null}
+          <ThemedText
+            numberOfLines={1}
+            type={pair.source === 'USER' ? 'small' : 'smallBold'}
+            style={pair.source === 'USER' ? styles.cardTimestamp : styles.cardEyebrow}>
+            {formatPublishedAt(pair.latestSnippetAt)}
+          </ThemedText>
+        </View>
         <View style={styles.cardHeaderActions}>
           {library ? <WallLibraryAction compact library={library} work={pair.book} /> : null}
         </View>
@@ -842,7 +852,9 @@ const styles = StyleSheet.create({
     gap: Spacing.two,
     minHeight: 32,
   },
+  cardAttribution: { flex: 1, gap: 0 },
   cardEyebrow: { color: '#117579', flex: 1 },
+  cardTimestamp: { color: '#60646C', fontSize: 12, lineHeight: 16 },
   cardHeaderActions: { alignItems: 'flex-end', flex: 1 },
   wallLibraryAction: {
     alignItems: 'center',

@@ -1721,6 +1721,7 @@ describe('compact recommendation heart', () => {
 
   it('opens one list overflow menu with Play and Which first? actions', async () => {
     const onPlay = jest.fn();
+    const onShare = jest.fn();
     function Harness() {
       const [openIsbn, setOpenIsbn] = useState<string | null>(null);
       return (
@@ -1756,6 +1757,7 @@ describe('compact recommendation heart', () => {
             premiseAvailable
             onPractice={onPlay}
             onRecommend={jest.fn()}
+            onShare={onShare}
           />
           <CompactBookCard
             listOverflow
@@ -1776,6 +1778,7 @@ describe('compact recommendation heart', () => {
     expect(screen.getByRole('button', { name: 'Premise for One' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Play One' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Which first? One' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Share One to Wall' })).toBeTruthy();
 
     await fireEvent.press(screen.getByLabelText('Close actions for One'));
     expect(screen.queryByRole('button', { name: 'Play One' })).toBeNull();
@@ -1794,6 +1797,9 @@ describe('compact recommendation heart', () => {
     await fireEvent.press(screen.getByRole('button', { name: 'Play One' }));
     expect(onPlay).toHaveBeenCalledTimes(1);
     expect(screen.queryByRole('button', { name: 'Play One' })).toBeNull();
+    await fireEvent.press(screen.getByRole('button', { name: 'More actions for One' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Share One to Wall' }));
+    expect(onShare).toHaveBeenCalledTimes(1);
     await fireEvent.press(screen.getByRole('button', { name: 'More actions for One' }));
     await fireEvent.press(screen.getByRole('button', { name: 'Which first? One' }));
     expect(screen.getByLabelText('Book and Movie comparison')).toBeTruthy();

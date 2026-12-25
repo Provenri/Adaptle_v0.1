@@ -660,6 +660,43 @@ export async function fetchWallFeed(
   return parseWallFeed(data);
 }
 
+export type WallShareResult = {
+  shareId: string;
+  sharedAt: string;
+  sharedAlias: string;
+  alreadyShared: boolean;
+};
+
+export async function shareWallPair(isbn13: string, alias: string): Promise<WallShareResult> {
+  const supabase = getSupabaseClient();
+  if (!supabase) throw new Error('Supabase is not configured');
+  await initializeAnonymousSession();
+  const { data, error } = await supabase.rpc('share_wall_pair', {
+    p_isbn13: isbn13,
+    p_alias: alias,
+  });
+  if (error) throw error;
+  if (
+    !data ||
+    typeof data !== 'object' ||
+    typeof data.shareId !== 'string' ||
+    !data.shareId ||
+    typeof data.sharedAt !== 'string' ||
+    !Number.isFinite(Date.parse(data.sharedAt)) ||
+    typeof data.sharedAlias !== 'string' ||
+    !data.sharedAlias.trim() ||
+    typeof data.alreadyShared !== 'boolean'
+  ) {
+    throw new Error('Invalid Wall share response.');
+  }
+  return {
+    shareId: data.shareId,
+    sharedAt: data.sharedAt,
+    sharedAlias: data.sharedAlias,
+    alreadyShared: data.alreadyShared,
+  };
+}
+
 export type CommonThreadMode = 'BOOK' | 'MOVIE';
 
 export type CommonThreadConnection = {

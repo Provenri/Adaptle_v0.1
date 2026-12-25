@@ -91,7 +91,7 @@ export default function ProfileScreen() {
               style={styles.statLabel}>
               {identityError
                 ? 'Guest identity is unavailable.'
-                : 'Your book-inspired alias stays on this device.'}
+                : 'Your alias is used publicly only when you share a pair to the Wall.'}
             </ThemedText>
             <View style={styles.statsRow}>
               <View style={styles.stat}>
@@ -143,7 +143,7 @@ export default function ProfileScreen() {
                   Change your alias
                 </ThemedText>
                 <ThemedText type="small" themeColor="textSecondary" style={styles.centered}>
-                  This name stays on this device and can be changed anytime.
+                  This alias becomes public if you share a Library pair to the Wall.
                 </ThemedText>
                 <TextInput
                   accessibilityLabel="Guest alias"

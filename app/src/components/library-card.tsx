@@ -164,6 +164,7 @@ export function CompactBookCard({
   enableArtworkPreview = false,
   commonThread = false,
   onCommonThread,
+  onShare,
 }: {
   book: Pick<
     LibraryBook,
@@ -198,6 +199,7 @@ export function CompactBookCard({
   enableArtworkPreview?: boolean;
   commonThread?: boolean;
   onCommonThread?: (initialMode: CommonThreadMode) => void;
+  onShare?: () => void;
 }) {
   const [premiseOpen, setPremiseOpen] = useState(false);
   const [commonThreadOpen, setCommonThreadOpen] = useState(false);
@@ -246,7 +248,7 @@ export function CompactBookCard({
     });
     menuButtonRef.current?.measureInWindow((x, y, width, height) => {
       const menuWidth = 176;
-      const menuHeight = showCommonThread ? 186 : 140;
+      const menuHeight = (3 + Number(showCommonThread) + Number(Boolean(onShare))) * 46;
       setMenuAnchor({
         left: Math.max(
           Spacing.three,
@@ -299,11 +301,7 @@ export function CompactBookCard({
         ref={menuButtonRef}
         accessibilityRole="button"
         accessibilityLabel={`More actions for ${book.title}`}
-        accessibilityHint={
-          showCommonThread
-            ? 'Open Premise, Play, Which first?, and Threads actions'
-            : 'Open Premise, Play, and Which first? actions'
-        }
+        accessibilityHint={`Open Premise, Play, and Which first?${showCommonThread ? ', Threads' : ''}${onShare ? ', and Share to Wall' : ''} actions`}
         accessibilityState={{ expanded: actionMenuOpen }}
         hitSlop={layout === 'grid' ? 8 : 4}
         onPress={() => {
@@ -533,7 +531,7 @@ export function CompactBookCard({
                   }}
                   style={({ pressed }) => [
                     styles.libraryActionMenuRow,
-                    !showCommonThread && styles.libraryActionMenuLastRow,
+                    !showCommonThread && !onShare && styles.libraryActionMenuLastRow,
                     !canViewComparison && styles.disabledControl,
                     pressed && styles.pressed,
                   ]}>
@@ -558,12 +556,34 @@ export function CompactBookCard({
                     }}
                     style={({ pressed }) => [
                       styles.libraryActionMenuRow,
-                      styles.libraryActionMenuLastRow,
+                      !onShare && styles.libraryActionMenuLastRow,
                       pressed && styles.pressed,
                     ]}>
                     <LibraryIcon name="thread" color={actionIconColor} size={20} />
                     <ThemedText type="smallBold" style={styles.libraryActionMenuText}>
                       Threads
+                    </ThemedText>
+                  </Pressable>
+                ) : null}
+                {onShare ? (
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={`Share ${book.title} to Wall`}
+                    onPress={() => {
+                      setActionMenuOpen(false);
+                      void Haptics.selectionAsync().catch((error) =>
+                        console.warn('Unable to provide Wall share haptic feedback', error)
+                      );
+                      onShare();
+                    }}
+                    style={({ pressed }) => [
+                      styles.libraryActionMenuRow,
+                      styles.libraryActionMenuLastRow,
+                      pressed && styles.pressed,
+                    ]}>
+                    <LibraryIcon name="share" color={actionIconColor} size={20} />
+                    <ThemedText type="smallBold" style={styles.libraryActionMenuText}>
+                      Share to Wall
                     </ThemedText>
                   </Pressable>
                 ) : null}
@@ -677,7 +697,7 @@ function LibraryIcon({
   color,
   size = 20,
 }: {
-  name: 'book' | 'bookmark' | 'heart' | 'heart-outline' | 'more' | 'play' | 'thread';
+  name: 'book' | 'bookmark' | 'heart' | 'heart-outline' | 'more' | 'play' | 'share' | 'thread';
   color: string;
   size?: number;
 }) {
@@ -719,6 +739,13 @@ function LibraryIcon({
           <Circle cx={12} cy={5} r={1.7} fill={color} />
           <Circle cx={12} cy={12} r={1.7} fill={color} />
           <Circle cx={12} cy={19} r={1.7} fill={color} />
+        </>
+      ) : name === 'share' ? (
+        <>
+          <Circle cx={5} cy={12} r={2.2} fill="none" stroke={color} strokeWidth={1.8} />
+          <Circle cx={18} cy={5} r={2.2} fill="none" stroke={color} strokeWidth={1.8} />
+          <Circle cx={18} cy={19} r={2.2} fill="none" stroke={color} strokeWidth={1.8} />
+          <Path d="m7 11 9-5M7 13l9 5" fill="none" stroke={color} strokeWidth={1.8} />
         </>
       ) : (
         <Polygon

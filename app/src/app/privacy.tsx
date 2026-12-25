@@ -125,11 +125,14 @@ export function PrivacyPolicyContent({ onBack }: { onBack: () => void }) {
               selections are not synchronized to Supabase.
             </PolicyText>
             <PolicyText>
-              <PolicyStrong>Sharing.</PolicyStrong> If you choose to share a practice challenge, its
-              link includes the book&apos;s ISBN and may include its title, author, and TMDB ID.
-              Sharing a daily score can include the date, score, round results, streak, and number
-              of books saved. Recipients and the services you use to share can see the shared
-              content.
+              <PolicyStrong>Sharing.</PolicyStrong> If you share a saved book-and-movie pair to the
+              Wall, Adaptle publicly stores and displays the catalogue ISBN, pair snapshot, your
+              guest alias as it was written at that time, and the share time. The anonymous user ID
+              is retained internally to enforce one share per pair and is not shown on the card. If
+              you choose to share a practice challenge, its link includes the book&apos;s ISBN and
+              may include its title, author, and TMDB ID. Sharing a daily score can include the
+              date, score, round results, streak, and number of books saved. Recipients and the
+              services you use to share can see the shared content.
             </PolicyText>
           </PolicySection>
 
@@ -139,7 +142,8 @@ export function PrivacyPolicyContent({ onBack }: { onBack: () => void }) {
               sessions, load daily puzzles, save and synchronize your shelf, recommendations, and
               scores, calculate streaks, search catalogue adaptations, retrieve factual movie
               information and artwork, maintain service reliability, and respond to support or
-              privacy requests.
+              privacy requests. If you choose to share a Library pair, we use your guest alias to
+              attribute its public Wall card.
             </PolicyText>
             <PolicyText>
               Popular on Adaptle uses counts of distinct users who saved a book to their libraries.
