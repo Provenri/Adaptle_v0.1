@@ -128,13 +128,14 @@ export function PrivacyPolicyContent({ onBack }: { onBack: () => void }) {
               <PolicyStrong>Sharing.</PolicyStrong> If you share a saved book-and-movie pair to the
               Wall, Adaptle publicly stores the catalogue ISBN, pair snapshot, your guest alias as
               it was written at that time, and the share time. One canonical pair card displays the
-              aliases of all users who shared it alongside Adaptle&apos;s published comparison and
-              Common Thread content. The anonymous user ID is retained internally to enforce one
-              share per pair and is not shown on the card. If you choose to share a practice
-              challenge, its link includes the book&apos;s ISBN and may include its title, author,
-              and TMDB ID. Sharing a daily score can include the date, score, round results, streak,
-              and number of books saved. Recipients and the services you use to share can see the
-              shared content.
+              aliases of all users who shared it. Before Adaptle publishes that pair, the card uses
+              a frozen reviewed Comparison and Common Thread snapshot; after publication, the
+              canonical card shows Adaptle&apos;s published cycle instead. The anonymous user ID is
+              retained internally to enforce one share per pair and is not shown on the card. If you
+              choose to share a practice challenge, its link includes the book&apos;s ISBN and may
+              include its title, author, and TMDB ID. Sharing a daily score can include the date,
+              score, round results, streak, and number of books saved. Recipients and the services
+              you use to share can see the shared content.
             </PolicyText>
           </PolicySection>
 

@@ -26,6 +26,16 @@ values (
   'scifi_teal', 'https://example.invalid/shared-wall-partner.jpg', 'Partner publisher',
   999992, 'Shared Wall partner movie', 1999, 'Partner director',
   '/shared-wall-partner-movie.jpg', 'A complete premise for the shared partner.'
+), (
+  '9799990000003', 'User-only Wall book', 'Wall author', 2005, 'Drama',
+  'literary_terracotta', 'https://example.invalid/user-only-wall-book.jpg', 'Wall publisher',
+  999993, 'User-only Wall movie', 2006, 'Wall director',
+  '/user-only-wall-movie.jpg', 'A complete premise for the user-only shared pair.'
+), (
+  '9799990000004', 'Legacy incomplete Wall book', 'Wall author', 2007, 'Drama',
+  'literary_terracotta', 'https://example.invalid/legacy-wall-book.jpg', 'Wall publisher',
+  999994, 'Legacy incomplete Wall movie', 2008, 'Wall director',
+  '/legacy-wall-movie.jpg', 'A complete premise without reviewed discovery content.'
 );
 
 insert into public.adaptation_comparisons (
@@ -36,6 +46,11 @@ values (
   '9799990000001', 'REMIX', 'Different paths', 'EITHER', 'Read for the interior story.',
   'Watch for the visual treatment.', 'The same premise becomes a different journey.',
   'APPROVED', now()
+), (
+  '9799990000003', 'REMIX', 'Distinct paths', 'EITHER',
+  'Read the unpublished pair for its interior story.',
+  'Watch the unpublished pair for its visual treatment.',
+  'The unpublished pair becomes a different screen journey.', 'APPROVED', now()
 );
 
 insert into public.adaptation_differences (
@@ -51,6 +66,9 @@ insert into public.book_connections (
 values (
   '9799990000001', 'MOVIE', 1, '9799990000002', 'The Director',
   'The films share an inventive visual language.'
+), (
+  '9799990000003', 'MOVIE', 1, '9799990000002', 'The Director',
+  'The user-only film shares a visual language with its partner.'
 );
 
 insert into public.wall_snippets (
@@ -83,7 +101,36 @@ values
 insert into public.user_library (user_id, isbn13)
 values
   ('00000000-0000-4000-8000-000000000041', '9799990000001'),
+  ('00000000-0000-4000-8000-000000000041', '9799990000003'),
   ('00000000-0000-4000-8000-000000000042', '9799990000001');
+
+insert into public.user_wall_shares (
+  user_id, isbn13, shared_alias, pair_snapshot, shared_at
+)
+select
+  '00000000-0000-4000-8000-000000000041',
+  item.isbn13,
+  'Legacy Reader',
+  jsonb_build_object(
+    'isbn13', item.isbn13,
+    'title', item.book_title,
+    'author', item.author,
+    'publicationYear', item.publication_year,
+    'genre', item.genre,
+    'coverTheme', item.cover_theme,
+    'bookCoverUrl', item.book_cover_url,
+    'bookCoverPublisher', item.book_cover_publisher,
+    'tmdbId', item.tmdb_id,
+    'movieTitle', item.movie_title,
+    'movieYear', item.release_year,
+    'director', item.director,
+    'moviePosterPath', item.movie_poster_path,
+    'storyPremise', item.story_premise,
+    'premiseAvailable', true
+  ),
+  now()
+from public.catalog_items as item
+where item.isbn13 = '9799990000004';
 
 set local role authenticated;
 select set_config('request.jwt.claim.sub', '00000000-0000-4000-8000-000000000041', true);
@@ -112,9 +159,21 @@ begin
   if public.share_wall_pair('9799990000001', 'New Alias')->>'sharedAlias' <> 'Watson 314' then
     raise exception 'Existing shares must retain their alias snapshot';
   end if;
+  if public.share_wall_pair('9799990000003', 'Watson 314')->>'alreadyShared' = 'true' then
+    raise exception 'The user-only pair should be a first share';
+  end if;
 end;
 $$;
 
+reset role;
+
+create or replace function public.current_wall_slot()
+returns timestamptz
+language sql
+stable
+as $$ select timestamptz '2000-01-01 00:00:00+00' $$;
+
+set local role authenticated;
 select set_config('request.jwt.claim.sub', '00000000-0000-4000-8000-000000000042', true);
 
 do $$
@@ -153,6 +212,28 @@ begin
       and snippet -> 'partner' ->> 'isbn13' = '9799990000002'
   ) then
     raise exception 'User shares must include reviewed Common Threads';
+  end if;
+  if not exists (
+    select 1
+    from jsonb_array_elements(feed -> 'pairs') as pair
+    where pair ->> 'source' = 'USER'
+      and pair -> 'book' ->> 'isbn13' = '9799990000003'
+      and pair -> 'sharedByAliases' ? 'Watson 314'
+      and jsonb_array_length(pair -> 'snippets') = 2
+      and exists (
+        select 1
+        from jsonb_array_elements(pair -> 'snippets') as snippet
+        where snippet ->> 'type' = 'COMMON_THREAD'
+      )
+  ) then
+    raise exception 'A user-only pair must receive a Comparison and Common Thread intro bundle';
+  end if;
+  if exists (
+    select 1
+    from jsonb_array_elements(feed -> 'pairs') as pair
+    where pair -> 'book' ->> 'isbn13' = '9799990000004'
+  ) then
+    raise exception 'A legacy user-only share without reviewed content must stay hidden';
   end if;
 end;
 $$;
