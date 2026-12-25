@@ -29,7 +29,7 @@ export type WallSnippet = {
 export type WallPair = {
   id: string;
   source: 'ADAPTLE' | 'USER';
-  sharedByAlias: string | null;
+  sharedByAliases: string[];
   book: LibraryBook;
   latestSnippetAt: string;
   snippets: WallSnippet[];
@@ -74,6 +74,12 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 function isTimestamp(value: unknown): value is string {
   return typeof value === 'string' && Number.isFinite(Date.parse(value));
+}
+
+function isStringArray(value: unknown): value is string[] {
+  return (
+    Array.isArray(value) && value.every((item) => typeof item === 'string' && Boolean(item.trim()))
+  );
 }
 
 function readWork(value: unknown): LibraryBook {
@@ -221,17 +227,11 @@ export function parseWallFeed(value: unknown): WallFeed {
     ) {
       throw new Error('Invalid Wall pair response');
     }
-    let sharedByAlias: string | null = null;
-    if (candidate.source === 'USER') {
-      if (typeof candidate.sharedByAlias !== 'string' || !candidate.sharedByAlias.trim()) {
-        throw new Error('Invalid Wall attribution response');
-      }
-      sharedByAlias = candidate.sharedByAlias;
-    } else if (candidate.sharedByAlias !== null) {
+    if (!isStringArray(candidate.sharedByAliases)) {
       throw new Error('Invalid Wall attribution response');
     }
-    if (candidate.source === 'ADAPTLE' && candidate.snippets.length === 0) {
-      throw new Error('Invalid Wall pair response');
+    if (candidate.source === 'USER' && candidate.sharedByAliases.length === 0) {
+      throw new Error('Invalid Wall attribution response');
     }
     const snippets = candidate.snippets.map(readSnippet);
     for (let index = 1; index < snippets.length; index += 1) {
@@ -242,7 +242,7 @@ export function parseWallFeed(value: unknown): WallFeed {
     return {
       id: candidate.id,
       source: candidate.source,
-      sharedByAlias,
+      sharedByAliases: candidate.sharedByAliases,
       book: readWork(candidate.book),
       latestSnippetAt: candidate.latestSnippetAt,
       snippets,

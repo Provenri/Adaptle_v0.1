@@ -345,15 +345,15 @@ export function WallCard({ library, pair }: { library?: WallLibrary; pair: WallP
     <View style={styles.card} testID={`wall-card-${pair.id}`}>
       <View style={styles.cardHeader}>
         <View style={styles.cardAttribution}>
-          {pair.source === 'USER' ? (
+          {pair.sharedByAliases.length > 0 ? (
             <ThemedText numberOfLines={1} type="smallBold" style={styles.cardEyebrow}>
-              Shared by {pair.sharedByAlias}
+              Shared by {pair.sharedByAliases.join(', ')}
             </ThemedText>
           ) : null}
           <ThemedText
             numberOfLines={1}
-            type={pair.source === 'USER' ? 'small' : 'smallBold'}
-            style={pair.source === 'USER' ? styles.cardTimestamp : styles.cardEyebrow}>
+            type={pair.sharedByAliases.length > 0 ? 'small' : 'smallBold'}
+            style={pair.sharedByAliases.length > 0 ? styles.cardTimestamp : styles.cardEyebrow}>
             {formatPublishedAt(pair.latestSnippetAt)}
           </ThemedText>
         </View>

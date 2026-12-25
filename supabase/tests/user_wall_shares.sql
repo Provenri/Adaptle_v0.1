@@ -53,6 +53,27 @@ values (
   'The films share an inventive visual language.'
 );
 
+insert into public.wall_snippets (
+  slot_start, isbn13, snippet_type, snippet_body, connection_category,
+  connection_mode, pair_snapshot, partner_snapshot, published_at
+)
+select
+  case candidate.snippet_type
+    when 'WHY_READ' then timestamptz '2000-01-01 00:00:00+00'
+    else timestamptz '2000-01-01 00:30:00+00'
+  end,
+  candidate.isbn13,
+  candidate.snippet_type,
+  candidate.snippet_body,
+  candidate.connection_category,
+  candidate.connection_mode,
+  candidate.pair_snapshot,
+  candidate.partner_snapshot,
+  timestamptz '2000-01-01 00:00:00+00'
+from public.wall_snippet_candidates() as candidate
+where candidate.isbn13 = '9799990000001'
+  and candidate.snippet_type in ('WHY_READ', 'COMMON_THREAD');
+
 insert into auth.users (id)
 values
   ('00000000-0000-4000-8000-000000000041'),
@@ -106,28 +127,28 @@ begin
   select count(*)
   into user_pairs
   from jsonb_array_elements(feed -> 'pairs') as pair
-  where pair ->> 'source' = 'USER'
-    and pair -> 'book' ->> 'isbn13' = '9799990000001';
+  where pair -> 'book' ->> 'isbn13' = '9799990000001';
 
-  if user_pairs <> 2 then
-    raise exception 'Another guest must be able to share an already shared pair';
+  if user_pairs <> 1 then
+    raise exception 'Editorial and user activity must render one canonical pair card';
   end if;
   if not exists (
     select 1
     from jsonb_array_elements(feed -> 'pairs') as pair
-    where pair ->> 'source' = 'USER'
-      and pair ->> 'sharedByAlias' = 'Darcy 271'
+    where pair ->> 'source' = 'ADAPTLE'
+      and pair -> 'sharedByAliases' ? 'Darcy 271'
+      and pair -> 'sharedByAliases' ? 'Watson 314'
       and pair -> 'book' ->> 'movieTitle' = 'Shared Wall movie'
-      and jsonb_array_length(pair -> 'snippets') = 5
+      and jsonb_array_length(pair -> 'snippets') = 2
   ) then
-    raise exception 'User shares must expose alias, catalogue, and reviewed discovery snapshots';
+    raise exception 'Canonical cards must aggregate aliases and use the published snippet set';
   end if;
   if not exists (
     select 1
     from jsonb_array_elements(feed -> 'pairs') as pair
     cross join lateral jsonb_array_elements(pair -> 'snippets') as snippet
-    where pair ->> 'source' = 'USER'
-      and pair ->> 'sharedByAlias' = 'Darcy 271'
+    where pair ->> 'source' = 'ADAPTLE'
+      and pair -> 'sharedByAliases' ? 'Darcy 271'
       and snippet ->> 'type' = 'COMMON_THREAD'
       and snippet -> 'partner' ->> 'isbn13' = '9799990000002'
   ) then
