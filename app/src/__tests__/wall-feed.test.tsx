@@ -151,22 +151,20 @@ it('shows Premise, Comparison and Threads with counts instead of an inline threa
   expect(screen.getAllByText(/Dec 21/)).toHaveLength(1);
 });
 
-it('shows the public alias on a user-shared pair with no editorial snippets', async () => {
+it('shows the public alias and discovery actions on a user-shared pair', async () => {
   const sharedPair: WallPair = {
     ...pair,
     id: 'user:share-1',
     source: 'USER',
     sharedByAlias: 'Watson 314',
-    snippets: [],
+    snippets: pair.snippets,
   };
   const screen = await render(<WallCard pair={sharedPair} />);
 
   expect(screen.getByText('Shared by Watson 314')).toBeTruthy();
   expect(screen.getByRole('button', { name: 'Premise' })).toBeTruthy();
-  const comparison = screen.getByRole('button', { name: 'Comparison' });
-  const threads = screen.getByRole('button', { name: 'Threads' });
-  expect(comparison.props.accessibilityState.disabled).toBe(true);
-  expect(threads.props.accessibilityState.disabled).toBe(true);
+  expect(screen.getByRole('button', { name: 'Comparison, 1' })).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Threads, 1' })).toBeTruthy();
 });
 
 it('opens the premise from the first publication snapshot without another request', async () => {
@@ -449,7 +447,7 @@ it('preserves separate user shares for the same Wall pair', () => {
         source: 'USER',
         sharedByAlias: 'Watson 314',
         latestSnippetAt: '2026-12-21T15:00:00+00:00',
-        snippets: [],
+        snippets: pair.snippets,
       },
       {
         ...pair,
@@ -457,7 +455,7 @@ it('preserves separate user shares for the same Wall pair', () => {
         source: 'USER',
         sharedByAlias: 'Darcy 271',
         latestSnippetAt: '2026-12-21T14:45:00+00:00',
-        snippets: [],
+        snippets: pair.snippets,
       },
     ],
   });

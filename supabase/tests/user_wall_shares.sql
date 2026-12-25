@@ -17,20 +17,40 @@ insert into public.catalog_items (
   story_premise
 )
 values (
-  '9799990000001',
-  'Shared Wall book',
-  'Wall author',
-  2001,
-  'Drama',
-  'literary_terracotta',
-  'https://example.invalid/shared-wall-book.jpg',
-  'Wall publisher',
-  999991,
-  'Shared Wall movie',
-  2002,
-  'Wall director',
-  '/shared-wall-movie.jpg',
+  '9799990000001', 'Shared Wall book', 'Wall author', 2001, 'Drama',
+  'literary_terracotta', 'https://example.invalid/shared-wall-book.jpg', 'Wall publisher',
+  999991, 'Shared Wall movie', 2002, 'Wall director', '/shared-wall-movie.jpg',
   'A complete premise for the shared pair.'
+), (
+  '9799990000002', 'Shared Wall partner', 'Partner author', 1998, 'Drama',
+  'scifi_teal', 'https://example.invalid/shared-wall-partner.jpg', 'Partner publisher',
+  999992, 'Shared Wall partner movie', 1999, 'Partner director',
+  '/shared-wall-partner-movie.jpg', 'A complete premise for the shared partner.'
+);
+
+insert into public.adaptation_comparisons (
+  isbn13, archetype, badge_label, recommended_order, read_first_if, watch_first_if,
+  one_line_verdict, editorial_status, reviewed_at
+)
+values (
+  '9799990000001', 'REMIX', 'Different paths', 'EITHER', 'Read for the interior story.',
+  'Watch for the visual treatment.', 'The same premise becomes a different journey.',
+  'APPROVED', now()
+);
+
+insert into public.adaptation_differences (
+  isbn13, category, detail, position, editorial_status, reviewed_at
+)
+values (
+  '9799990000001', 'CHARACTER', 'The film combines two characters.', 1, 'APPROVED', now()
+);
+
+insert into public.book_connections (
+  isbn13, mode, rank, partner_isbn13, connection_category, connection_detail
+)
+values (
+  '9799990000001', 'MOVIE', 1, '9799990000002', 'The Director',
+  'The films share an inventive visual language.'
 );
 
 insert into auth.users (id)
@@ -98,9 +118,20 @@ begin
     where pair ->> 'source' = 'USER'
       and pair ->> 'sharedByAlias' = 'Darcy 271'
       and pair -> 'book' ->> 'movieTitle' = 'Shared Wall movie'
-      and jsonb_array_length(pair -> 'snippets') = 0
+      and jsonb_array_length(pair -> 'snippets') = 5
   ) then
-    raise exception 'User shares must expose alias and catalogue snapshots';
+    raise exception 'User shares must expose alias, catalogue, and reviewed discovery snapshots';
+  end if;
+  if not exists (
+    select 1
+    from jsonb_array_elements(feed -> 'pairs') as pair
+    cross join lateral jsonb_array_elements(pair -> 'snippets') as snippet
+    where pair ->> 'source' = 'USER'
+      and pair ->> 'sharedByAlias' = 'Darcy 271'
+      and snippet ->> 'type' = 'COMMON_THREAD'
+      and snippet -> 'partner' ->> 'isbn13' = '9799990000002'
+  ) then
+    raise exception 'User shares must include reviewed Common Threads';
   end if;
 end;
 $$;
