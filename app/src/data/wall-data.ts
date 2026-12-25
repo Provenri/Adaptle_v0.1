@@ -29,7 +29,8 @@ export type WallSnippet = {
 export type WallPair = {
   id: string;
   source: 'ADAPTLE' | 'USER';
-  sharedByAliases: string[];
+  sharedByAliases?: string[];
+  sharedByAlias?: string | null;
   book: LibraryBook;
   latestSnippetAt: string;
   snippets: WallSnippet[];

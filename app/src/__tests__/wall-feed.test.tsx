@@ -165,6 +165,17 @@ it('shows aggregated aliases and the canonical discovery actions', async () => {
   expect(screen.getByRole('button', { name: 'Threads, 1' })).toBeTruthy();
 });
 
+it('renders a legacy persisted user share alias without crashing', async () => {
+  const legacyPair: WallPair = {
+    ...pair,
+    sharedByAliases: undefined,
+    sharedByAlias: 'Watson 314',
+  };
+  const screen = await render(<WallCard pair={legacyPair} />);
+
+  expect(screen.getByText('Shared by Watson 314')).toBeTruthy();
+});
+
 it('opens the premise from the first publication snapshot without another request', async () => {
   jest.mocked(supabaseModule.fetchCatalogStoryPremise).mockClear();
   const screen = await render(<WallCard pair={pair} />);

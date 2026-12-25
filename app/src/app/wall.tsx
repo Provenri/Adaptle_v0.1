@@ -340,20 +340,22 @@ export function WallCard({ library, pair }: { library?: WallLibrary; pair: WallP
   const visibleComparisonCount = comparisons.length;
   const threads = pair.snippets.filter((snippet) => snippet.type === 'COMMON_THREAD');
   const close = () => setOpenPanel(null);
+  const sharedByAliases =
+    pair.sharedByAliases ?? (pair.sharedByAlias ? [pair.sharedByAlias] : []);
 
   return (
     <View style={styles.card} testID={`wall-card-${pair.id}`}>
       <View style={styles.cardHeader}>
         <View style={styles.cardAttribution}>
-          {pair.sharedByAliases.length > 0 ? (
+          {sharedByAliases.length > 0 ? (
             <ThemedText numberOfLines={1} type="smallBold" style={styles.cardEyebrow}>
-              Shared by {pair.sharedByAliases.join(', ')}
+              Shared by {sharedByAliases.join(', ')}
             </ThemedText>
           ) : null}
           <ThemedText
             numberOfLines={1}
-            type={pair.sharedByAliases.length > 0 ? 'small' : 'smallBold'}
-            style={pair.sharedByAliases.length > 0 ? styles.cardTimestamp : styles.cardEyebrow}>
+            type={sharedByAliases.length > 0 ? 'small' : 'smallBold'}
+            style={sharedByAliases.length > 0 ? styles.cardTimestamp : styles.cardEyebrow}>
             {formatPublishedAt(pair.latestSnippetAt)}
           </ThemedText>
         </View>
