@@ -434,7 +434,7 @@ export async function fetchUserLibrary(): Promise<LibraryBook[]> {
     supabase
       .from('user_library')
       .select(
-        'isbn13,saved_at,library_recommendations(recommendation),catalog_items(isbn13,book_title,author,genre,cover_theme,book_cover_url,book_cover_publisher,google_books_cover_url,publication_year,tmdb_id,movie_title,release_year,director,movie_poster_path,lead_actors,lead_characters,lead_profile_paths,lead_actor_genders,setting_hint,character_hint,story_premise,premise_short,premise_decoys,premise_keywords,adaptation_comparisons(archetype,badge_label,recommended_order,read_first_if,watch_first_if,one_line_verdict,content_version),adaptation_differences(category,detail,position))'
+        'isbn13,saved_at,library_recommendations(recommendation),catalog_items(isbn13,book_title,author,genre,cover_theme,book_cover_url,book_cover_publisher,google_books_cover_url,publication_year,tmdb_id,movie_title,release_year,director,movie_poster_path)'
       )
       .order('saved_at', { ascending: false })
       .order('isbn13', { ascending: false })
@@ -472,25 +472,6 @@ export async function fetchUserLibrary(): Promise<LibraryBook[]> {
       director: catalog.director ?? undefined,
       tmdbId: catalog.tmdb_id ?? undefined,
       moviePosterPath: catalog.movie_poster_path ?? null,
-      leadActors: Array.isArray(catalog.lead_actors) ? catalog.lead_actors : undefined,
-      leadCharacters: Array.isArray(catalog.lead_characters) ? catalog.lead_characters : undefined,
-      leadProfilePaths: readProfilePaths(catalog.lead_profile_paths),
-      leadActorGenders: readGenders(catalog.lead_actor_genders),
-      settingHint: catalog.setting_hint ?? undefined,
-      characterHint: catalog.character_hint ?? undefined,
-      storyPremise: catalog.story_premise ?? undefined,
-      premiseShort: catalog.premise_short ?? undefined,
-      premiseDecoys: Array.isArray(catalog.premise_decoys)
-        ? catalog.premise_decoys.filter((value): value is string => typeof value === 'string')
-        : undefined,
-      premiseKeywords: Array.isArray(catalog.premise_keywords)
-        ? catalog.premise_keywords.filter(
-            (value): value is string => typeof value === 'string' && value.length > 0
-          )
-        : undefined,
-      adaptationComparison:
-        mapAdaptationComparison(catalog.adaptation_comparisons, catalog.adaptation_differences) ??
-        undefined,
     });
   }
 

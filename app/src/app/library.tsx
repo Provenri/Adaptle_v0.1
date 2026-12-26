@@ -395,7 +395,11 @@ const LibraryContent = memo(
                   tmdbId={practiceBook.tmdbId}
                   savedInLibrary
                   recommendation={practiceBook.recommendation}
-                  preparedTarget={practiceBook.preparedTarget}
+                  preparedTarget={
+                    practiceBook.preparedTarget.premiseShort
+                      ? practiceBook.preparedTarget
+                      : undefined
+                  }
                   onClose={() => setPracticeBook(null)}
                 />
               </SafeAreaView>

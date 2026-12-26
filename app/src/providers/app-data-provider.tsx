@@ -9,7 +9,7 @@ import {
   useRef,
   useState,
 } from 'react';
-import { AppState, Platform } from 'react-native';
+import { AppState } from 'react-native';
 
 import {
   canUpdateSavedBook,
@@ -116,18 +116,12 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
 
 function LibraryProvider({ children }: { children: ReactNode }) {
   const [libraryStorage] = useState(createLibraryStorage);
-  const [books, setBooks] = useState<LibraryBook[]>(() =>
-    Platform.OS === 'web' ? [] : libraryStorage.read().map(removeLegacyBookStatus)
-  );
+  const [books, setBooks] = useState<LibraryBook[]>([]);
   const [libraryError, setLibraryError] = useState<string | null>(null);
   const [isLibraryLoading, setIsLibraryLoading] = useState(process.env.NODE_ENV !== 'test');
-  const [scores, setScores] = useState<DailyScore[]>(() =>
-    Platform.OS === 'web' ? [] : (localStorage.get<DailyScore[]>(SCORES_KEY) ?? [])
-  );
-  const [practiceScores, setPracticeScores] = useState<PracticeScore[]>(() =>
-    Platform.OS === 'web' ? [] : (localStorage.get<PracticeScore[]>(PRACTICE_SCORES_KEY) ?? [])
-  );
-  const localDataHydratedRef = useRef(Platform.OS !== 'web');
+  const [scores, setScores] = useState<DailyScore[]>([]);
+  const [practiceScores, setPracticeScores] = useState<PracticeScore[]>([]);
+  const localDataHydratedRef = useRef(false);
   const booksRef = useRef(books);
   const booksRevisionRef = useRef(0);
   const [pendingUpdates, setPendingUpdates] = useState(readPendingLibraryUpdates);
@@ -168,7 +162,6 @@ function LibraryProvider({ children }: { children: ReactNode }) {
   }, []);
 
   useEffect(() => {
-    if (Platform.OS !== 'web') return;
     queueMicrotask(() => {
       const saved = libraryStorage.read().map(removeLegacyBookStatus);
       booksRef.current = saved;
@@ -179,10 +172,6 @@ function LibraryProvider({ children }: { children: ReactNode }) {
       localDataHydratedRef.current = true;
       libraryStorage.write(saved);
     });
-  }, [libraryStorage]);
-
-  useEffect(() => {
-    if (Platform.OS !== 'web') libraryStorage.write(booksRef.current);
   }, [libraryStorage]);
 
   useEffect(() => {
@@ -683,7 +672,8 @@ export function mergeRemoteLibrary(remote: LibraryBook[], local: LibraryBook[]):
     (left.tmdbId != null &&
       right.tmdbId != null &&
       left.tmdbId === right.tmdbId &&
-      normalizedWorkTitle(left.title) === normalizedWorkTitle(right.title));
+      (normalizedWorkTitle(left.title) === normalizedWorkTitle(right.title) ||
+        normalizedText(left.author) === normalizedText(right.author)));
   const findEditionMatch = (remoteBook: LibraryBook) =>
     local.find(
       (localBook) =>

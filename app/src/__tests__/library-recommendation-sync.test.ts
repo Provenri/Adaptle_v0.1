@@ -556,6 +556,11 @@ it('loads recommendations and treats an existing shelf without one as unrated', 
   });
   const books = await fetchUserLibrary();
   expect(books.map((book) => book.recommendation)).toEqual(['BOTH', null]);
+  expect(mockSelect).toHaveBeenCalledWith(
+    expect.not.stringMatching(
+      /lead_actors|story_premise|premise_decoys|adaptation_comparisons|adaptation_differences/
+    )
+  );
 });
 
 it('rejects invalid recommendation data instead of treating it as unrated', async () => {

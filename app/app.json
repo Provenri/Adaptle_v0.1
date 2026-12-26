@@ -48,7 +48,7 @@
     "extra": {
       "router": {
         "asyncRoutes": {
-          "web": false
+          "web": true
         }
       },
       "eas": {
