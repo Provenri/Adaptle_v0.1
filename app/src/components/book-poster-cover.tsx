@@ -1,11 +1,35 @@
 import { Image } from 'expo-image';
 import * as Haptics from 'expo-haptics';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { DimensionValue } from 'react-native';
 import { Animated, Pressable, StyleSheet, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 
 import { ThemedText } from './themed-text';
+
+function lowResolutionCoverUrl(url: string): string {
+  try {
+    const parsed = new URL(url);
+    if (parsed.hostname === 'books.google.com' || parsed.hostname.endsWith('.googleusercontent.com')) {
+      parsed.searchParams.set('zoom', '0');
+      return parsed.toString();
+    }
+    if (parsed.hostname === 'covers.openlibrary.org') {
+      parsed.pathname = parsed.pathname.replace(/-L(\.[a-z]+)$/i, '-M$1');
+      return parsed.toString();
+    }
+    const storageMarker = '/storage/v1/object/public/';
+    if (parsed.pathname.includes(storageMarker)) {
+      parsed.pathname = parsed.pathname.replace(storageMarker, '/storage/v1/render/image/public/');
+      parsed.searchParams.set('width', '92');
+      parsed.searchParams.set('quality', '50');
+      return parsed.toString();
+    }
+  } catch {
+    return url;
+  }
+  return url;
+}
 
 export function BookPosterCover({
   moviePosterPath,
@@ -51,13 +75,23 @@ export function BookPosterCover({
   const showBookCover = hasBookCover && (!hasPoster || (controlledBookCover ?? internalBookCover));
   const canFlip = hasPoster && hasBookCover;
   const [rotation] = useState(() => new Animated.Value(showBookCover ? 1 : 0));
+  const [rotating, setRotating] = useState(false);
+  const previousFace = useRef(showBookCover);
 
   useEffect(() => {
-    Animated.timing(rotation, {
+    if (previousFace.current !== showBookCover) {
+      previousFace.current = showBookCover;
+      setRotating(true);
+    }
+    const animation = Animated.timing(rotation, {
       duration: 240,
       toValue: showBookCover ? 1 : 0,
       useNativeDriver: true,
-    }).start();
+    });
+    animation.start(({ finished }) => {
+      if (finished) setRotating(false);
+    });
+    return () => animation.stop();
   }, [rotation, showBookCover]);
 
   useEffect(() => {
@@ -80,6 +114,12 @@ export function BookPosterCover({
   const bannerUri = showBookCover
     ? bookCoverUrl!
     : `https://image.tmdb.org/t/p/w342${moviePosterPath}`;
+  const backdropUri =
+    !showBookCover && moviePosterPath
+      ? `https://image.tmdb.org/t/p/w92${moviePosterPath}`
+      : showBookCover && bookCoverUrl
+        ? lowResolutionCoverUrl(bookCoverUrl)
+        : bannerUri;
   if (hasPoster || hasBookCover) {
     const content = (
       <View style={[styles.coverColumn, { width }]}>
@@ -100,7 +140,7 @@ export function BookPosterCover({
                 cachePolicy="memory-disk"
                 contentFit="cover"
                 importantForAccessibility="no-hide-descendants"
-                source={{ uri: bannerUri }}
+                source={{ uri: backdropUri }}
                 style={StyleSheet.absoluteFill}
                 testID="banner-backdrop"
               />
@@ -141,7 +181,7 @@ export function BookPosterCover({
                 </View>
               ) : null}
             </View>
-          ) : hasPoster ? (
+          ) : hasPoster && (!showBookCover || rotating) ? (
             <Animated.View
               accessibilityElementsHidden={showBookCover}
               importantForAccessibility={showBookCover ? 'no-hide-descendants' : 'auto'}
@@ -172,7 +212,7 @@ export function BookPosterCover({
               />
             </Animated.View>
           ) : null}
-          {!banner && hasBookCover ? (
+          {!banner && hasBookCover && (showBookCover || rotating) ? (
             <Animated.View
               accessibilityElementsHidden={!showBookCover}
               importantForAccessibility={showBookCover ? 'auto' : 'no-hide-descendants'}

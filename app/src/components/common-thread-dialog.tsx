@@ -81,7 +81,8 @@ export function CommonThreadDialog({
     queryKey: ['book-common-threads', 'unified-v1', isbn13],
     queryFn: ({ signal }) => fetchBookCommonThreads(isbn13, signal),
     staleTime: 60 * 60 * 1000,
-    refetchOnMount: 'always',
+    refetchOnMount: (query) =>
+      Array.isArray(query.state.data) && query.state.data.length === 0 ? 'always' : false,
   });
   const threads = useMemo(() => distinctThreadWorks(query.data ?? [], book), [query.data, book]);
   const count = threads.length;
@@ -386,10 +387,10 @@ const styles = StyleSheet.create({
   navigationHint: { textAlign: 'center', alignSelf: 'stretch' },
   disabledNavigation: { opacity: 0.35 },
   title: { color: '#173E32' },
-  pair: { alignItems: 'center', flexDirection: 'row', gap: Spacing.two },
+  pair: { alignItems: 'flex-start', flexDirection: 'row', gap: Spacing.two },
   work: { flex: 1, gap: Spacing.one },
   caption: { color: '#17221D', textAlign: 'center' },
-  connector: { color: '#A84732', fontSize: 22, fontWeight: '700' },
+  connector: { alignSelf: 'center', color: '#A84732', fontSize: 22, fontWeight: '700' },
   connection: {
     backgroundColor: '#EDF3EC',
     borderRadius: 14,

@@ -2,11 +2,11 @@ import { useRouter, usePathname } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
 import {
   Animated,
-  Dimensions,
   Modal,
   PanResponder,
   Pressable,
   StyleSheet,
+  useWindowDimensions,
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -125,7 +125,7 @@ export function FloatingUserGuide() {
   const insets = useSafeAreaInsets();
   const [open, setOpen] = useState(false);
   const [enabled, setEnabled] = useState(isFloatingGuideEnabled);
-  const { width, height } = Dimensions.get('window');
+  const { width, height } = useWindowDimensions();
   const [position] = useState(
     () =>
       new Animated.ValueXY({
@@ -133,7 +133,6 @@ export function FloatingUserGuide() {
         y: Math.max(insets.top, EDGE_MARGIN) + EDGE_MARGIN,
       })
   );
-  const [dragState] = useState(() => ({ x: 0, y: 0, suppressPress: false }));
 
   const guide = useMemo(
     () =>
@@ -147,51 +146,56 @@ export function FloatingUserGuide() {
 
   useEffect(() => subscribeFloatingGuideEnabled(() => setEnabled(isFloatingGuideEnabled())), []);
 
-  const [panResponder] = useState(() =>
-    PanResponder.create({
-      onMoveShouldSetPanResponder: (_event, gesture) =>
-        Math.abs(gesture.dx) > 4 || Math.abs(gesture.dy) > 4,
-      onPanResponderGrant: () => {
-        position.stopAnimation((value) => {
-          dragState.x = value.x;
-          dragState.y = value.y;
-        });
-      },
-      onPanResponderMove: (_event, gesture) => {
-        position.setValue(
-          clampPosition(
-            dragState.x + gesture.dx,
-            dragState.y + gesture.dy,
-            width,
-            height,
-            insets.top,
-            insets.bottom
-          )
-        );
-      },
-      onPanResponderRelease: () => {
-        dragState.suppressPress = true;
-        position.stopAnimation((value) => {
+  useEffect(() => {
+    position.stopAnimation((value) => {
+      position.setValue(
+        clampPosition(value.x, value.y, width, height, insets.top, insets.bottom)
+      );
+    });
+  }, [height, insets.bottom, insets.top, position, width]);
+
+  const dragControls = useMemo(() => {
+    let startX = 0;
+    let startY = 0;
+    const panResponder = PanResponder.create({
+        onMoveShouldSetPanResponder: (_event, gesture) =>
+          Math.abs(gesture.dx) > 4 || Math.abs(gesture.dy) > 4,
+        onPanResponderGrant: () => {
+          position.stopAnimation((value) => {
+            startX = value.x;
+            startY = value.y;
+          });
+        },
+        onPanResponderMove: (_event, gesture) => {
           position.setValue(
-            clampPosition(value.x, value.y, width, height, insets.top, insets.bottom)
+            clampPosition(
+              startX + gesture.dx,
+              startY + gesture.dy,
+              width,
+              height,
+              insets.top,
+              insets.bottom
+            )
           );
-        });
-        setTimeout(() => {
-          dragState.suppressPress = false;
-        }, 150);
-      },
-      onPanResponderTerminate: () => {
-        dragState.suppressPress = false;
-      },
-    })
-  );
+        },
+        onPanResponderRelease: () => {
+          position.stopAnimation((value) => {
+            position.setValue(
+              clampPosition(value.x, value.y, width, height, insets.top, insets.bottom)
+            );
+          });
+        },
+        onPanResponderTerminate: () => undefined,
+      });
+    return panResponder.panHandlers;
+  }, [height, insets.bottom, insets.top, position, width]);
 
   if (!enabled || pathname === '/guide') return null;
 
   return (
     <>
       <Animated.View
-        {...panResponder.panHandlers}
+        {...dragControls}
         accessibilityLabel={`Drag ${guide.title} button`}
         style={[styles.buttonPosition, position.getLayout()]}>
         <Pressable
@@ -199,7 +203,6 @@ export function FloatingUserGuide() {
           accessibilityLabel={`Open help for ${guide.title.replace(/ help$/, '')}`}
           accessibilityRole="button"
           onPress={() => {
-            if (dragState.suppressPress) return;
             setOpen(true);
           }}
           style={({ pressed }) => [styles.button, pressed && styles.buttonPressed]}>

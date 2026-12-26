@@ -48,6 +48,7 @@ describe('BookPosterCover', () => {
     );
 
     expect(screen.getByText('Tap to see book cover')).toBeTruthy();
+    expect(screen.queryByLabelText('Book book cover')).toBeNull();
     expect(screen.queryByText('Artwork: TMDB')).toBeNull();
     await fireEvent.press(screen.getByRole('button', { name: 'Show book cover for Book' }));
     expect(Haptics.selectionAsync).toHaveBeenCalledTimes(1);
@@ -91,7 +92,9 @@ describe('BookPosterCover', () => {
     const backdrop = screen.getByTestId('banner-backdrop', { includeHiddenElements: true });
     const foreground = screen.getByLabelText('Book book cover');
     expect(backdrop.props.blurRadius).toBe(3);
-    expect(backdrop.props.source).toEqual(foreground.props.source);
+    expect(backdrop.props.source).toEqual([
+      { uri: 'https://books.google.com/cover.jpg?zoom=0' },
+    ]);
     expect(StyleSheet.flatten(foreground.props.style)).toMatchObject({
       aspectRatio: 2 / 3,
       borderWidth: 1,
@@ -105,6 +108,46 @@ describe('BookPosterCover', () => {
     });
     expect(screen.queryByLabelText(/poster$/)).toBeNull();
     expect(screen.getByText('Tap to flip cover')).toBeTruthy();
+  });
+
+  it('uses a smaller movie image for the blurred Wall backdrop', async () => {
+    const screen = await render(
+      <BookPosterCover
+        banner
+        aspectRatio={5 / 2}
+        moviePosterPath="/poster.jpg"
+        title="Book"
+        width="100%"
+      />
+    );
+
+    expect(
+      screen.getByTestId('banner-backdrop', { includeHiddenElements: true }).props.source
+    ).toEqual([{ uri: 'https://image.tmdb.org/t/p/w92/poster.jpg' }]);
+    expect(screen.getByLabelText('Book poster').props.source).toEqual([
+      { uri: 'https://image.tmdb.org/t/p/w342/poster.jpg' },
+    ]);
+  });
+
+  it('uses a smaller book image for the blurred Wall backdrop', async () => {
+    const screen = await render(
+      <BookPosterCover
+        banner
+        aspectRatio={5 / 2}
+        bookCoverUrl="https://books.google.com/books/content?id=book&zoom=3"
+        moviePosterPath="/poster.jpg"
+        showBookCover
+        title="Book"
+        width="100%"
+      />
+    );
+
+    expect(
+      screen.getByTestId('banner-backdrop', { includeHiddenElements: true }).props.source
+    ).toEqual([{ uri: 'https://books.google.com/books/content?id=book&zoom=0' }]);
+    expect(screen.getByLabelText('Book book cover').props.source).toEqual([
+      { uri: 'https://books.google.com/books/content?id=book&zoom=3' },
+    ]);
   });
 
   it('shows enlarged movie source and book publisher attribution only when available', async () => {
