@@ -31,6 +31,7 @@ import { prepareApprovedCoverBatch } from "./steps/approved-cover-batch.js";
 import { stageApprovedCrossSourceBatch } from "./steps/stage-cross-source-batch.js";
 import { previewAmericanPrometheus } from "./steps/stage-american-prometheus.js";
 import { stageOneApproved } from "./steps/stage-one-approved.js";
+import { bootstrapProductionLaunch } from "./steps/bootstrap-production-launch.js";
 
 const USAGE = `Adaptle seeding pipeline
 
@@ -78,6 +79,8 @@ Steps:
   stage-cross-source      Stage approved cross-source works unscheduled; requires --apply
   preview-american-prometheus  Generate a no-write American Prometheus premise preview
   stage-one-approved           Stage one human-approved candidate unscheduled
+  bootstrap-production-launch  Replace production shared content with staging launch data
+                              (dry-run by default; --apply required)
 
 Options:
   --limit <n>           Max items to process (dev mode; default 500 for fetch-wikidata)
@@ -286,6 +289,14 @@ async function main() {
     case "stage-one-approved":
       if (!values.isbn) throw new Error("stage-one-approved requires --isbn <isbn13>");
       await stageOneApproved({ isbn13: values.isbn });
+      break;
+    case "bootstrap-production-launch":
+      await bootstrapProductionLaunch({ apply: values.apply });
+      console.log(
+        values.apply
+          ? "Production shared content bootstrap complete."
+          : "Dry run complete; review first-launch-production-bootstrap.json.",
+      );
       break;
     case "preview-american-prometheus":
       await previewAmericanPrometheus({ apply: values.apply });

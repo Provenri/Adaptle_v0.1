@@ -17,8 +17,8 @@ begin
   if earliest_date is null then
     raise exception 'Launch reset requires an existing scheduled catalogue';
   end if;
-  if earliest_date >= launch_date then
-    raise exception 'Launch reset was already applied or the schedule starts after launch';
+  if earliest_date > launch_date then
+    raise exception 'Launch reset cannot run after the existing schedule has started';
   end if;
 
   if exists (
