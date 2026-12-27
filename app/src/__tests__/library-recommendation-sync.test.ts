@@ -210,6 +210,9 @@ describe('catalogue-only discovery client', () => {
       serverTime: '2026-12-21T14:01:00+00:00',
       pairs: [
         {
+          id: 'wall:9780000000001',
+          source: 'ADAPTLE',
+          sharedByAliases: [],
           book,
           latestSnippetAt: '2026-12-21T14:00:00+00:00',
           snippets: [
