@@ -219,14 +219,19 @@ begin
     where pair ->> 'source' = 'USER'
       and pair -> 'book' ->> 'isbn13' = '9799990000003'
       and pair -> 'sharedByAliases' ? 'Watson 314'
-      and jsonb_array_length(pair -> 'snippets') = 2
+      and jsonb_array_length(pair -> 'snippets') = 4
       and exists (
         select 1
         from jsonb_array_elements(pair -> 'snippets') as snippet
         where snippet ->> 'type' = 'COMMON_THREAD'
       )
+      and (
+        select count(distinct snippet ->> 'type')
+        from jsonb_array_elements(pair -> 'snippets') as snippet
+        where snippet ->> 'type' in ('WHY_READ', 'WHY_WATCH', 'MAIN_DIFFERENCE')
+      ) = 3
   ) then
-    raise exception 'A user-only pair must receive a Comparison and Common Thread intro bundle';
+    raise exception 'A user-only pair must receive all base Comparisons and a Common Thread';
   end if;
   if exists (
     select 1

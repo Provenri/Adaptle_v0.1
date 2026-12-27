@@ -43,7 +43,8 @@ Deno.test('search matches book, author and film within the all-catalogue Find vi
     const url = new URL(input.toString());
     assertEquals(url.origin, service.supabaseUrl);
     assertEquals(url.pathname, '/rest/v1/find_catalogue_adaptations');
-    assertEquals(new Headers(init?.headers).get('Authorization'), 'Bearer test-user');
+    assertEquals(new Headers(init?.headers).get('Authorization'), null);
+    assertEquals(new Headers(init?.headers).get('apikey'), service.serviceKey);
     assertEquals(
       url.searchParams.get('or'),
       '(book_title.ilike."*Blade Runner*",author.ilike."*Blade Runner*",movie_title.ilike."*Blade Runner*")',

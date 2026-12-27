@@ -87,7 +87,7 @@ declare
   slot timestamptz;
 begin
   for slot in
-    select timestamptz '2099-01-01 00:00:00+00' + (slot_number * interval '2 hours')
+    select timestamptz '2099-01-01 00:00:00+00' + (slot_number * interval '4 hours')
     from generate_series(0, 2) as slot_number
   loop
     perform public.publish_wall_slot(slot);
@@ -102,7 +102,7 @@ begin
     raise exception 'The initial cycle must introduce all eligible pairs';
   end if;
 
-  perform public.publish_wall_slot(timestamptz '2099-01-01 06:00:00+00');
+  perform public.publish_wall_slot(timestamptz '2099-01-01 12:00:00+00');
 end;
 $$;
 
@@ -110,7 +110,7 @@ create or replace function public.current_wall_slot()
 returns timestamptz
 language sql
 stable
-as $$ select timestamptz '2099-01-01 06:00:00+00' $$;
+as $$ select timestamptz '2099-01-01 12:00:00+00' $$;
 
 do $$
 declare
@@ -133,8 +133,8 @@ begin
     select count(*)
     from public.wall_snippets
     where isbn13 = recycled_isbn and publication_cycle = 2
-  ) <> 2 then
-    raise exception 'A recycled introduction must publish one Comparison and one Thread';
+  ) <> 4 then
+    raise exception 'A recycled introduction must publish all base Comparisons and one Thread';
   end if;
 
   feed := public.get_wall_feed();
@@ -144,7 +144,7 @@ begin
   where pair -> 'book' ->> 'isbn13' = recycled_isbn;
 
   if recycled_pair is null
-    or jsonb_array_length(recycled_pair -> 'snippets') <> 2
+    or jsonb_array_length(recycled_pair -> 'snippets') <> 4
     or not (recycled_pair -> 'sharedByAliases' ? 'Cycle Reader')
     or recycled_pair ->> 'source' <> 'ADAPTLE'
   then
@@ -154,7 +154,7 @@ begin
     select count(*)
     from public.wall_snippets
     where isbn13 = recycled_isbn
-  ) <> 4 then
+  ) <> 8 then
     raise exception 'Recycling must retain the prior publication history';
   end if;
 end;
@@ -192,7 +192,7 @@ values (
 
 do $$
 begin
-  perform public.publish_wall_slot(timestamptz '2099-01-01 08:00:00+00');
+  perform public.publish_wall_slot(timestamptz '2099-01-01 16:00:00+00');
 
   if (
     select count(*)
@@ -200,7 +200,7 @@ begin
     where isbn13 = '9799960000004'
       and publication_cycle = 2
       and publication_event = 'INTRODUCTION'
-  ) <> 2 then
+  ) <> 4 then
     raise exception 'A newly eligible pair must enter before another recycled pair';
   end if;
 end;

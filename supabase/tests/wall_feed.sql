@@ -72,6 +72,15 @@ insert into public.book_connections (
   'The Director', 'Directed by the same filmmaker'
 );
 
+insert into public.adaptation_differences (
+  isbn13, position, category, detail, editorial_status, reviewed_at
+)
+values (
+  '9799870000002', 1, 'PLOT',
+  'The approved screen version changes a major plot event.',
+  'APPROVED', now()
+);
+
 create or replace function public.current_wall_slot()
 returns timestamptz
 language sql
@@ -96,13 +105,18 @@ begin
   if jsonb_array_length(first_feed -> 'pairs') <> 1
     or first_pair -> 'book' ->> 'isbn13' <> '9799870000002'
     or first_pair -> 'snippets' -> 0 ->> 'body' like 'Draft %'
-    or jsonb_array_length(first_pair -> 'snippets') <> 2
+    or jsonb_array_length(first_pair -> 'snippets') <> 4
+    or (
+      select count(distinct snippet ->> 'type')
+      from jsonb_array_elements(first_pair -> 'snippets') as snippet
+      where snippet ->> 'type' in ('WHY_READ', 'WHY_WATCH', 'MAIN_DIFFERENCE')
+    ) <> 3
   then
     raise exception 'Wall must publish only approved copy for complete source pairs';
   end if;
 
   perform public.get_wall_feed();
-  if (select count(*) from public.wall_snippets) <> 2 then
+  if (select count(*) from public.wall_snippets) <> 4 then
     raise exception 'Repeated calls within one slot must not publish duplicates';
   end if;
 end;
@@ -116,7 +130,7 @@ create or replace function public.current_wall_slot()
 returns timestamptz
 language sql
 stable
-as $$ select timestamptz '2099-01-01 00:30:00+00' $$;
+as $$ select timestamptz '2099-01-01 01:00:00+00' $$;
 
 do $$
 declare
@@ -126,8 +140,8 @@ begin
   if second_feed -> 'pairs' -> 0 -> 'book' ->> 'isbn13' <> '9799870000002' then
     raise exception 'A snippet slot should update an existing Wall pair';
   end if;
-  if (select count(*) from public.wall_snippets) <> 3 then
-    raise exception 'The next half-hour slot should publish one new snippet';
+  if (select count(*) from public.wall_snippets) <> 5 then
+    raise exception 'The next hour slot should publish one new snippet';
   end if;
 end;
 $$;
@@ -152,7 +166,7 @@ create or replace function public.current_wall_slot()
 returns timestamptz
 language sql
 stable
-as $$ select timestamptz '2099-01-01 01:00:00+00' $$;
+as $$ select timestamptz '2099-01-01 04:00:00+00' $$;
 
 do $$
 declare
@@ -179,7 +193,7 @@ begin
   older := first_pair -> 'snippets' -> 1;
 
   if first_pair -> 'book' ->> 'isbn13' <> '9799870000001'
-    or jsonb_array_length(first_pair -> 'snippets') <> 2
+    or jsonb_array_length(first_pair -> 'snippets') <> 4
     or not exists (
       select 1
       from jsonb_array_elements(first_pair -> 'snippets') as item

@@ -64,6 +64,20 @@ select
 from public.catalog_items
 where isbn13 like '979993%';
 
+insert into public.adaptation_differences (
+  isbn13, position, category, detail, editorial_status, reviewed_at
+)
+select
+  item.isbn13,
+  difference.position,
+  'PLOT',
+  'Approved cadence difference ' || difference.position || '.',
+  'APPROVED',
+  now()
+from public.catalog_items as item
+cross join generate_series(1, 3) as difference(position)
+where item.isbn13 like '979993%';
+
 do $$
 declare
   day_start timestamptz := timestamptz '2099-01-01 00:00:00+00';
@@ -73,8 +87,8 @@ declare
   prior_pair_rows integer;
   introduced_isbn text;
 begin
-  for slot_number in 0..47 loop
-    slot := day_start + slot_number * interval '30 minutes';
+  for slot_number in 0..23 loop
+    slot := day_start + slot_number * interval '1 hour';
 
     perform public.publish_wall_slot(slot);
 
@@ -87,8 +101,8 @@ begin
       and isbn13 like '979993%';
 
     if mod(slot_number, 4) = 0 then
-      if slot_rows <> 2 then
-        raise exception 'Pair-introduction slot % published %, expected 2', slot_number, slot_rows;
+      if slot_rows <> 4 then
+        raise exception 'Pair-introduction slot % published %, expected 4', slot_number, slot_rows;
       end if;
 
       select min(isbn13)
@@ -109,20 +123,20 @@ begin
         raise exception 'Introduction slot % reused an existing pair %', slot_number, introduced_isbn;
       end if;
 
-      if not exists (
-        select 1
+      if (
+        select count(distinct snippet_type)
         from public.wall_snippets
         where slot_start >= slot
           and slot_start < slot + interval '1 minute'
-          and snippet_type in ('WHY_READ', 'WHY_WATCH', 'MAIN_DIFFERENCE', 'SPECIFIC_DIFFERENCE')
-      ) or not exists (
+          and snippet_type in ('WHY_READ', 'WHY_WATCH', 'MAIN_DIFFERENCE')
+      ) <> 3 or not exists (
         select 1
         from public.wall_snippets
         where slot_start >= slot
           and slot_start < slot + interval '1 minute'
           and snippet_type = 'COMMON_THREAD'
       ) then
-        raise exception 'Introduction slot % lacks Comparison and Thread snippets', slot_number;
+        raise exception 'Introduction slot % lacks complete Comparisons and Thread snippets', slot_number;
       end if;
 
       if exists (
@@ -145,8 +159,8 @@ begin
     from public.wall_snippets
     where publication_kind = 'SCHEDULED'
       and isbn13 like '979993%'
-  ) <> 12 then
-    raise exception 'A 48-slot day must introduce exactly 12 distinct pairs';
+  ) <> 6 then
+    raise exception 'A 24-slot day must introduce exactly 6 distinct pairs';
   end if;
 
   if (
@@ -154,8 +168,8 @@ begin
     from public.wall_snippets
     where publication_kind = 'SCHEDULED'
       and isbn13 like '979993%'
-  ) <> 60 then
-    raise exception 'A 48-slot day must publish 12 pair bundles and 36 single additions';
+  ) <> 42 then
+    raise exception 'A 24-slot day must publish 6 complete pair bundles and 18 additions';
   end if;
 
   select min(isbn13)

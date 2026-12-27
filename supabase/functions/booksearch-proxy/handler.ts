@@ -54,7 +54,6 @@ export function createBookSearchHandler(service?: Service) {
         return errorResponse('A signed-in session or server key is required', 401);
       }
       const headers: Record<string, string> = { apikey: serviceKey };
-      if (bearer && !isServiceRequest) headers.Authorization = bearer;
       const catalogUrl = (findScope = true) => {
         const view = findScope ? 'find_catalogue_adaptations' : 'discoverable_adaptations';
         const url = new URL(`${supabaseUrl}/rest/v1/${view}`);

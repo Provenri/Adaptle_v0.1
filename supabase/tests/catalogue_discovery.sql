@@ -19,13 +19,14 @@ from generate_series(1, 6) as n;
 
 insert into auth.users (id)
 select ('99999999-0000-0000-0000-' || lpad(n::text, 12, '0'))::uuid
-from generate_series(1, 5) as n;
+from generate_series(1, 6) as n;
 
 insert into public.user_library (user_id, isbn13)
 select users.id, item.isbn13
 from auth.users as users
 cross join public.catalog_items as item
 where users.id::text like '99999999-0000-0000-0000-%'
+  and users.id::text <= '99999999-0000-0000-0000-000000000005'
   and item.isbn13 between '9799000000001' and '9799000000005';
 
 insert into public.popular_seed_items (isbn13, priority)
@@ -52,6 +53,13 @@ begin
       and reloptions @> array['security_invoker=true']
   ) then
     raise exception 'Discovery must retain underlying catalogue RLS';
+  end if;
+  if not exists (
+    select 1 from pg_class
+    where oid = 'public.find_catalogue_adaptations'::regclass
+      and reloptions @> array['security_invoker=true']
+  ) then
+    raise exception 'Find must retain underlying catalogue RLS';
   end if;
 end;
 $$;
@@ -112,6 +120,22 @@ begin
     select 1 from public.catalog_items where isbn13 = '9799000000002'
   ) then
     raise exception 'Legacy unadapted library/catalogue data must remain accessible';
+  end if;
+end;
+$$;
+
+set local role authenticated;
+select set_config('request.jwt.claim.sub', '99999999-0000-0000-0000-000000000006', true);
+
+do $$
+begin
+  if (
+    select array_agg(isbn13 order by isbn13)
+    from public.find_catalogue_adaptations
+    where isbn13 like '979900000000%'
+  ) is distinct from
+    array['9799000000001', '9799000000004', '9799000000006'] then
+    raise exception 'Find bypassed catalogue RLS for an unsaved future adaptation';
   end if;
 end;
 $$;
