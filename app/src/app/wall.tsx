@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import * as Haptics from 'expo-haptics';
 import {
   ActivityIndicator,
@@ -49,13 +49,20 @@ export default function WallScreen() {
   const [pullRefreshError, setPullRefreshError] = useState<string | null>(null);
   const { books, pendingUpdateIsbns } = useLibraryData();
   const { addBook, confirmation } = useLibraryAdd();
-  const library: WallLibrary = { books, pendingUpdateIsbns, onAdd: addBook };
+  const library = useMemo<WallLibrary>(
+    () => ({ books, pendingUpdateIsbns, onAdd: addBook }),
+    [addBook, books, pendingUpdateIsbns]
+  );
   const [searchOpen, setSearchOpen] = useState(false);
   const discovery = useCatalogueDiscovery({ books });
-  const closeSearch = () => {
+  const closeSearch = useCallback(() => {
     setSearchOpen(false);
     discovery.clear();
-  };
+  }, [discovery]);
+  const renderCard = useCallback(
+    ({ item }: { item: WallPair }) => <WallCard library={library} pair={item} />,
+    [library]
+  );
 
   return (
     <PageTransition style={styles.root}>
@@ -86,140 +93,143 @@ export default function WallScreen() {
             />
           }
           removeClippedSubviews
-          renderItem={({ item }) => <WallCard library={library} pair={item} />}
+          renderItem={renderCard}
           showsVerticalScrollIndicator={false}
           testID="wall-scroll-view"
           windowSize={5}
           ListHeaderComponent={
             <>
-          <View style={styles.headingRow}>
-            <View style={styles.brandRow}>
-              <View style={styles.headerLogoSlot}>
-                <OpenBookArchAppIcon size={48} />
+              <View style={styles.headingRow}>
+                <View style={styles.brandRow}>
+                  <View style={styles.headerLogoSlot}>
+                    <OpenBookArchAppIcon size={48} />
+                  </View>
+                  <ThemedText numberOfLines={1} style={styles.headerTitle} type="subtitle">
+                    Wall
+                  </ThemedText>
+                </View>
+                <View style={styles.headerActions}>
+                  <Pressable
+                    accessibilityLabel={
+                      searchOpen ? 'Close search adaptations' : 'Search adaptations'
+                    }
+                    accessibilityRole="button"
+                    accessibilityState={{ expanded: searchOpen }}
+                    onPress={() => (searchOpen ? closeSearch() : setSearchOpen(true))}
+                    style={({ pressed }) => [styles.headerAction, pressed && styles.pressed]}>
+                    <TabFindIcon color="#163C32" size={28} />
+                  </Pressable>
+                </View>
               </View>
-              <ThemedText numberOfLines={1} style={styles.headerTitle} type="subtitle">
-                Wall
-              </ThemedText>
-            </View>
-            <View style={styles.headerActions}>
-              <Pressable
-                accessibilityLabel={searchOpen ? 'Close search adaptations' : 'Search adaptations'}
-                accessibilityRole="button"
-                accessibilityState={{ expanded: searchOpen }}
-                onPress={() => (searchOpen ? closeSearch() : setSearchOpen(true))}
-                style={({ pressed }) => [styles.headerAction, pressed && styles.pressed]}>
-                <TabFindIcon color="#163C32" size={28} />
-              </Pressable>
-            </View>
-          </View>
 
-          <ThemedText
-            type="small"
-            themeColor="textSecondary"
-            style={[libraryStyles.libraryArtworkHelper, styles.wallArtworkHelper]}>
-            Tap a card to flip the artwork. Long-press to enlarge. Search the catalogue for
-            book-movie pairs.
-          </ThemedText>
-          {searchOpen ? (
-            <View style={libraryStyles.shelfSearchRow}>
-              <TextInput
-                accessibilityLabel="Search book catalog"
-                autoFocus
-                onChangeText={discovery.setQuery}
-                onSubmitEditing={discovery.submitSearch}
-                placeholder="Book, author, or film…"
-                placeholderTextColor="#60646C"
-                returnKeyType="search"
-                style={[libraryStyles.searchInput, libraryStyles.shelfSearchInput]}
-                value={discovery.query}
-              />
-              <Pressable
-                accessibilityLabel="Clear and close catalogue search"
-                accessibilityRole="button"
-                onPress={closeSearch}
-                style={libraryStyles.shelfSearchClose}>
-                <ThemedText type="subtitle">×</ThemedText>
-              </Pressable>
-            </View>
-          ) : null}
-          {discovery.searchQuery.isFetching ? (
-            <View style={libraryStyles.loadingRow}>
-              <ActivityIndicator color="#117579" size="small" />
-              <ThemedText type="small" themeColor="textSecondary">
-                Searching the catalog…
+              <ThemedText
+                type="small"
+                themeColor="textSecondary"
+                style={[libraryStyles.libraryArtworkHelper, styles.wallArtworkHelper]}>
+                A new book-movie pair, comparison or thread snippet is added every hour to
+                the Wall. Tap a card to flip the artwork. Long-press to enlarge. Search the
+                catalogue for book-movie pairs.
               </ThemedText>
-            </View>
-          ) : null}
-          {discovery.searchQuery.isError ? (
-            <ThemedText accessibilityRole="alert" type="small" style={styles.discoveryError}>
-              {discovery.searchQuery.error instanceof Error
-                ? discovery.searchQuery.error.message
-                : 'Catalogue search failed.'}
-            </ThemedText>
-          ) : null}
-          {!discovery.searchQuery.isFetching &&
-          !discovery.searchQuery.isError &&
-          discovery.submittedQuery.length >= 2 &&
-          !discovery.searchResult ? (
-            <ThemedText type="small" themeColor="textSecondary" style={styles.centered}>
-              {"This item isn't in Adaptle yet"}
-            </ThemedText>
-          ) : null}
-          {discovery.searchResult ? (
-            <View testID={`wall-search-result-${discovery.searchResult.isbn13}`}>
-              <WallDiscoveryCard
-                candidate={discovery.searchResult}
-                discovery={discovery}
-                library={library}
-              />
-            </View>
-          ) : null}
-          {(feedQuery.error || pullRefreshError) && feed ? (
-            <View style={styles.refreshMessage}>
-              <ThemedText accessibilityRole="alert" type="small" themeColor="textSecondary">
-                {pullRefreshError ?? 'The Wall could not refresh. Showing the latest saved feed.'}
-              </ThemedText>
-              <Pressable
-                accessibilityRole="button"
-                onPress={() => void feedQuery.refetch()}
-                style={styles.retryLink}>
-                <ThemedText type="smallBold" style={styles.retryText}>
-                  Retry
+              {searchOpen ? (
+                <View style={libraryStyles.shelfSearchRow}>
+                  <TextInput
+                    accessibilityLabel="Search book catalog"
+                    autoFocus
+                    onChangeText={discovery.setQuery}
+                    onSubmitEditing={discovery.submitSearch}
+                    placeholder="Book, author, or film…"
+                    placeholderTextColor="#60646C"
+                    returnKeyType="search"
+                    style={[libraryStyles.searchInput, libraryStyles.shelfSearchInput]}
+                    value={discovery.query}
+                  />
+                  <Pressable
+                    accessibilityLabel="Clear and close catalogue search"
+                    accessibilityRole="button"
+                    onPress={closeSearch}
+                    style={libraryStyles.shelfSearchClose}>
+                    <ThemedText type="subtitle">×</ThemedText>
+                  </Pressable>
+                </View>
+              ) : null}
+              {discovery.searchQuery.isFetching ? (
+                <View style={libraryStyles.loadingRow}>
+                  <ActivityIndicator color="#117579" size="small" />
+                  <ThemedText type="small" themeColor="textSecondary">
+                    Searching the catalog…
+                  </ThemedText>
+                </View>
+              ) : null}
+              {discovery.searchQuery.isError ? (
+                <ThemedText accessibilityRole="alert" type="small" style={styles.discoveryError}>
+                  {discovery.searchQuery.error instanceof Error
+                    ? discovery.searchQuery.error.message
+                    : 'Catalogue search failed.'}
                 </ThemedText>
-              </Pressable>
-            </View>
-          ) : null}
+              ) : null}
+              {!discovery.searchQuery.isFetching &&
+              !discovery.searchQuery.isError &&
+              discovery.submittedQuery.length >= 2 &&
+              discovery.searchResults.length === 0 ? (
+                <ThemedText type="small" themeColor="textSecondary" style={styles.centered}>
+                  {"This item isn't in Adaptle yet"}
+                </ThemedText>
+              ) : null}
+              {discovery.searchResults.map((candidate) => (
+                <View key={candidate.isbn13} testID={`wall-search-result-${candidate.isbn13}`}>
+                  <WallDiscoveryCard
+                    candidate={candidate}
+                    discovery={discovery}
+                    library={library}
+                  />
+                </View>
+              ))}
+              {(feedQuery.error || pullRefreshError) && feed ? (
+                <View style={styles.refreshMessage}>
+                  <ThemedText accessibilityRole="alert" type="small" themeColor="textSecondary">
+                    {pullRefreshError ??
+                      'The Wall could not refresh. Showing the latest saved feed.'}
+                  </ThemedText>
+                  <Pressable
+                    accessibilityRole="button"
+                    onPress={() => void feedQuery.refetch()}
+                    style={styles.retryLink}>
+                    <ThemedText type="smallBold" style={styles.retryText}>
+                      Retry
+                    </ThemedText>
+                  </Pressable>
+                </View>
+              ) : null}
 
-          {!feed && feedQuery.isPending ? (
-            <WallStatus
-              accessibilityLabel="Loading Wall"
-              title="Loading the Wall"
-              description="Finding the newest book-to-screen snippet…"
-            />
-          ) : null}
+              {!feed && feedQuery.isPending ? (
+                <WallStatus
+                  accessibilityLabel="Loading Wall"
+                  title="Loading the Wall"
+                  description="Finding the newest book-to-screen snippet…"
+                />
+              ) : null}
 
-          {!feed && feedQuery.error ? (
-            <WallStatus
-              accessibilityLabel="Wall unavailable"
-              title="The Wall is unavailable"
-              description={
-                feedQuery.error instanceof Error
-                  ? feedQuery.error.message
-                  : 'The latest adaptation snippets could not be loaded.'
-              }
-              onRetry={() => void feedQuery.refetch()}
-            />
-          ) : null}
+              {!feed && feedQuery.error ? (
+                <WallStatus
+                  accessibilityLabel="Wall unavailable"
+                  title="The Wall is unavailable"
+                  description={
+                    feedQuery.error instanceof Error
+                      ? feedQuery.error.message
+                      : 'The latest adaptation snippets could not be loaded.'
+                  }
+                  onRetry={() => void feedQuery.refetch()}
+                />
+              ) : null}
 
-          {feed && feed.pairs.length === 0 ? (
-            <WallStatus
-              accessibilityLabel="Wall has no snippets"
-              title="No snippets yet"
-              description="The first reviewed adaptation snippet has not been published."
-              onRetry={() => void feedQuery.refetch()}
-            />
-          ) : null}
-
+              {feed && feed.pairs.length === 0 ? (
+                <WallStatus
+                  accessibilityLabel="Wall has no snippets"
+                  title="No snippets yet"
+                  description="The first reviewed adaptation snippet has not been published."
+                  onRetry={() => void feedQuery.refetch()}
+                />
+              ) : null}
             </>
           }
         />
@@ -331,14 +341,26 @@ function WallDiscoveryCard({
   );
 }
 
-export function WallCard({ library, pair }: { library?: WallLibrary; pair: WallPair }) {
+export const WallCard = memo(function WallCard({
+  library,
+  pair,
+}: {
+  library?: WallLibrary;
+  pair: WallPair;
+}) {
   const [showBookCover, setShowBookCover] = useState(false);
   const [openPanel, setOpenPanel] = useState<
     'premise' | 'comparison' | 'threads' | 'artwork' | null
   >(null);
-  const comparisons = pair.snippets.filter((snippet) => snippet.type !== 'COMMON_THREAD');
+  const comparisons = useMemo(
+    () => pair.snippets.filter((snippet) => snippet.type !== 'COMMON_THREAD'),
+    [pair.snippets]
+  );
   const visibleComparisonCount = comparisons.length;
-  const threads = pair.snippets.filter((snippet) => snippet.type === 'COMMON_THREAD');
+  const threads = useMemo(
+    () => pair.snippets.filter((snippet) => snippet.type === 'COMMON_THREAD'),
+    [pair.snippets]
+  );
   const close = () => setOpenPanel(null);
   const sharedByAliases =
     pair.sharedByAliases ?? (pair.sharedByAlias ? [pair.sharedByAlias] : []);
@@ -450,11 +472,7 @@ export function WallCard({ library, pair }: { library?: WallLibrary; pair: WallP
         />
       ) : null}
       {openPanel === 'threads' ? (
-        <WallSnippetsModal
-          heading="Threads"
-          onClose={close}
-          visible
-          work={pair.book}>
+        <WallSnippetsModal heading="Threads" onClose={close} visible work={pair.book}>
           {threads.map((snippet) => (
             <ThreadSnippet key={snippet.id} library={library} snippet={snippet} />
           ))}
@@ -462,7 +480,7 @@ export function WallCard({ library, pair }: { library?: WallLibrary; pair: WallP
       ) : null}
     </View>
   );
-}
+});
 
 function WallActionButton({
   count,

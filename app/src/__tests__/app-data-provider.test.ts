@@ -487,4 +487,31 @@ describe('library refresh merging', () => {
       preserveLibraryOrder([replacement], [oldEdition]).map((book) => book.isbn13)
     ).toEqual(['9780606235457']);
   });
+
+  it('matches corrected Miss Peregrine editions by adaptation and author', () => {
+    const oldEdition = {
+      ...localBook,
+      isbn13: '9780307913012',
+      title: "Miss Peregrine's Home of Peculiar Children",
+      author: 'Ransom Riggs',
+      tmdbId: 283366,
+      movieTitle: "Miss Peregrine's Home for Peculiar Children",
+      bookCoverUrl: null,
+    };
+    const replacement = {
+      ...oldEdition,
+      isbn13: '9781594744761',
+      title: "Miss Peregrine's Home for Peculiar Children",
+      publicationYear: 2011,
+      bookCoverUrl:
+        'https://xzuvwlhuodjjcvvztafc.supabase.co/storage/v1/object/public/book-covers/9781594744761/openlibrary-9781594744761-f08a461e9bce6ef5.webp',
+    };
+
+    expect(mergeRemoteLibrary([replacement], [oldEdition])).toEqual([
+      expect.objectContaining({
+        isbn13: '9781594744761',
+        bookCoverUrl: replacement.bookCoverUrl,
+      }),
+    ]);
+  });
 });

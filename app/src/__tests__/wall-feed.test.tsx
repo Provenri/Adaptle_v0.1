@@ -494,9 +494,9 @@ it('refetches the Wall when pulled to refresh', async () => {
     refreshNow,
   });
   const screen = await render(<WallScreen />);
-  expect(screen.queryByText('New updates every 30 minutes')).toBeNull();
+  expect(screen.queryByText('New updates every hour')).toBeNull();
   const helper = screen.getByText(
-    'Tap a card to flip the artwork. Long-press to enlarge. Search the catalogue for book-movie pairs.'
+    'A new book-movie pair, comparison or thread snippet is added every hour to the Wall. Tap a card to flip the artwork. Long-press to enlarge. Search the catalogue for book-movie pairs.'
   );
   expect(StyleSheet.flatten(helper.props.style)).toMatchObject({
     marginBottom: 16,
@@ -550,9 +550,7 @@ it('shows all catalogue matches without replacing the Wall feed', async () => {
     title: 'The Other Book',
     movieTitle: 'The Other Book Movie',
   };
-  jest
-    .mocked(supabaseModule.searchBookCatalog)
-    .mockResolvedValueOnce([candidate, secondCandidate]);
+  jest.mocked(supabaseModule.searchBookCatalog).mockResolvedValueOnce([candidate, secondCandidate]);
   mockUseWallFeed.mockReturnValue({
     data: { slotStart: pair.latestSnippetAt, serverTime: pair.latestSnippetAt, pairs: [pair] },
     error: null,

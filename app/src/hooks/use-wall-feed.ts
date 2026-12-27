@@ -5,13 +5,13 @@ import { AppState, type AppStateStatus } from 'react-native';
 import { wallFeedKey } from '@/lib/query-client';
 import { fetchWallFeed } from '@/lib/supabase';
 
-const HALF_HOUR_MS = 30 * 60 * 1000;
-// Slot publication is half-hourly, but snippets can also be added outside the
+const HOUR_MS = 60 * 60 * 1000;
+// Slot publication is hourly, but snippets can also be added outside the
 // cadence, so a cached feed is only trusted briefly when the Wall mounts.
 const FEED_STALE_MS = 60 * 1000;
 
 function millisecondsUntilNextSlot(): number {
-  return HALF_HOUR_MS - (Date.now() % HALF_HOUR_MS) + 1000;
+  return HOUR_MS - (Date.now() % HOUR_MS) + 1000;
 }
 
 export function useWallFeed() {

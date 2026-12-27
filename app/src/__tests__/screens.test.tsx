@@ -1592,7 +1592,7 @@ describe('tab screens', () => {
     const screen = await render(<PrivacyPolicyScreen />, { wrapper: AppDataProvider });
 
     expect(screen.getByText('Privacy Policy')).toBeTruthy();
-    expect(screen.getByText(/Effective 15 December 2026/)).toBeTruthy();
+    expect(screen.getByText(/Effective 26 December 2026/)).toBeTruthy();
     expect(screen.getByText(/Like or Dislike selections/)).toBeTruthy();
     expect(screen.getByText(/movie recommendations/)).toBeTruthy();
     expect(screen.getByText(/receives book titles to search/)).toBeTruthy();
@@ -1604,9 +1604,8 @@ describe('tab screens', () => {
     expect(screen.getByText(/ISBNdb, Google Books, Open Library, and Hardcover/)).toBeTruthy();
     expect(screen.getByText(/Anthropic privacy/)).toBeTruthy();
     expect(screen.getByText(/does not use a barcode scanner or camera/)).toBeTruthy();
-    expect(
-      screen.getByText(/app sends the ISBN, title, and author of each book in your Library/)
-    ).toBeTruthy();
+    expect(screen.queryByText(/Surprise Library filters/)).toBeNull();
+    expect(screen.queryByText(/requesting Surprise suggestions/)).toBeNull();
     expect(
       screen.getByText(/These searches are not forwarded to external book-search or AI providers/)
     ).toBeTruthy();
@@ -1984,6 +1983,9 @@ describe('compact recommendation heart', () => {
       );
       await screen.unmount();
     } finally {
+      queryClient.removeQueries({
+        queryKey: ['book-common-threads', 'unified-v1', '9781440657795'],
+      });
       responders.mockRestore();
       artwork.mockRestore();
       moves.mockRestore();
@@ -1991,7 +1993,13 @@ describe('compact recommendation heart', () => {
   });
 
   it('opens a unified Common Thread, flips both artworks and navigates partners', async () => {
-    queryClient.setQueryData(['book-common-threads', '9781440657795'], { BOOK: {} });
+    const freshThreads = (
+      await supabaseModule.fetchBookCommonThreads('9781440657795')
+    ).slice(0, 2);
+    jest.mocked(supabaseModule.fetchBookCommonThreads).mockResolvedValueOnce(freshThreads);
+    queryClient.removeQueries({
+      queryKey: ['book-common-threads', 'unified-v1', '9781440657795'],
+    });
     const card = (
       <CompactBookCard
         layout="grid"
@@ -2014,6 +2022,9 @@ describe('compact recommendation heart', () => {
     expect(await screen.findByText('Books written by Thomas Harris')).toBeTruthy();
     expect(screen.getByTestId('library-common-thread-heading-icon')).toBeTruthy();
     expect(screen.getByRole('header')).toHaveTextContent('Threads');
+    expect(
+      StyleSheet.flatten(screen.getByTestId('common-thread-artwork-pair').props.style)
+    ).toMatchObject({ alignItems: 'flex-start' });
     expect(StyleSheet.flatten(screen.getByRole('header').props.style)).toMatchObject({
       color: '#117579',
     });

@@ -22,7 +22,7 @@ export function useCatalogueDiscovery({
   const [isSurprising, setIsSurprising] = useState(false);
   const [surpriseError, setSurpriseError] = useState<string | null>(null);
   const searchQuery = useQuery({
-    queryKey: ['catalogue-search-v44', submittedQuery],
+    queryKey: ['catalogue-search-v47', submittedQuery],
     queryFn: ({ signal }) => searchBookCatalog(submittedQuery, signal),
     enabled: submittedQuery.length >= 2,
     staleTime: 5 * 60 * 1000,
@@ -33,6 +33,13 @@ export function useCatalogueDiscovery({
     (searchQuery.data ?? []).filter(matchesFilters),
     submittedQuery
   );
+  const searchResults = ((searchQuery.data ?? []).filter(matchesFilters))
+    .filter((candidate) => !dismissedResults.has(candidate.isbn13))
+    .sort((left, right) => {
+      if (left.isbn13 === bestSearchMatch?.isbn13) return -1;
+      if (right.isbn13 === bestSearchMatch?.isbn13) return 1;
+      return 0;
+    });
 
   const submitSearch = () => {
     if (query.trim().length < 2) return;
@@ -87,11 +94,8 @@ export function useCatalogueDiscovery({
     matchesFilters,
     query,
     searchQuery,
-    searchResult: bestSearchMatch
-      ? bestSearchMatch && !dismissedResults.has(bestSearchMatch.isbn13)
-        ? bestSearchMatch
-        : undefined
-      : undefined,
+    searchResult: searchResults[0],
+    searchResults,
     setQuery,
     submitSearch,
     submittedQuery,
