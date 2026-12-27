@@ -180,7 +180,7 @@ export const AdaptationComparisonSchema = z
     author: z.string().min(1),
     movieTitle: z.string().min(1),
     releaseYear: z.number().int().nullable(),
-    bookSource: z.enum(["GOOGLE_BOOKS", "OPEN_LIBRARY", "ISBNDB"]),
+    bookSource: z.enum(["GOOGLE_BOOKS", "OPEN_LIBRARY", "ISBNDB", "CATALOGUE_PREMISE"]),
     movieSource: z.enum(["TMDB", "MANUAL_RESEARCH"]),
     sourcesRetrievedAt: z.string().datetime(),
     archetype: AdaptationArchetypeSchema,

@@ -7,6 +7,7 @@ import {
   buildComparisonPrompt,
   buildDifferencePrompt,
   COMPARISON_JSON_SCHEMA,
+  COMPARISON_ONLY_JSON_SCHEMA,
   prioritizeWallDifferenceCandidates,
   selectDifferenceBackfillCandidates,
   selectComparisonCandidates,
@@ -131,6 +132,26 @@ describe("buildHintPrompt", () => {
         "specific_differences",
       ]);
       expect(COMPARISON_JSON_SCHEMA.additionalProperties).toBe(false);
+    });
+
+    it("builds a comparison-only schema without specific differences", () => {
+      const prompt = buildComparisonPrompt(
+        {
+          bookTitle: "World War Z",
+          author: "Max Brooks",
+          movieTitle: "World War Z",
+          releaseYear: 2013,
+          bookSynopsis: "A documented global zombie crisis.",
+          movieSynopsis: "An investigator crosses countries during an outbreak.",
+          bookSource: "GOOGLE_BOOKS",
+        },
+        false,
+      );
+
+      expect(prompt).toContain("Do not propose or return specific differences");
+      expect(prompt).not.toContain("specific_differences:");
+      expect(COMPARISON_ONLY_JSON_SCHEMA.required).not.toContain("specific_differences");
+      expect(COMPARISON_ONLY_JSON_SCHEMA.additionalProperties).toBe(false);
     });
 
     it("rejects generic medium clichés and possible spoilers", () => {
