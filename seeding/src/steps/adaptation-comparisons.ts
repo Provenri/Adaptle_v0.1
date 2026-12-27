@@ -101,7 +101,7 @@ export function buildComparisonPrompt(input: {
   bookSynopsis: string;
   movieSynopsis: string;
   bookSource: string;
-}): string {
+}, includeDifferences = true): string {
   return `Compare the book "${input.bookTitle}" by ${input.author} with its screen adaptation "${input.movieTitle}"${
     input.releaseYear ? ` (${input.releaseYear})` : ""
   }.
@@ -128,8 +128,11 @@ Then write:
 - read_first_if: a story-specific reason of at most 150 characters
 - read_first_if: a plain-language reason of 6-18 words and at most 150 characters
 - watch_first_if: a plain-language reason of 6-18 words and at most 150 characters
-- one_line_verdict: a plain-language comparison of 6-16 words and at most 120 characters
-- specific_differences: up to 3 concrete differences, each with a fixed category and one short sentence
+- one_line_verdict: a plain-language comparison of 6-16 words and at most 120 characters${
+    includeDifferences
+      ? "\n- specific_differences: up to 3 concrete differences, each with a fixed category and one short sentence"
+      : ""
+  }
 
 STRICT RULES:
 - Never use: "internal monologue", "deeper character development", "faster pacing", "visual spectacle", or "imagination"
@@ -140,10 +143,18 @@ STRICT RULES:
 - Avoid academic, industry, or reviewer language such as "narrative," "thematically," "reframed," and "structural"
 - Prefer direct wording such as "The book..." and "The film..."
 - Ground every factual claim in the supplied source excerpts; do not rely on uncited prior knowledge
-- A specific difference must name a concrete change in ${"`"}category${"`"} detail, such as a combined character, changed location, omitted subplot, shortened timeline, or shifted tone
-- Specific differences must not repeat the same idea or category
+${
+    includeDifferences
+      ? `- A specific difference must name a concrete change in ${"`"}category${"`"} detail, such as a combined character, changed location, omitted subplot, shortened timeline, or shifted tone`
+      : "- Do not propose or return specific differences"
+  }
+${
+    includeDifferences
+      ? `- Specific differences must not repeat the same idea or category
 - Write specific differences as concise, social-media-ready contrasts, without editorial setup
-- If the excerpts do not support a concrete difference, return fewer bullets or an empty array
+- If the excerpts do not support a concrete difference, return fewer bullets or an empty array`
+      : ""
+  }
 - Analyze and transform the excerpts; never quote, copy, closely paraphrase, or reproduce their wording
 - If evidence for a specific archetype is insufficient, still choose the closest supported category but keep the wording cautious
 - Never mention source summaries, excerpts, supplied text, evidence, or uncertainty about the research
@@ -220,6 +231,27 @@ export const COMPARISON_JSON_SCHEMA = {
     "watch_first_if",
     "one_line_verdict",
     "specific_differences",
+  ],
+  additionalProperties: false,
+} as const;
+
+export const COMPARISON_ONLY_JSON_SCHEMA = {
+  type: "object",
+  properties: {
+    archetype: COMPARISON_JSON_SCHEMA.properties.archetype,
+    badge_label: COMPARISON_JSON_SCHEMA.properties.badge_label,
+    recommended_order: COMPARISON_JSON_SCHEMA.properties.recommended_order,
+    read_first_if: COMPARISON_JSON_SCHEMA.properties.read_first_if,
+    watch_first_if: COMPARISON_JSON_SCHEMA.properties.watch_first_if,
+    one_line_verdict: COMPARISON_JSON_SCHEMA.properties.one_line_verdict,
+  },
+  required: [
+    "archetype",
+    "badge_label",
+    "recommended_order",
+    "read_first_if",
+    "watch_first_if",
+    "one_line_verdict",
   ],
   additionalProperties: false,
 } as const;
@@ -397,6 +429,9 @@ type CatalogComparisonSource = {
   movie_title: string;
   release_year: number | null;
   tmdb_id: number;
+  story_premise?: string | null;
+  setting_hint?: string | null;
+  character_hint?: string | null;
 };
 
 type StoredComparison = {
@@ -421,6 +456,13 @@ type OpenLibraryDescription = {
 
 type TmdbMovieDescription = {
   overview?: string;
+  keywords?: { keywords?: Array<{ name?: string }> };
+};
+
+type TmdbTranslations = {
+  translations?: Array<{
+    data?: { overview?: string };
+  }>;
 };
 
 type IsbnDbBook = {
@@ -441,7 +483,7 @@ type IsbnDbBooks = {
 
 type ComparisonSourceEvidence = {
   bookSynopsis: string;
-  bookSource: "GOOGLE_BOOKS" | "OPEN_LIBRARY" | "ISBNDB";
+  bookSource: "GOOGLE_BOOKS" | "OPEN_LIBRARY" | "ISBNDB" | "CATALOGUE_PREMISE";
   movieSynopsis: string;
   retrievedAt: string;
 };
@@ -542,8 +584,9 @@ function tmdbRequestUrl(
       headers: { Authorization: `Bearer ${apiKey}` },
     };
   }
+  const separator = path.includes("?") ? "&" : "?";
   return {
-    url: `https://api.themoviedb.org/3${path}?api_key=${encodeURIComponent(apiKey)}`,
+    url: `https://api.themoviedb.org/3${path}${separator}api_key=${encodeURIComponent(apiKey)}`,
     headers: {},
   };
 }
@@ -631,26 +674,74 @@ export async function fetchComparisonSourceEvidence(input: {
   isbnDbApiKey?: string;
   bookTitle: string;
   author: string;
+  cataloguePremise?: string | null;
+  settingHint?: string | null;
+  characterHint?: string | null;
+  allowComparisonFallback?: boolean;
 }): Promise<ComparisonSourceEvidence> {
-  const book = await fetchBookSynopsis(
-    input.isbn13,
-    input.googleBooksApiKey,
-    input.isbnDbApiKey,
-    input.bookTitle,
-    input.author,
-  );
+  let book;
+  try {
+    book = await fetchBookSynopsis(
+      input.isbn13,
+      input.googleBooksApiKey,
+      input.isbnDbApiKey,
+      input.bookTitle,
+      input.author,
+    );
+  } catch (error) {
+    const fallback = [
+      input.cataloguePremise,
+      input.settingHint ? `Setting: ${input.settingHint}.` : null,
+      input.characterHint ? `Characters: ${input.characterHint}.` : null,
+    ]
+      .filter((value): value is string => Boolean(value?.trim()))
+      .join(" ");
+    if (!input.allowComparisonFallback || fallback.length < 40) throw error;
+    book = { text: fallback, source: "CATALOGUE_PREMISE" as const };
+  }
   const movieRequest = tmdbRequestUrl(
-    `/movie/${input.tmdbId}`,
+    `/movie/${input.tmdbId}${input.allowComparisonFallback ? "?append_to_response=keywords" : ""}`,
     input.tmdbApiKey,
   );
   const movie = await fetchJson<TmdbMovieDescription>(movieRequest.url, {
     headers: movieRequest.headers,
     allow404: true,
   });
-  const movieSynopsis = movie?.overview
+  let movieSynopsis = movie?.overview
     ? cleanSourceText(movie.overview, 1_600)
     : "";
-  if (movieSynopsis.length < 80) {
+  if (movieSynopsis.length < 80 && input.allowComparisonFallback) {
+    const translationsRequest = tmdbRequestUrl(
+      `/movie/${input.tmdbId}/translations`,
+      input.tmdbApiKey,
+    );
+    const translations = await fetchJson<TmdbTranslations>(
+      translationsRequest.url,
+      { headers: translationsRequest.headers, allow404: true },
+    );
+    movieSynopsis =
+      (translations?.translations ?? [])
+        .map((translation) => translation.data?.overview?.trim() ?? "")
+        .filter((overview) => overview.length >= 80)
+        .sort((left, right) => right.length - left.length)
+        .map((overview) => cleanSourceText(overview, 1_600))[0] ?? "";
+  }
+  if (movieSynopsis.length < 80 && input.allowComparisonFallback) {
+    const compactOverview = [
+      movie?.overview?.trim() ?? "",
+      ...(movie?.keywords?.keywords ?? [])
+        .map((keyword) => keyword.name?.trim() ?? "")
+        .filter(Boolean)
+        .slice(0, 5),
+    ]
+      .filter(Boolean)
+      .join(". ");
+    movieSynopsis = cleanSourceText(compactOverview, 1_600);
+  }
+  if (
+    movieSynopsis.length <
+    (input.allowComparisonFallback ? 40 : 80)
+  ) {
     throw new Error(
       `No usable TMDB synopsis is available for TMDB ID ${input.tmdbId}.`,
     );
@@ -687,6 +778,8 @@ export async function generateAdaptationComparisons(options: {
   isbn13s?: readonly string[];
   retrySourceFailures?: boolean;
   differencesOnly?: boolean;
+  comparisonsOnly?: boolean;
+  checkpointName?: string;
   client?: LlmJsonClient;
 }): Promise<string> {
   const client = options.client ?? createLlmClient();
@@ -700,9 +793,9 @@ export async function generateAdaptationComparisons(options: {
     : options.isbn13s?.length
       ? `&isbn13=in.(${options.isbn13s.join(",")})`
       : "";
-  const catalogueBooks = await fetchJson<CatalogComparisonSource[]>(
-    `${baseUrl}/rest/v1/catalog_items?select=isbn13,book_title,author,movie_title,release_year,tmdb_id&tmdb_id=not.is.null&movie_title=not.is.null${filter}&limit=1000`,
-    { headers: { apikey: serviceKey } },
+  const catalogueBooks = await fetchAllComparisonRows<CatalogComparisonSource>(
+    `${baseUrl}/rest/v1/catalog_items?select=isbn13,book_title,author,movie_title,release_year,tmdb_id,story_premise,setting_hint,character_hint&tmdb_id=not.is.null&movie_title=not.is.null${filter}`,
+    serviceKey,
   );
   if (!catalogueBooks?.length)
     throw new Error(
@@ -785,6 +878,10 @@ export async function generateAdaptationComparisons(options: {
         isbnDbApiKey,
         bookTitle: book.book_title,
         author: book.author,
+        cataloguePremise: book.story_premise,
+        settingHint: book.setting_hint,
+        characterHint: book.character_hint,
+        allowComparisonFallback: options.comparisonsOnly,
       });
       prepared.push({ book, evidence });
       rememberedSourceFailures.delete(book.isbn13);
@@ -862,9 +959,11 @@ export async function generateAdaptationComparisons(options: {
         }
         const raw = await client.completeJson({
           system: COMPARISON_SYSTEM_PROMPT,
-          prompt: buildComparisonPrompt(promptInput),
+          prompt: buildComparisonPrompt(promptInput, !options.comparisonsOnly),
           schemaName: "adaptation_comparison",
-          jsonSchema: COMPARISON_JSON_SCHEMA as unknown as Record<
+          jsonSchema: (options.comparisonsOnly
+            ? COMPARISON_ONLY_JSON_SCHEMA
+            : COMPARISON_JSON_SCHEMA) as unknown as Record<
             string,
             unknown
           >,
@@ -911,9 +1010,11 @@ export async function generateAdaptationComparisons(options: {
   );
   for (const result of results) if (result) generated.push(result);
 
-  const checkpointName = options.differencesOnly
-    ? "adaptation-difference-candidates"
-    : "adaptation-comparison-candidates";
+  const checkpointName =
+    options.checkpointName ??
+    (options.differencesOnly
+      ? "adaptation-difference-candidates"
+      : "adaptation-comparison-candidates");
   const path = writeCheckpoint(checkpointName, generated);
   for (const failure of sourceFailures) {
     rememberedSourceFailures.set(failure.isbn13, {
@@ -941,10 +1042,14 @@ export async function generateAdaptationComparisons(options: {
 export async function uploadApprovedAdaptationComparisons(options: {
   apply: boolean;
   differencesOnly?: boolean;
+  comparisonsOnly?: boolean;
+  checkpointName?: string;
 }): Promise<{ uploaded: number; skipped: number }> {
-  const checkpointName = options.differencesOnly
-    ? "adaptation-difference-candidates"
-    : "adaptation-comparison-candidates";
+  const checkpointName =
+    options.checkpointName ??
+    (options.differencesOnly
+      ? "adaptation-difference-candidates"
+      : "adaptation-comparison-candidates");
   const raw = JSON.parse(
     readFileSync(checkpointPath(checkpointName), "utf8"),
   );
@@ -1007,14 +1112,16 @@ export async function uploadApprovedAdaptationComparisons(options: {
     );
   }
   const approvedIsbns = approved.map((item) => item.isbn13);
-  await fetchJson(
-    `${baseUrl}/rest/v1/adaptation_differences?isbn13=in.(${approvedIsbns.join(",")})`,
-    {
-      method: "DELETE",
-      headers: { apikey: serviceKey, Prefer: "return=minimal" },
-    },
-  );
-  if (upload.differenceRows.length) {
+  if (!options.comparisonsOnly) {
+    await fetchJson(
+      `${baseUrl}/rest/v1/adaptation_differences?isbn13=in.(${approvedIsbns.join(",")})`,
+      {
+        method: "DELETE",
+        headers: { apikey: serviceKey, Prefer: "return=minimal" },
+      },
+    );
+  }
+  if (!options.comparisonsOnly && upload.differenceRows.length) {
     await fetchJson(`${baseUrl}/rest/v1/adaptation_differences`, {
       method: "POST",
       headers: {

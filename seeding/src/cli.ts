@@ -107,6 +107,8 @@ Options:
                         generate-adaptation-comparisons: retry remembered source failures
   --differences-only     generate/upload-adaptation-comparisons: enrich existing approved
                         comparisons without replacing their Which first? copy
+  --comparisons-only     generate/upload-adaptation-comparisons: add base comparison copy
+                        without generating, deleting, or uploading specific differences
   --isbn <isbn13>       Restrict metadata backfill to one ISBN-13
   --isbns <csv>         generate-adaptation-comparisons: restrict to an ISBN-13 list
   --one-sided           generate-connections: only fill a mode that is empty while the
@@ -152,9 +154,11 @@ async function main() {
       "refresh-isbndb-originals": { type: "boolean", default: false },
       "retry-source-failures": { type: "boolean", default: false },
       "differences-only": { type: "boolean", default: false },
+      "comparisons-only": { type: "boolean", default: false },
       "one-sided": { type: "boolean", default: false },
       isbn: { type: "string" },
       isbns: { type: "string" },
+      "checkpoint-name": { type: "string" },
       "film-year-from": { type: "string" },
       "film-year-to": { type: "string" },
       "newest-first": { type: "boolean", default: false },
@@ -188,6 +192,9 @@ async function main() {
   const batchSize = values["batch-size"]
     ? Number.parseInt(values["batch-size"], 10)
     : 100;
+  if (values["differences-only"] && values["comparisons-only"]) {
+    throw new Error("--differences-only and --comparisons-only cannot be combined.");
+  }
   const dayLimit = values.days ? Number.parseInt(values.days, 10) : undefined;
   if (values.count && (!Number.isFinite(count) || count! <= 0)) {
     console.error("--count must be a positive integer");
@@ -425,12 +432,16 @@ async function main() {
           : undefined,
         retrySourceFailures: values["retry-source-failures"],
         differencesOnly: values["differences-only"],
+        checkpointName: values["checkpoint-name"],
+        comparisonsOnly: values["comparisons-only"],
       });
       break;
     case "upload-adaptation-comparisons": {
       const result = await uploadApprovedAdaptationComparisons({
         apply: values.apply,
         differencesOnly: values["differences-only"],
+        checkpointName: values["checkpoint-name"],
+        comparisonsOnly: values["comparisons-only"],
       });
       console.log(`Uploaded ${result.uploaded}; skipped ${result.skipped} unapproved drafts.`);
       break;
