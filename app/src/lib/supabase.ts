@@ -244,6 +244,11 @@ export async function syncOfflineMutation(
   if (mutation.type === 'library-recommendation-update') {
     const isbn13 = requiredString(mutation.payload.isbn13, 'isbn13');
     const recommendation = mutation.payload.recommendation;
+    const alias =
+      typeof mutation.payload.alias === 'string' &&
+      mutation.payload.alias.trim().length >= 3
+        ? mutation.payload.alias.trim()
+        : null;
     if (recommendation !== null && !isRecommendation(recommendation)) {
       throw new PermanentMutationError('Unsupported library recommendation');
     }
@@ -258,7 +263,10 @@ export async function syncOfflineMutation(
     }
     const { error } = await supabase
       .from('library_recommendations')
-      .upsert({ user_id: userId, isbn13, recommendation }, { onConflict: 'user_id,isbn13' });
+      .upsert(
+        { user_id: userId, isbn13, recommendation, alias },
+        { onConflict: 'user_id,isbn13' }
+      );
     if (error) {
       const book =
         error.code === '23503' &&
@@ -284,7 +292,10 @@ export async function syncOfflineMutation(
       if (!getRecoveryBook?.()) return;
       const { error: retryError } = await supabase
         .from('library_recommendations')
-        .upsert({ user_id: userId, isbn13, recommendation }, { onConflict: 'user_id,isbn13' });
+        .upsert(
+          { user_id: userId, isbn13, recommendation, alias },
+          { onConflict: 'user_id,isbn13' }
+        );
       if (retryError) throw retryError;
     }
     return;
@@ -704,6 +715,44 @@ export async function shareWallPair(isbn13: string, alias: string): Promise<Wall
     sharedAlias: data.sharedAlias,
     alreadyShared: data.alreadyShared,
   };
+}
+
+export type WallRecommendationDetail = {
+  recommendation: 'BOOK' | 'MOVIE' | 'BOTH';
+  alias: string | null;
+  isCurrentUser: boolean;
+};
+
+export async function fetchWallRecommendationDetails(
+  isbn13: string,
+  signal?: AbortSignal
+): Promise<WallRecommendationDetail[]> {
+  const supabase = getSupabaseClient();
+  if (!supabase) throw new Error('Supabase is not configured');
+  await initializeAnonymousSession();
+  const request = supabase.rpc('get_wall_recommendation_details', { p_isbn: isbn13 });
+  if (signal) request.abortSignal(signal);
+  const { data, error } = await request;
+  if (error) throw error;
+  return ((data ?? []) as unknown[]).flatMap((row) => {
+    if (!row || typeof row !== 'object') return [];
+    const candidate = row as Record<string, unknown>;
+    if (
+      (candidate.recommendation !== 'BOOK' &&
+        candidate.recommendation !== 'MOVIE' &&
+        candidate.recommendation !== 'BOTH') ||
+      (candidate.alias !== null &&
+        (typeof candidate.alias !== 'string' || !candidate.alias.trim())) ||
+      typeof candidate.is_current_user !== 'boolean'
+    ) {
+      return [];
+    }
+    return [{
+      recommendation: candidate.recommendation,
+      alias: typeof candidate.alias === 'string' ? candidate.alias : null,
+      isCurrentUser: candidate.is_current_user,
+    }];
+  });
 }
 
 export type CommonThreadMode = 'BOOK' | 'MOVIE';

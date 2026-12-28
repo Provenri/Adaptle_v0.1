@@ -21,6 +21,22 @@ import { ThemedText } from './themed-text';
 
 const BUTTON_SIZE = 48;
 const EDGE_MARGIN = Spacing.three;
+const HEADER_ACTION_OFFSET = 60;
+
+export function defaultFloatingGuidePosition(
+  pathname: string,
+  width: number,
+  topInset: number
+): { x: number; y: number } {
+  const rightOffset =
+    pathname === '/wall' || pathname === '/library'
+      ? EDGE_MARGIN + BUTTON_SIZE + HEADER_ACTION_OFFSET
+      : EDGE_MARGIN;
+  return {
+    x: width - BUTTON_SIZE - rightOffset,
+    y: Math.max(topInset, EDGE_MARGIN) + EDGE_MARGIN,
+  };
+}
 
 function clampPosition(
   x: number,
@@ -127,11 +143,7 @@ export function FloatingUserGuide() {
   const [enabled, setEnabled] = useState(isFloatingGuideEnabled);
   const { width, height } = useWindowDimensions();
   const [position] = useState(
-    () =>
-      new Animated.ValueXY({
-        x: width - BUTTON_SIZE - EDGE_MARGIN,
-        y: Math.max(insets.top, EDGE_MARGIN) + EDGE_MARGIN,
-      })
+    () => new Animated.ValueXY(defaultFloatingGuidePosition(pathname, width, insets.top))
   );
 
   const guide = useMemo(
@@ -148,11 +160,16 @@ export function FloatingUserGuide() {
 
   useEffect(() => {
     position.stopAnimation((value) => {
+      const shouldResetDefault =
+        pathname === '/wall' || pathname === '/library';
+      const next = shouldResetDefault
+        ? defaultFloatingGuidePosition(pathname, width, insets.top)
+        : { x: value.x, y: value.y };
       position.setValue(
-        clampPosition(value.x, value.y, width, height, insets.top, insets.bottom)
+        clampPosition(next.x, next.y, width, height, insets.top, insets.bottom)
       );
     });
-  }, [height, insets.bottom, insets.top, position, width]);
+  }, [height, insets.bottom, insets.top, pathname, position, width]);
 
   const dragControls = useMemo(() => {
     let startX = 0;

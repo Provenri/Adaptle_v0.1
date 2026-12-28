@@ -52,6 +52,7 @@ import {
   type DailyScore,
 } from '@/lib/scores';
 import { mergePracticeScores, type PracticeScore } from '@/lib/practice-scores';
+import { getGuestIdentity } from '@/lib/guest-identity';
 
 const SCORES_KEY = 'daily-scores-v1';
 const PRACTICE_SCORES_KEY = 'practice-scores-v1';
@@ -68,9 +69,14 @@ type LibraryContextValue = {
       publicationYear?: number | null;
       tmdbId?: number | null;
     },
-    recommendation?: Recommendation | null
+    recommendation?: Recommendation | null,
+    alias?: string
   ) => void;
-  updateRecommendation: (isbn13: string, recommendation: Recommendation | null) => void;
+  updateRecommendation: (
+    isbn13: string,
+    recommendation: Recommendation | null,
+    alias?: string
+  ) => void;
   removeBook: (isbn13: string) => void;
   updateSavedBook: (existing: LibraryBook, candidate: BookCandidate) => void;
   pendingUpdateIsbns: string[];
@@ -491,7 +497,7 @@ function LibraryProvider({ children }: { children: ReactNode }) {
         );
         scheduleSync();
       },
-      saveBook: (candidate, recommendation) => {
+      saveBook: (candidate, recommendation, alias) => {
         if (getPendingUpdateIsbns().includes(candidate.isbn13)) {
           setLibraryError('This book cannot be changed while its update is pending.');
           return;
@@ -510,12 +516,16 @@ function LibraryProvider({ children }: { children: ReactNode }) {
         if (nextRecommendation !== undefined) {
           enqueueOfflineMutation({
             type: 'library-recommendation-update',
-            payload: { isbn13: candidate.isbn13, recommendation: nextRecommendation },
+            payload: {
+              isbn13: candidate.isbn13,
+              recommendation: nextRecommendation,
+              ...(alias ? { alias } : {}),
+            },
           });
         }
         scheduleSync();
       },
-      updateRecommendation: (isbn13, recommendation) => {
+      updateRecommendation: (isbn13, recommendation, alias) => {
         if (getPendingUpdateIsbns().includes(isbn13)) {
           setLibraryError('This book cannot be changed while its update is pending.');
           return;
@@ -525,11 +535,42 @@ function LibraryProvider({ children }: { children: ReactNode }) {
         commitBooks((current) =>
           current.map((item) => (item.isbn13 === isbn13 ? { ...item, recommendation } : item))
         );
-        enqueueOfflineMutation({
-          type: 'library-recommendation-update',
-          payload: { isbn13, recommendation },
-        });
-        scheduleSync();
+        if (recommendation === null) {
+          enqueueOfflineMutation({
+            type: 'library-recommendation-update',
+            payload: { isbn13, recommendation: null },
+          });
+          scheduleSync();
+          return;
+        }
+        const resolvedAlias = alias;
+        if (resolvedAlias) {
+          enqueueOfflineMutation({
+            type: 'library-recommendation-update',
+            payload: { isbn13, recommendation, alias: resolvedAlias },
+          });
+          scheduleSync();
+          return;
+        }
+        void getGuestIdentity()
+          .then((identity) => {
+            enqueueOfflineMutation({
+              type: 'library-recommendation-update',
+              payload: {
+                isbn13,
+                recommendation,
+                ...(identity?.alias ? { alias: identity.alias } : {}),
+              },
+            });
+            scheduleSync();
+          })
+          .catch(() => {
+            enqueueOfflineMutation({
+              type: 'library-recommendation-update',
+              payload: { isbn13, recommendation },
+            });
+            scheduleSync();
+          });
       },
       removeBook,
       reorderBook: (isbn13, targetIsbn13) => {

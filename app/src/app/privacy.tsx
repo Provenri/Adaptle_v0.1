@@ -120,8 +120,11 @@ export function PrivacyPolicyContent({ onBack }: { onBack: () => void }) {
               <PolicyStrong>Sharing.</PolicyStrong> If you share a saved book-and-movie pair to the
               Wall, Adaptle publicly stores the catalogue ISBN, pair snapshot, your guest alias as
               it was written at that time, and the share time. One canonical pair card displays the
-              aliases of all users who shared it. Before Adaptle publishes that pair, the card uses
-              a frozen reviewed Comparison and Common Thread snapshot; after publication, the
+              aliases of all users who shared it.
+              Recommendations are public as anonymous guest-alias entries grouped by Book, Movie,
+              or Both; anonymous user IDs are not shown. Clearing a recommendation removes that
+              entry. Before Adaptle publishes that pair, the card uses a frozen reviewed Comparison
+              and Common Thread snapshot; after publication, the
               canonical card shows Adaptle&apos;s published cycle instead. The anonymous user ID is
               retained internally to enforce one share per pair and is not shown on the card. If you
               choose to share a practice challenge, its link includes the book&apos;s ISBN and may

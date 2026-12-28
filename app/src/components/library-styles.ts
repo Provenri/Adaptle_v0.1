@@ -352,6 +352,16 @@ export const styles = StyleSheet.create({
     lineHeight: 28,
     textAlign: 'center',
   },
+  recommendationSummary: {
+    backgroundColor: '#F4EEE6',
+    borderRadius: 14,
+    gap: Spacing.one,
+    padding: Spacing.two,
+    width: '100%',
+  },
+  recommendationGroup: { gap: 2 },
+  recommendationGroupTitle: { color: '#173E32' },
+  recommendationAlias: { color: '#60646C' },
   recommendationOptions: { flexDirection: 'row', gap: Spacing.two, width: '100%' },
   recommendationOption: {
     ...Depth.surface,

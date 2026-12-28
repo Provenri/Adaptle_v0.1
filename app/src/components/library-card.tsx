@@ -7,7 +7,10 @@ import { BookPosterCover } from '@/components/book-poster-cover';
 import { ComparisonBalanceIcon } from '@/components/comparison-balance-icon';
 import { ThemedText } from '@/components/themed-text';
 import type { BookCandidate, LibraryBook, Recommendation } from '@/data/library-data';
-import type { CommonThreadMode } from '@/lib/supabase';
+import type {
+  CommonThreadMode,
+  WallRecommendationDetail,
+} from '@/lib/supabase';
 import { useLibraryData } from '@/providers/app-data-provider';
 import { ARTWORK_PREVIEW_WIDTH, recommendationColors, styles } from './library-styles';
 import { AdaptationComparisonDialog, PremiseDialog } from './premise-dialog';
@@ -51,6 +54,8 @@ export function RecommendationDialog({
   candidate,
   showRemove = true,
   wallMode = false,
+  recommendationDetails = [],
+  guestAlias,
   onRecommendationChange,
 }: {
   book?: LibraryBook;
@@ -58,6 +63,8 @@ export function RecommendationDialog({
   candidate?: BookCandidate;
   showRemove?: boolean;
   wallMode?: boolean;
+  recommendationDetails?: WallRecommendationDetail[];
+  guestAlias?: string | null;
   onRecommendationChange?: (recommendation: Recommendation | null) => void;
 }) {
   const { removeBook, saveBook, updateRecommendation, pendingUpdateIsbns } = useLibraryData();
@@ -68,6 +75,33 @@ export function RecommendationDialog({
         <View style={styles.recommendationBackdrop}>
           <View accessibilityViewIsModal style={styles.recommendationDialog}>
             <ThemedText style={styles.recommendationTitle}>Which would you recommend?</ThemedText>
+            {wallMode ? (
+              <View style={styles.recommendationSummary}>
+                {(['BOOK', 'MOVIE', 'BOTH'] as const).map((option) => {
+                  const entries = recommendationDetails.filter(
+                    (detail) => detail.recommendation === option
+                  );
+                  if (!entries.length) return null;
+                  return (
+                    <View key={option} style={styles.recommendationGroup}>
+                      <ThemedText type="smallBold" style={styles.recommendationGroupTitle}>
+                        {{ BOOK: 'Book', MOVIE: 'Movie', BOTH: 'Both' }[option]} · {entries.length}
+                      </ThemedText>
+                      {entries.map((entry, index) => (
+                        <ThemedText
+                          key={`${option}-${entry.alias ?? 'guest'}-${index}`}
+                          type="small"
+                          style={styles.recommendationAlias}>
+                          {entry.isCurrentUser
+                            ? 'You'
+                            : entry.alias?.trim() || 'Anonymous reader'}
+                        </ThemedText>
+                      ))}
+                    </View>
+                  );
+                })}
+              </View>
+            ) : null}
             {pendingUpdate ? (
               <ThemedText type="small" style={styles.centered}>
                 Changes are unavailable until this update is synced or cancelled.
@@ -87,9 +121,9 @@ export function RecommendationDialog({
                     onPress={() => {
                       if (wallMode) {
                         if (book.recommendation && candidate) {
-                          updateRecommendation(book.isbn13, option);
+                          updateRecommendation(book.isbn13, option, guestAlias ?? undefined);
                         } else if (candidate) {
-                          saveBook(candidate, option);
+                          saveBook(candidate, option, guestAlias ?? undefined);
                         }
                       } else if (showRemove) {
                         updateRecommendation(book.isbn13, option);

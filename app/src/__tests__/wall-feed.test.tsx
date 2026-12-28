@@ -22,10 +22,20 @@ jest.mock('expo-haptics', () => ({
   selectionAsync: jest.fn(async () => undefined),
 }));
 
+jest.mock('@/lib/guest-identity', () => ({
+  getGuestIdentity: jest.fn(async () => ({
+    alias: 'Watson 314',
+    userId: 'test-user',
+  })),
+}));
+
 jest.mock('@/lib/supabase', () => ({
   searchBookCatalog: jest.fn(async () => []),
   getSurpriseBooks: jest.fn(async () => []),
   fetchCatalogStoryPremise: jest.fn(async () => null),
+  fetchWallRecommendationDetails: jest.fn(async () => [
+    { recommendation: 'BOOK', alias: 'Jane 123', isCurrentUser: false },
+  ]),
   fetchCatalogAdaptationPreview: jest.fn(async () => ({
     storyPremise: null,
     adaptationComparison: null,
@@ -180,6 +190,15 @@ it('never offers Remove from Library from a Wall recommendation dialog', async (
   expect(screen.getByText('Which would you recommend?')).toBeTruthy();
   expect(screen.queryByText('Remove from library')).toBeNull();
   expect(screen.getByText('Clear recommendation')).toBeTruthy();
+});
+
+it('shows recommendation alias groups in the Wall heart modal', async () => {
+  const screen = await render(<WallCard pair={pair} />);
+
+  await fireEvent.press(screen.getByRole('button', { name: 'Recommendations, 0' }));
+
+  expect(await screen.findByText('Book · 1')).toBeTruthy();
+  expect(screen.getByText('Jane 123')).toBeTruthy();
 });
 
 it('clears and reapplies a saved Wall recommendation without stale count or heart state', async () => {

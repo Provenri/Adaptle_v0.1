@@ -1,6 +1,9 @@
 import { act, fireEvent, render } from '@testing-library/react-native';
 
-import { FloatingUserGuide } from '@/components/floating-user-guide';
+import {
+  defaultFloatingGuidePosition,
+  FloatingUserGuide,
+} from '@/components/floating-user-guide';
 import { setFloatingGuideEnabled } from '@/lib/user-guide-preference';
 
 const mockMMKVValues = new Map<string, string>();
@@ -27,6 +30,16 @@ jest.mock('react-native-safe-area-context', () => ({
 }));
 
 describe('FloatingUserGuide', () => {
+  it('moves the helper left of header actions on Wall and Library', () => {
+    expect(defaultFloatingGuidePosition('/wall', 390, 24).x).toBe(218);
+    expect(defaultFloatingGuidePosition('/library', 390, 24).x).toBe(218);
+  });
+
+  it('keeps the standard right-edge position on Play and Profile', () => {
+    expect(defaultFloatingGuidePosition('/', 390, 24).x).toBe(326);
+    expect(defaultFloatingGuidePosition('/profile', 390, 24).x).toBe(326);
+  });
+
   beforeEach(async () => {
     await act(async () => setFloatingGuideEnabled(true));
   });

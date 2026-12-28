@@ -323,7 +323,7 @@ it('syncs recommendation changes and clears', async () => {
   );
   expect(mockUpsert.mock.calls).toEqual([
     [
-      { user_id: 'user-1', isbn13: '9780000000001', recommendation: 'BOTH' },
+      { user_id: 'user-1', isbn13: '9780000000001', recommendation: 'BOTH', alias: null },
       { onConflict: 'user_id,isbn13' },
     ],
   ]);

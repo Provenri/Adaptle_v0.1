@@ -47,6 +47,11 @@ import {
 import { useWallFeed } from '@/hooks/use-wall-feed';
 import { useCatalogueDiscovery } from '@/hooks/use-catalogue-discovery';
 import { useLibraryData } from '@/providers/app-data-provider';
+import { getGuestIdentity } from '@/lib/guest-identity';
+import {
+  fetchWallRecommendationDetails,
+  type WallRecommendationDetail,
+} from '@/lib/supabase';
 
 export default function WallScreen() {
   const feedQuery = useWallFeed();
@@ -368,6 +373,10 @@ export const WallCard = memo(function WallCard({
   const [showBookCover, setShowBookCover] = useState(false);
   const [recommendationCount, setRecommendationCount] = useState(pair.recommendationCount);
   const optimisticRecommendationCount = useRef<number | null>(null);
+  const [recommendationDetails, setRecommendationDetails] = useState<
+    WallRecommendationDetail[]
+  >([]);
+  const [guestAlias, setGuestAlias] = useState<string | null>(null);
   useEffect(() => {
     if (optimisticRecommendationCount.current !== null) {
       if (pair.recommendationCount === optimisticRecommendationCount.current) {
@@ -391,6 +400,27 @@ export const WallCard = memo(function WallCard({
     [pair.snippets]
   );
   const close = () => setOpenPanel(null);
+  useEffect(() => {
+    if (openPanel !== 'recommendation') return;
+    let active = true;
+    void Promise.all([
+      fetchWallRecommendationDetails(pair.book.isbn13),
+      getGuestIdentity(),
+    ])
+      .then(([details, identity]) => {
+        if (!active) return;
+        setRecommendationDetails(details);
+        setGuestAlias(identity?.alias ?? null);
+      })
+      .catch(() => {
+        if (!active) return;
+        setRecommendationDetails([]);
+        setGuestAlias(null);
+      });
+    return () => {
+      active = false;
+    };
+  }, [openPanel, pair.book.isbn13]);
   const sharedByAliases =
     pair.sharedByAliases ?? (pair.sharedByAlias ? [pair.sharedByAlias] : []);
   const savedRecommendation = findExistingLibraryMatch(
@@ -529,6 +559,8 @@ export const WallCard = memo(function WallCard({
         <RecommendationDialog
           book={{ ...pair.book, recommendation }}
           candidate={wallWorkToCandidate(pair.book)}
+          recommendationDetails={recommendationDetails}
+          guestAlias={guestAlias}
           showRemove={false}
           wallMode
           onRecommendationChange={(nextRecommendation) => {
