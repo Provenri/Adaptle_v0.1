@@ -44,6 +44,7 @@ type ReportItem = {
 export async function backfillPremiseCast(options: {
   apply: boolean;
   limit?: number;
+  offset?: number;
   isbn13?: string;
   isbn13s?: string[];
   client?: LlmJsonClient;
@@ -55,7 +56,12 @@ export async function backfillPremiseCast(options: {
   const isbns = options.isbn13 ? [options.isbn13] : options.isbn13s;
   const rows = isbns
     ? await readRows(baseUrl, serviceKey, isbns)
-    : await readAllRows(baseUrl, serviceKey, options.limit ?? 2_000);
+    : await readAllRows(
+        baseUrl,
+        serviceKey,
+        options.limit ?? 100,
+        options.offset ?? 0,
+      );
   const report = {
     matched: rows.length,
     changed: [] as ReportItem[],
@@ -147,7 +153,7 @@ export async function backfillPremiseCast(options: {
       }
     }
   };
-  await Promise.all(Array.from({ length: Math.min(8, rows.length) }, () => worker()));
+  await Promise.all(Array.from({ length: Math.min(4, rows.length) }, () => worker()));
 
   const name = "premise-cast-backfill";
   const json = writeCheckpoint(name, report);
@@ -228,19 +234,15 @@ async function readAllRows(
   baseUrl: string,
   serviceKey: string,
   limit: number,
+  startOffset: number,
 ): Promise<PremiseCastRow[]> {
-  const collected: PremiseCastRow[] = [];
-  for (let offset = 0; offset < 20_000 && collected.length < limit; offset += PAGE_SIZE) {
-    const page = parseRows(
-      (await fetchJson<unknown[]>(
-        `${baseUrl}/rest/v1/catalog_items?select=${SELECT}&story_premise=not.is.null&tmdb_id=not.is.null&order=isbn13.asc&offset=${offset}&limit=${PAGE_SIZE}`,
-        { headers: serviceHeaders(serviceKey) },
-      )) ?? [],
-    );
-    collected.push(...page);
-    if (page.length < PAGE_SIZE) break;
-  }
-  return collected.slice(0, limit);
+  const page = parseRows(
+    (await fetchJson<unknown[]>(
+      `${baseUrl}/rest/v1/catalog_items?select=${SELECT}&story_premise=not.is.null&tmdb_id=not.is.null&order=isbn13.asc&offset=${startOffset}&limit=${limit}`,
+      { headers: serviceHeaders(serviceKey) },
+    )) ?? [],
+  );
+  return page;
 }
 
 async function readRows(

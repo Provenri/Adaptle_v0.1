@@ -169,6 +169,12 @@ export function hasPlayableAdaptation(
   );
 }
 
+export function canStartAdaptationPractice(
+  book: Pick<LibraryBook, 'tmdbId' | 'movieTitle'>
+): boolean {
+  return Boolean(book.tmdbId && book.movieTitle?.trim());
+}
+
 type LibraryMatchIndex = {
   byIsbn: Map<string, LibraryBook>;
   byIdentity?: Map<string, LibraryBook[]>;

@@ -1166,12 +1166,60 @@ describe('tab screens', () => {
         previousScores.length + 1
       );
     });
+
     await fireEvent.press(screen.getByRole('button', { name: /Story premise:/ }));
     expect(localStorage.get<unknown[]>('practice-scores-v1')).toHaveLength(
       previousScores.length + 1
     );
 
     practiceSpy.mockRestore();
+  });
+
+  it('loads canonical premise metadata when a Wall-saved Library item starts Play', async () => {
+    const original = createLibraryStorage().read() ?? [];
+    const {
+      settingHint: _settingHint,
+      characterHint: _characterHint,
+      premiseShort: _premiseShort,
+      premiseDecoys: _premiseDecoys,
+      premiseKeywords: _premiseKeywords,
+      ...wallSaved
+    } = original[0];
+    const details = { ...demoRoundDetails['blade-runner'], tmdbId: 78 };
+    const practiceSpy = jest.spyOn(dailyPuzzleModule, 'fetchAdaptationPractice').mockResolvedValue({
+      details,
+      choices: [...demoPuzzle.rounds[0].choices],
+      correctChoiceId: demoPuzzle.rounds[0].correctChoiceId,
+    });
+    createLibraryStorage().write([wallSaved]);
+
+    try {
+      const screen = await renderScreen(<LibraryScreen />);
+      await fireEvent.press(
+        screen.getByRole('button', {
+          name: 'More actions for Do Androids Dream of Electric Sheep?',
+        })
+      );
+      const play = screen.getByRole('button', {
+        name: 'Play Do Androids Dream of Electric Sheep?',
+      });
+      expect(play.props.accessibilityState.disabled).toBe(false);
+
+      await fireEvent.press(play);
+      expect(await screen.findByText("What is the story's one-line premise?")).toBeTruthy();
+      expect(practiceSpy).toHaveBeenCalledWith(
+        details.isbn13,
+        details.title,
+        details.author,
+        details.tmdbId,
+        undefined,
+        expect.any(AbortSignal)
+      );
+      await screen.unmount();
+    } finally {
+      practiceSpy.mockRestore();
+      createLibraryStorage().write(original);
+    }
   });
 
   it('restores a local-only library book and retries its practice lookup', async () => {

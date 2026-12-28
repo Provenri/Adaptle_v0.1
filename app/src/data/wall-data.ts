@@ -35,6 +35,7 @@ export type WallPair = {
   latestSnippetAt: string;
   snippets: WallSnippet[];
   hasMoreSnippets: boolean;
+  recommendationCount: number;
 };
 
 export type WallFeed = {
@@ -214,7 +215,9 @@ export function parseWallFeed(value: unknown): WallFeed {
     !isTimestamp(value.serverTime) ||
     !Array.isArray(value.pairs)
   ) {
-    throw new Error('Invalid Wall feed response');
+    throw new Error(
+      `Invalid Wall feed response: type=${typeof value} value=${JSON.stringify(value)?.slice(0,300)}`
+    );
   }
   const pairs = value.pairs.map((candidate): WallPair => {
     if (
@@ -228,10 +231,16 @@ export function parseWallFeed(value: unknown): WallFeed {
     ) {
       throw new Error('Invalid Wall pair response');
     }
-    if (!isStringArray(candidate.sharedByAliases)) {
+    if (
+      candidate.sharedByAliases !== undefined &&
+      !isStringArray(candidate.sharedByAliases)
+    ) {
       throw new Error('Invalid Wall attribution response');
     }
-    if (candidate.source === 'USER' && candidate.sharedByAliases.length === 0) {
+    const sharedByAliases = isStringArray(candidate.sharedByAliases)
+      ? candidate.sharedByAliases
+      : [];
+    if (candidate.source === 'USER' && sharedByAliases.length === 0) {
       throw new Error('Invalid Wall attribution response');
     }
     const snippets = candidate.snippets.map(readSnippet);
@@ -243,11 +252,17 @@ export function parseWallFeed(value: unknown): WallFeed {
     return {
       id: candidate.id,
       source: candidate.source,
-      sharedByAliases: candidate.sharedByAliases,
+      sharedByAliases,
       book: readWork(candidate.book),
       latestSnippetAt: candidate.latestSnippetAt,
       snippets,
       hasMoreSnippets: candidate.hasMoreSnippets,
+      recommendationCount:
+        typeof candidate.recommendationCount === 'number' &&
+        Number.isInteger(candidate.recommendationCount) &&
+        candidate.recommendationCount >= 0
+          ? candidate.recommendationCount
+          : 0,
     };
   });
   for (let index = 1; index < pairs.length; index += 1) {

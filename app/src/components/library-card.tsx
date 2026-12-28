@@ -6,7 +6,7 @@ import { CompactWorkSummary } from '@/components/compact-work-summary';
 import { BookPosterCover } from '@/components/book-poster-cover';
 import { ComparisonBalanceIcon } from '@/components/comparison-balance-icon';
 import { ThemedText } from '@/components/themed-text';
-import type { LibraryBook, Recommendation } from '@/data/library-data';
+import type { BookCandidate, LibraryBook, Recommendation } from '@/data/library-data';
 import type { CommonThreadMode } from '@/lib/supabase';
 import { useLibraryData } from '@/providers/app-data-provider';
 import { ARTWORK_PREVIEW_WIDTH, recommendationColors, styles } from './library-styles';
@@ -48,11 +48,19 @@ export function LibrarySyncNotice() {
 export function RecommendationDialog({
   book,
   onClose,
+  candidate,
+  showRemove = true,
+  wallMode = false,
+  onRecommendationChange,
 }: {
   book?: LibraryBook;
   onClose: () => void;
+  candidate?: BookCandidate;
+  showRemove?: boolean;
+  wallMode?: boolean;
+  onRecommendationChange?: (recommendation: Recommendation | null) => void;
 }) {
-  const { removeBook, updateRecommendation, pendingUpdateIsbns } = useLibraryData();
+  const { removeBook, saveBook, updateRecommendation, pendingUpdateIsbns } = useLibraryData();
   const pendingUpdate = Boolean(book && pendingUpdateIsbns.includes(book.isbn13));
   return (
     <Modal animationType="fade" transparent onRequestClose={onClose} visible={Boolean(book)}>
@@ -77,7 +85,18 @@ export function RecommendationDialog({
                     accessibilityState={{ disabled, selected: book.recommendation === option }}
                     disabled={disabled}
                     onPress={() => {
-                      updateRecommendation(book.isbn13, option);
+                      if (wallMode) {
+                        if (book.recommendation && candidate) {
+                          updateRecommendation(book.isbn13, option);
+                        } else if (candidate) {
+                          saveBook(candidate, option);
+                        }
+                      } else if (showRemove) {
+                        updateRecommendation(book.isbn13, option);
+                      } else if (candidate) {
+                        saveBook(candidate, option);
+                      }
+                      onRecommendationChange?.(option);
                       onClose();
                     }}
                     style={({ pressed }) => [
@@ -101,26 +120,33 @@ export function RecommendationDialog({
               accessibilityState={{ disabled: pendingUpdate }}
               disabled={pendingUpdate}
               onPress={() => {
-                updateRecommendation(book.isbn13, null);
+                if (wallMode) {
+                  if (book.recommendation) updateRecommendation(book.isbn13, null);
+                } else if (showRemove) {
+                  updateRecommendation(book.isbn13, null);
+                }
+                onRecommendationChange?.(null);
                 onClose();
               }}
               style={[styles.dialogTextButton, pendingUpdate && styles.disabledControl]}>
               <ThemedText style={styles.dialogSecondaryText}>Clear recommendation</ThemedText>
             </Pressable>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={`Remove ${book.title} from library`}
-              accessibilityState={{ disabled: pendingUpdate }}
-              disabled={pendingUpdate}
-              onPress={() =>
-                confirmLibraryBookRemoval(book, () => {
-                  removeBook(book.isbn13);
-                  onClose();
-                })
-              }
-              style={[styles.dialogTextButton, pendingUpdate && styles.disabledControl]}>
-              <ThemedText style={styles.removeText}>Remove from library</ThemedText>
-            </Pressable>
+            {showRemove ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`Remove ${book.title} from library`}
+                accessibilityState={{ disabled: pendingUpdate }}
+                disabled={pendingUpdate}
+                onPress={() =>
+                  confirmLibraryBookRemoval(book, () => {
+                    removeBook(book.isbn13);
+                    onClose();
+                  })
+                }
+                style={[styles.dialogTextButton, pendingUpdate && styles.disabledControl]}>
+                <ThemedText style={styles.removeText}>Remove from library</ThemedText>
+              </Pressable>
+            ) : null}
             <Pressable
               accessibilityRole="button"
               accessibilityLabel="Close recommendation dialog"
@@ -692,7 +718,7 @@ export function recommendationColor(recommendation: Recommendation) {
       : styles.recommendBoth;
 }
 
-function LibraryIcon({
+export function LibraryIcon({
   name,
   color,
   size = 20,

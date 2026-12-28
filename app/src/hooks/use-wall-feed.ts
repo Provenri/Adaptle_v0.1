@@ -8,7 +8,6 @@ import { fetchWallFeed } from '@/lib/supabase';
 const HOUR_MS = 60 * 60 * 1000;
 // Slot publication is hourly, but snippets can also be added outside the
 // cadence, so a cached feed is only trusted briefly when the Wall mounts.
-const FEED_STALE_MS = 60 * 1000;
 
 function millisecondsUntilNextSlot(): number {
   return HOUR_MS - (Date.now() % HOUR_MS) + 1000;
@@ -19,7 +18,7 @@ export function useWallFeed() {
   const query = useQuery({
     queryKey: wallFeedKey,
     queryFn: ({ signal }) => fetchWallFeed(signal),
-    staleTime: FEED_STALE_MS,
+    staleTime: 0,
     gcTime: 12 * 60 * 60 * 1000,
   });
   const { refetch } = query;

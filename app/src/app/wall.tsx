@@ -20,9 +20,14 @@ import { CommonThreadIcon } from '@/components/common-thread-icon';
 import { LibraryActionIcon } from '@/components/library-action-icon';
 import { DiscoveryCard, SwipeableResult } from '@/components/catalogue-result-card';
 import { TabFindIcon } from '@/components/tab-icons';
-import { ARTWORK_PREVIEW_WIDTH, styles as libraryStyles } from '@/components/library-styles';
+import {
+  ARTWORK_PREVIEW_WIDTH,
+  recommendationColors,
+  styles as libraryStyles,
+} from '@/components/library-styles';
 import { OpenBookArchAppIcon } from '@/components/OpenBookArchAppIcon';
 import { PageTransition } from '@/components/page-transition';
+import { RecommendationDialog, LibraryIcon } from '@/components/library-card';
 import { AdaptationComparisonDialog, PremiseDialog } from '@/components/premise-dialog';
 import { ThemedText } from '@/components/themed-text';
 import { useLibraryAdd } from '@/components/use-library-add';
@@ -31,6 +36,7 @@ import {
   findExistingLibraryMatch,
   type BookCandidate,
   type LibraryBook,
+  type Recommendation,
 } from '@/data/library-data';
 import {
   wallWorkToCandidate,
@@ -49,9 +55,19 @@ export default function WallScreen() {
   const [pullRefreshError, setPullRefreshError] = useState<string | null>(null);
   const { books, pendingUpdateIsbns } = useLibraryData();
   const { addBook, confirmation } = useLibraryAdd();
+  const refreshRecommendations = useCallback(() => {
+    void feedQuery.refetch();
+    setTimeout(() => void feedQuery.refetch(), 800);
+    setTimeout(() => void feedQuery.refetch(), 2500);
+  }, [feedQuery.refetch]);
   const library = useMemo<WallLibrary>(
-    () => ({ books, pendingUpdateIsbns, onAdd: addBook }),
-    [addBook, books, pendingUpdateIsbns]
+    () => ({
+      books,
+      pendingUpdateIsbns,
+      onAdd: addBook,
+      onRecommendationChange: refreshRecommendations,
+    }),
+    [addBook, books, pendingUpdateIsbns, refreshRecommendations]
   );
   const [searchOpen, setSearchOpen] = useState(false);
   const discovery = useCatalogueDiscovery({ books });
@@ -243,6 +259,7 @@ export type WallLibrary = {
   books: LibraryBook[];
   pendingUpdateIsbns: string[];
   onAdd: (candidate: BookCandidate) => boolean;
+  onRecommendationChange?: () => void;
 };
 
 function WallLibraryAction({
@@ -349,8 +366,20 @@ export const WallCard = memo(function WallCard({
   pair: WallPair;
 }) {
   const [showBookCover, setShowBookCover] = useState(false);
+  const [recommendationCount, setRecommendationCount] = useState(pair.recommendationCount);
+  const optimisticRecommendationCount = useRef<number | null>(null);
+  useEffect(() => {
+    if (optimisticRecommendationCount.current !== null) {
+      if (pair.recommendationCount === optimisticRecommendationCount.current) {
+        setRecommendationCount(pair.recommendationCount);
+        optimisticRecommendationCount.current = null;
+      }
+      return;
+    }
+    setRecommendationCount(pair.recommendationCount);
+  }, [pair.recommendationCount]);
   const [openPanel, setOpenPanel] = useState<
-    'premise' | 'comparison' | 'threads' | 'artwork' | null
+    'premise' | 'comparison' | 'threads' | 'recommendation' | 'artwork' | null
   >(null);
   const comparisons = useMemo(
     () => pair.snippets.filter((snippet) => snippet.type !== 'COMMON_THREAD'),
@@ -364,6 +393,14 @@ export const WallCard = memo(function WallCard({
   const close = () => setOpenPanel(null);
   const sharedByAliases =
     pair.sharedByAliases ?? (pair.sharedByAlias ? [pair.sharedByAlias] : []);
+  const savedRecommendation = findExistingLibraryMatch(
+    library?.books ?? [],
+    wallWorkToCandidate(pair.book)
+  )?.recommendation;
+  const [recommendation, setRecommendation] = useState<Recommendation | null>(
+    savedRecommendation ?? null
+  );
+  useEffect(() => setRecommendation(savedRecommendation ?? null), [savedRecommendation]);
 
   return (
     <View style={styles.card} testID={`wall-card-${pair.id}`}>
@@ -432,6 +469,16 @@ export const WallCard = memo(function WallCard({
           label="Threads"
           onPress={() => setOpenPanel('threads')}
         />
+        <WallActionButton
+          alwaysCount
+          count={recommendationCount}
+          icon="recommendation"
+          label="Recommendations"
+          recommendation={recommendation}
+          onPress={() => {
+            setOpenPanel('recommendation');
+          }}
+        />
       </View>
 
       {openPanel === 'artwork' ? (
@@ -478,33 +525,69 @@ export const WallCard = memo(function WallCard({
           ))}
         </WallSnippetsModal>
       ) : null}
+      {openPanel === 'recommendation' ? (
+        <RecommendationDialog
+          book={{ ...pair.book, recommendation }}
+          candidate={wallWorkToCandidate(pair.book)}
+          showRemove={false}
+          wallMode
+          onRecommendationChange={(nextRecommendation) => {
+            setRecommendation(nextRecommendation);
+            if (!recommendation && nextRecommendation) {
+              setRecommendationCount((count) => {
+                const nextCount = count + 1;
+                optimisticRecommendationCount.current = nextCount;
+                return nextCount;
+              });
+            } else if (recommendation && !nextRecommendation) {
+              setRecommendationCount((count) => {
+                const nextCount = Math.max(0, count - 1);
+                optimisticRecommendationCount.current = nextCount;
+                return nextCount;
+              });
+            }
+            library?.onRecommendationChange?.();
+          }}
+          onClose={close}
+        />
+      ) : null}
     </View>
   );
 });
 
 function WallActionButton({
+  alwaysCount = false,
   count,
   icon,
   label,
+  recommendation,
   onPress,
 }: {
+  alwaysCount?: boolean;
   count?: number;
-  icon: 'premise' | 'comparison' | 'threads';
+  icon: 'premise' | 'comparison' | 'threads' | 'recommendation';
   label: string;
+  recommendation?: LibraryBook['recommendation'];
   onPress: () => void;
 }) {
-  const disabled = count === 0;
+  const disabled = icon === 'recommendation' ? false : count === 0;
   const color = disabled ? '#A9B1AD' : '#163C32';
   return (
     <Pressable
-      accessibilityLabel={count ? `${label}, ${count}` : label}
+      accessibilityLabel={
+        alwaysCount ? `${label}, ${count ?? 0}` : count ? `${label}, ${count}` : label
+      }
       accessibilityRole="button"
       accessibilityState={{ disabled }}
       disabled={disabled}
       onPress={onPress}
       style={({ pressed }) => [styles.actionButton, pressed && !disabled && styles.actionPressed]}>
-      <WallActionIcon color={color} name={icon} />
-      {count ? (
+      <WallActionIcon
+        color={icon === 'recommendation' && recommendation ? recommendationColors[recommendation] : color}
+        name={icon}
+        recommendation={recommendation}
+      />
+      {(count || alwaysCount) ? (
         <View style={styles.actionCount}>
           <ThemedText style={styles.actionCountText}>{count}</ThemedText>
         </View>
@@ -516,15 +599,26 @@ function WallActionButton({
 function WallActionIcon({
   color,
   name,
+  recommendation,
 }: {
   color: string;
-  name: 'premise' | 'comparison' | 'threads';
+  name: 'premise' | 'comparison' | 'threads' | 'recommendation';
+  recommendation?: LibraryBook['recommendation'];
 }) {
   if (name === 'comparison') {
     return <ComparisonBalanceIcon color={color} size={22} />;
   }
   if (name === 'threads') {
     return <CommonThreadIcon color={color} size={22} />;
+  }
+  if (name === 'recommendation') {
+    return (
+      <LibraryIcon
+        name={recommendation ? 'heart' : 'heart-outline'}
+        color={recommendation ? recommendationColors[recommendation] : '#858783'}
+        size={22}
+      />
+    );
   }
   return (
     <Svg aria-hidden fill="none" height={22} viewBox="0 0 24 24" width={22}>

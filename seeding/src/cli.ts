@@ -84,6 +84,7 @@ Steps:
 
 Options:
   --limit <n>           Max items to process (dev mode; default 500 for fetch-wikidata)
+  --offset <n>          backfill-premise-cast: starting catalogue offset for a batch
   --catalogue           Backfill cast avatars across playable catalogue rows
   --libraries           Backfill cast avatars across all saved library books
   --target <n>          catalog-expansion: total adapted row target (default 1000)
@@ -132,6 +133,7 @@ async function main() {
     allowPositionals: true,
     options: {
       limit: { type: "string" },
+      offset: { type: "string" },
       "target-covers": { type: "string" },
       target: { type: "string" },
       "batch-size": { type: "string" },
@@ -171,6 +173,11 @@ async function main() {
   const limit = values.limit ? Number.parseInt(values.limit, 10) : undefined;
   if (values.limit && (!Number.isFinite(limit) || limit! <= 0)) {
     console.error("--limit must be a positive integer");
+    process.exit(1);
+  }
+  const offset = values.offset ? Number.parseInt(values.offset, 10) : undefined;
+  if (values.offset && (!Number.isFinite(offset) || offset! < 0)) {
+    console.error("--offset must be a non-negative integer");
     process.exit(1);
   }
   const count = values.count ? Number.parseInt(values.count, 10) : undefined;
@@ -270,6 +277,7 @@ async function main() {
       await backfillPremiseCast({
         apply: values.apply,
         limit,
+        offset,
         isbn13: values.isbn,
         isbn13s: values.isbns?.split(",").map((isbn13) => isbn13.trim()),
       });

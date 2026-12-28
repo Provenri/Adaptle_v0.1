@@ -58,6 +58,8 @@ jest.mock('@/providers/app-data-provider', () => ({
     pendingUpdateIsbns: [],
     saveBook: jest.fn(),
     updateSavedBook: jest.fn(),
+    updateRecommendation: jest.fn(),
+    removeBook: jest.fn(),
   }),
 }));
 
@@ -86,6 +88,7 @@ const pair: WallPair = {
   book,
   latestSnippetAt: '2026-12-21T14:30:00+00:00',
   hasMoreSnippets: false,
+  recommendationCount: 0,
   snippets: [
     {
       id: 'new',
@@ -146,9 +149,57 @@ it('shows Premise, Comparison and Threads with counts instead of an inline threa
   expect(screen.getByRole('button', { name: 'Premise' })).toBeTruthy();
   expect(screen.getByRole('button', { name: 'Comparison, 1' })).toBeTruthy();
   expect(screen.getByRole('button', { name: 'Threads, 1' })).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Recommendations, 0' })).toBeTruthy();
   expect(screen.queryByText('Read for the richer inner narrative.')).toBeNull();
   expect(screen.queryByText('Directed by the same filmmaker')).toBeNull();
   expect(screen.getAllByText(/Dec 21/)).toHaveLength(1);
+});
+
+it('adds an unsaved Wall pair and increments the recommendation count immediately', async () => {
+  const screen = await render(<WallCard pair={pair} />);
+
+  await fireEvent.press(screen.getByRole('button', { name: 'Recommendations, 0' }));
+  expect(screen.getByText('Which would you recommend?')).toBeTruthy();
+  expect(screen.queryByText('Remove from library')).toBeNull();
+
+  await fireEvent.press(screen.getByRole('button', { name: 'Recommend book' }));
+
+  expect(screen.getByRole('button', { name: 'Recommendations, 1' })).toBeTruthy();
+});
+
+it('never offers Remove from Library from a Wall recommendation dialog', async () => {
+  const library = {
+    books: [{ ...book, recommendation: 'BOOK' as const }],
+    pendingUpdateIsbns: [],
+    onAdd: jest.fn(() => true),
+  };
+  const screen = await render(<WallCard library={library} pair={pair} />);
+
+  await fireEvent.press(screen.getByRole('button', { name: 'Recommendations, 0' }));
+
+  expect(screen.getByText('Which would you recommend?')).toBeTruthy();
+  expect(screen.queryByText('Remove from library')).toBeNull();
+  expect(screen.getByText('Clear recommendation')).toBeTruthy();
+});
+
+it('clears and reapplies a saved Wall recommendation without stale count or heart state', async () => {
+  const library = {
+    books: [{ ...book, recommendation: 'BOOK' as const }],
+    pendingUpdateIsbns: [],
+    onAdd: jest.fn(() => true),
+  };
+  const ratedPair: WallPair = { ...pair, recommendationCount: 1 };
+  const screen = await render(<WallCard library={library} pair={ratedPair} />);
+
+  await fireEvent.press(screen.getByRole('button', { name: 'Recommendations, 1' }));
+  await fireEvent.press(screen.getByRole('button', { name: 'Clear recommendation' }));
+
+  expect(screen.getByRole('button', { name: 'Recommendations, 0' })).toBeTruthy();
+
+  await fireEvent.press(screen.getByRole('button', { name: 'Recommendations, 0' }));
+  await fireEvent.press(screen.getByRole('button', { name: 'Recommend movie' }));
+
+  expect(screen.getByRole('button', { name: 'Recommendations, 1' })).toBeTruthy();
 });
 
 it('shows aggregated aliases and the canonical discovery actions', async () => {

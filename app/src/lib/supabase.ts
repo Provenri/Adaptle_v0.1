@@ -247,6 +247,15 @@ export async function syncOfflineMutation(
     if (recommendation !== null && !isRecommendation(recommendation)) {
       throw new PermanentMutationError('Unsupported library recommendation');
     }
+    if (recommendation === null) {
+      const { error } = await supabase
+        .from('library_recommendations')
+        .delete()
+        .eq('user_id', userId)
+        .eq('isbn13', isbn13);
+      if (error) throw error;
+      return;
+    }
     const { error } = await supabase
       .from('library_recommendations')
       .upsert({ user_id: userId, isbn13, recommendation }, { onConflict: 'user_id,isbn13' });
@@ -434,7 +443,7 @@ export async function fetchUserLibrary(): Promise<LibraryBook[]> {
     supabase
       .from('user_library')
       .select(
-        'isbn13,saved_at,library_recommendations(recommendation),catalog_items(isbn13,book_title,author,genre,cover_theme,book_cover_url,book_cover_publisher,google_books_cover_url,publication_year,tmdb_id,movie_title,release_year,director,movie_poster_path)'
+        'isbn13,saved_at,library_recommendations(recommendation),catalog_items(isbn13,book_title,author,genre,cover_theme,book_cover_url,book_cover_publisher,google_books_cover_url,publication_year,tmdb_id,movie_title,release_year,director,movie_poster_path,lead_characters,lead_actors,lead_profile_paths,lead_actor_genders,setting_hint,character_hint,story_premise,premise_short,premise_decoys,premise_keywords)'
       )
       .order('saved_at', { ascending: false })
       .order('isbn13', { ascending: false })
@@ -472,6 +481,24 @@ export async function fetchUserLibrary(): Promise<LibraryBook[]> {
       director: catalog.director ?? undefined,
       tmdbId: catalog.tmdb_id ?? undefined,
       moviePosterPath: catalog.movie_poster_path ?? null,
+      leadActors: Array.isArray(catalog.lead_actors)
+        ? catalog.lead_actors.filter((value): value is string => typeof value === 'string')
+        : undefined,
+      leadCharacters: Array.isArray(catalog.lead_characters)
+        ? catalog.lead_characters.filter((value): value is string => typeof value === 'string')
+        : undefined,
+      leadProfilePaths: readProfilePaths(catalog.lead_profile_paths),
+      leadActorGenders: readGenders(catalog.lead_actor_genders),
+      settingHint: catalog.setting_hint ?? undefined,
+      characterHint: catalog.character_hint ?? undefined,
+      storyPremise: catalog.story_premise ?? undefined,
+      premiseShort: catalog.premise_short ?? undefined,
+      premiseDecoys: Array.isArray(catalog.premise_decoys)
+        ? catalog.premise_decoys.filter((value): value is string => typeof value === 'string')
+        : undefined,
+      premiseKeywords: Array.isArray(catalog.premise_keywords)
+        ? catalog.premise_keywords.filter((value): value is string => typeof value === 'string')
+        : undefined,
     });
   }
 
@@ -638,7 +665,8 @@ export async function fetchWallFeed(
   if (signal) request.abortSignal(signal);
   const { data, error } = await request;
   if (error) throw error;
-  return parseWallFeed(data);
+  const feed = parseWallFeed(data);
+  return feed;
 }
 
 export type WallShareResult = {

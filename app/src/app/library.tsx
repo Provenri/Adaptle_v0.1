@@ -26,7 +26,12 @@ import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { OpenBookArchAppIcon } from '@/components/OpenBookArchAppIcon';
 import { TabFindIcon } from '@/components/tab-icons';
-import { hasPlayableAdaptation, type BookCandidate, type LibraryBook } from '@/data/library-data';
+import {
+  canStartAdaptationPractice,
+  hasPlayableAdaptation,
+  type BookCandidate,
+  type LibraryBook,
+} from '@/data/library-data';
 import { useLibraryData } from '@/providers/app-data-provider';
 import { AdaptationPractice } from '@/components/adaptation-practice';
 import { CommonThreadDialog } from '@/components/common-thread-dialog';
@@ -396,7 +401,7 @@ const LibraryContent = memo(
                   savedInLibrary
                   recommendation={practiceBook.recommendation}
                   preparedTarget={
-                    practiceBook.preparedTarget.premiseShort
+                    hasPlayableAdaptation(practiceBook.preparedTarget)
                       ? practiceBook.preparedTarget
                       : undefined
                   }
@@ -475,7 +480,7 @@ const LibraryShelfItem = memo(function LibraryShelfItem({
   onCommonThread: (book: LibraryBook, initialMode: CommonThreadMode) => void;
   onShare: (book: LibraryBook) => void;
 }) {
-  const practice = hasPlayableAdaptation(book) ? () => onPractice(book) : undefined;
+  const practice = canStartAdaptationPractice(book) ? () => onPractice(book) : undefined;
   return viewMode === 'grid' ? (
     <View style={styles.libraryGridItem} testID={`library-book-${book.isbn13}`}>
       <CompactBookCard

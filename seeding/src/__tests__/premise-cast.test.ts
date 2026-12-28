@@ -23,7 +23,7 @@ const premise =
   "A young Bronx construction worker must balance his growing family with the demands of his tight-knit working-class brotherhood.";
 
 describe("premise cast", () => {
-  it("shows the premise characters first and fills the rest by billing order", async () => {
+  it("shows the top two billing actors first, then the strongest premise match", async () => {
     const credits = extractCreditCandidates(bloodbrothers);
     const completeJson = vi.fn().mockResolvedValue({
       characters: [
@@ -40,12 +40,12 @@ describe("premise cast", () => {
     const cast = composePremiseCast(credits, matches);
 
     expect(cast.members.map((member) => `${member.actor} as ${member.character}`)).toEqual([
-      "Richard Gere as Stony De Coco",
-      "Tony Lo Bianco as Tommy De Coco",
       "Paul Sorvino as Chubby De Coco",
+      "Tony Lo Bianco as Tommy De Coco",
+      "Richard Gere as Stony De Coco",
     ]);
     expect(cast.fallback).toBe(false);
-    expect(cast.members[0]).toMatchObject({ gender: 2, profilePath: "/rg.jpg" });
+    expect(cast.members[0]).toMatchObject({ gender: 2, profilePath: "/ps.jpg" });
   });
 
   it("sends the premise and credit character names but not actor names", () => {
@@ -72,9 +72,9 @@ describe("premise cast", () => {
 
     expect(cast.matches.map((match) => match.credit.character)).toEqual(["Maria"]);
     expect(cast.members.map((member) => member.character)).toEqual([
-      "Maria",
       "Chubby De Coco",
       "Tommy De Coco",
+      "Maria",
     ]);
   });
 
@@ -83,7 +83,8 @@ describe("premise cast", () => {
       { bookCharacter: "Albinus", creditIndex: 2, creditCharacter: "Stony De Coco" },
     ]);
 
-    expect(cast.members[0]?.actor).toBe("Richard Gere");
+    expect(cast.members[0]?.actor).toBe("Paul Sorvino");
+    expect(cast.members[2]?.actor).toBe("Richard Gere");
     expect(cast.fallback).toBe(false);
   });
 
@@ -102,5 +103,30 @@ describe("premise cast", () => {
     expect(characterNamesCompatible("Hannibal Lecter", "Dr. Hannibal Lecktor")).toBe(true);
     expect(characterNamesCompatible("Dr. Lecter", "Dr. Chilton")).toBe(false);
     expect(characterNamesCompatible("Stony", "Stony De Coco")).toBe(true);
+  });
+
+  it("keeps top billing plus one central premise match", () => {
+    const credits = extractCreditCandidates({
+      credits: {
+        cast: [
+          { name: "Leonardo DiCaprio", character: "Ernest Burkhart", order: 0, profile_path: "/leo.jpg", gender: 2 },
+          { name: "Robert De Niro", character: "William Hale", order: 1, profile_path: "/deniro.jpg", gender: 2 },
+          { name: "Lily Gladstone", character: "Mollie Burkhart", order: 2, profile_path: "/lily.jpg", gender: 1 },
+          { name: "Jesse Plemons", character: "Tom White", order: 3, profile_path: "/jesse.jpg", gender: 2 },
+        ],
+      },
+    });
+
+    const cast = composePremiseCast(credits, [
+      { bookCharacter: "Ernest Burkhart", creditIndex: 0, creditCharacter: "Ernest Burkhart" },
+      { bookCharacter: "Mollie Burkhart", creditIndex: 2, creditCharacter: "Mollie Burkhart" },
+      { bookCharacter: "Tom White", creditIndex: 3, creditCharacter: "Tom White" },
+    ]);
+
+    expect(cast.members.map((member) => member.actor)).toEqual([
+      "Leonardo DiCaprio",
+      "Robert De Niro",
+      "Lily Gladstone",
+    ]);
   });
 });

@@ -139,11 +139,14 @@ export async function identifyPremiseCast(
 }
 
 /**
- * Orders cast so premise characters come first, then fills the remaining slots
- * by billing order. A match is kept only when its credit index exists and either
- * the echoed credit name equals that credit (allowing characters renamed for the
- * film) or the credit shares a name token with the novel's character name. This
- * guards against hallucinated or shifted indexes.
+ * Orders cast with a predictable billing-first hybrid:
+ * 1. Reserve slots for the first two TMDB-billed actors.
+ * 2. Reserve the third slot for the strongest valid premise match.
+ * 3. If fewer than three unique actors remain, fill from the next billed credit.
+ *
+ * A match is kept only when its credit index exists and either the echoed
+ * credit name equals that credit (allowing characters renamed for the film)
+ * or the credit shares a name token with the novel's character name.
  */
 export function composePremiseCast(
   credits: readonly TmdbCastCandidate[],
@@ -153,6 +156,15 @@ export function composePremiseCast(
   const selected: TmdbCastCandidate[] = [];
   const accepted: PremiseCast["matches"] = [];
   const used = new Set<number>();
+  if (size >= 1 && credits[0]) {
+    used.add(0);
+    selected.push(credits[0]);
+  }
+  if (size >= 2 && credits[1]) {
+    used.add(1);
+    selected.push(credits[1]);
+  }
+
   for (const match of matches) {
     const credit = credits[match.creditIndex];
     if (
@@ -166,8 +178,8 @@ export function composePremiseCast(
       continue;
     }
     used.add(match.creditIndex);
-    selected.push(credit);
     accepted.push({ ...match, credit });
+    if (selected.length < size) selected.push(credit);
     if (selected.length === size) break;
   }
   for (const [index, credit] of credits.entries()) {

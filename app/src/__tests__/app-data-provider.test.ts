@@ -9,6 +9,7 @@ import {
   upsertBookAtFront,
 } from '@/providers/app-data-provider';
 import {
+  canStartAdaptationPractice,
   findExistingLibraryMatch,
   hasPlayableAdaptation,
   type LibraryBook,
@@ -371,6 +372,17 @@ describe('library refresh merging', () => {
         premiseShort: 'A central situation.',
         premiseDecoys: ['A false situation.', 'Another false situation.'],
         premiseKeywords: ['central', 'situation'],
+      })
+    ).toBe(true);
+  });
+
+  it('allows a saved adaptation to load complete practice metadata on demand', () => {
+    expect(canStartAdaptationPractice(localBook)).toBe(false);
+    expect(
+      canStartAdaptationPractice({
+        ...localBook,
+        tmdbId: 1,
+        movieTitle: 'Adaptation',
       })
     ).toBe(true);
   });

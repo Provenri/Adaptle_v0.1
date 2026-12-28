@@ -14,6 +14,9 @@ import * as offlineQueue from '@/lib/offline-queue';
 jest.mock('@/lib/http', () => ({ fetchJson: jest.fn() }));
 
 const mockUpsert = jest.fn();
+const mockDelete = jest.fn();
+const mockDeleteEq = jest.fn();
+const mockDeleteEqSecond = jest.fn();
 const mockRange = jest.fn();
 const mockOrder = jest.fn();
 const mockSelect = jest.fn();
@@ -48,15 +51,21 @@ beforeAll(() => {
 
 beforeEach(() => {
   jest.clearAllMocks();
+  mockRpc.mockReset();
   mockGetSession.mockResolvedValue({ data: { session: {} }, error: null });
   mockGetUser.mockResolvedValue({ data: { user: { id: 'user-1' } }, error: null });
   mockUpsert.mockResolvedValue({ error: null });
+  mockDelete.mockReturnValue({ eq: mockDeleteEq });
+  mockDeleteEq.mockReturnValue({ eq: mockDeleteEqSecond });
+  mockDeleteEqSecond.mockReturnValue({ abortSignal: jest.fn().mockResolvedValue({ error: null }) });
   mockRpc.mockResolvedValue({ error: null });
   mockInvoke.mockResolvedValue({ error: null });
   mockSelect.mockReturnValue({ order: mockOrder });
   mockOrder.mockReturnValue({ order: mockOrder, range: mockRange });
   mockFrom.mockImplementation((table: string) =>
-    table === 'library_recommendations' ? { upsert: mockUpsert } : { select: mockSelect }
+    table === 'library_recommendations'
+      ? { upsert: mockUpsert, delete: mockDelete }
+      : { select: mockSelect }
   );
 });
 
@@ -227,6 +236,7 @@ describe('catalogue-only discovery client', () => {
             },
           ],
           hasMoreSnippets: false,
+          recommendationCount: 0,
         },
       ],
     };
@@ -237,7 +247,7 @@ describe('catalogue-only discovery client', () => {
 
     mockRpc.mockResolvedValueOnce({ data: payload, error: null });
     expect(await fetchWallFeed(undefined, true)).toEqual(payload);
-    expect(mockRpc).toHaveBeenLastCalledWith('refresh_wall_feed');
+    expect(mockRpc).toHaveBeenCalledWith('refresh_wall_feed');
   });
 });
 
@@ -316,11 +326,10 @@ it('syncs recommendation changes and clears', async () => {
       { user_id: 'user-1', isbn13: '9780000000001', recommendation: 'BOTH' },
       { onConflict: 'user_id,isbn13' },
     ],
-    [
-      { user_id: 'user-1', isbn13: '9780000000001', recommendation: null },
-      { onConflict: 'user_id,isbn13' },
-    ],
   ]);
+  expect(mockDelete).toHaveBeenCalled();
+  expect(mockDeleteEq).toHaveBeenCalledWith('user_id', 'user-1');
+  expect(mockDeleteEqSecond).toHaveBeenCalledWith('isbn13', '9780000000001');
 });
 
 it('surfaces recommendation sync errors for retry', async () => {
@@ -526,19 +535,21 @@ it('loads recommendations and treats an existing shelf without one as unrated', 
     genre: null,
     cover_theme: 'literary_terracotta',
     publication_year: null,
-    tmdb_id: null,
-    movie_title: null,
+    tmdb_id: 317091,
+    movie_title: 'November Criminals',
     release_year: null,
     director: null,
     movie_poster_path: null,
-    lead_actors: null,
-    lead_characters: null,
-    setting_hint: null,
-    character_hint: null,
-    story_premise: null,
-    premise_short: null,
-    premise_decoys: null,
-    premise_keywords: null,
+    lead_actors: ['Ansel Elgort'],
+    lead_characters: ['Theo'],
+    lead_profile_paths: ['/profile.jpg'],
+    lead_actor_genders: [2],
+    setting_hint: 'Washington, D.C.',
+    character_hint: 'A high-school senior',
+    story_premise: 'A student investigates a classmate’s death.',
+    premise_short: 'A teen investigates a classmate’s death',
+    premise_decoys: ['A false situation.', 'Another false situation.'],
+    premise_keywords: ['teen', 'investigation'],
   };
   mockRange.mockResolvedValue({
     error: null,
@@ -559,9 +570,23 @@ it('loads recommendations and treats an existing shelf without one as unrated', 
   });
   const books = await fetchUserLibrary();
   expect(books.map((book) => book.recommendation)).toEqual(['BOTH', null]);
+  expect(books[0]).toMatchObject({
+    tmdbId: 317091,
+    movieTitle: 'November Criminals',
+    leadActors: ['Ansel Elgort'],
+    leadCharacters: ['Theo'],
+    leadProfilePaths: ['/profile.jpg'],
+    leadActorGenders: [2],
+    settingHint: 'Washington, D.C.',
+    characterHint: 'A high-school senior',
+    storyPremise: 'A student investigates a classmate’s death.',
+    premiseShort: 'A teen investigates a classmate’s death',
+    premiseDecoys: ['A false situation.', 'Another false situation.'],
+    premiseKeywords: ['teen', 'investigation'],
+  });
   expect(mockSelect).toHaveBeenCalledWith(
-    expect.not.stringMatching(
-      /lead_actors|story_premise|premise_decoys|adaptation_comparisons|adaptation_differences/
+    expect.stringMatching(
+      /lead_actors.*setting_hint.*story_premise.*premise_short.*premise_decoys.*premise_keywords/
     )
   );
 });

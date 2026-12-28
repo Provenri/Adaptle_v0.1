@@ -30,7 +30,7 @@ import {
   removeOfflineMutation,
   type OfflineMutation,
 } from '@/lib/offline-queue';
-import { persistQueryCacheOnChange, queryClient } from '@/lib/query-client';
+import { persistQueryCacheOnChange, queryClient, wallFeedKey } from '@/lib/query-client';
 import { localStorage, removeLegacyReactions } from '@/lib/local-storage';
 import { createLibraryStorage } from '@/lib/library-storage';
 import {
@@ -275,6 +275,9 @@ function LibraryProvider({ children }: { children: ReactNode }) {
           refresh
         );
         if (!refreshDaily && !refreshPractice && !refreshLibrary) {
+          if (attempted.some((mutation) => mutation.type === 'library-recommendation-update')) {
+            void queryClient.invalidateQueries({ queryKey: wallFeedKey });
+          }
           if (!disposed) setLibraryError(null);
           return;
         }
@@ -303,6 +306,9 @@ function LibraryProvider({ children }: { children: ReactNode }) {
               localLibrary
             )
           );
+        }
+        if (attempted.some((mutation) => mutation.type === 'library-recommendation-update')) {
+          void queryClient.invalidateQueries({ queryKey: wallFeedKey });
         }
         setLibraryError(null);
       } catch (error) {
