@@ -52,6 +52,7 @@ import {
   fetchWallRecommendationDetails,
   type WallRecommendationDetail,
 } from '@/lib/supabase';
+import { trackAppEvent } from '@/lib/analytics';
 
 export default function WallScreen() {
   const feedQuery = useWallFeed();
@@ -157,7 +158,12 @@ export default function WallScreen() {
                     accessibilityLabel="Search book catalog"
                     autoFocus
                     onChangeText={discovery.setQuery}
-                    onSubmitEditing={discovery.submitSearch}
+                    onSubmitEditing={() => {
+                      if (discovery.query.trim().length >= 2) {
+                        trackAppEvent('catalogue_searched', { surface: 'wall' });
+                      }
+                      discovery.submitSearch();
+                    }}
                     placeholder="Book, author, or film…"
                     placeholderTextColor="#60646C"
                     returnKeyType="search"
@@ -387,6 +393,9 @@ export const WallCard = memo(function WallCard({
     }
     setRecommendationCount(pair.recommendationCount);
   }, [pair.recommendationCount]);
+  useEffect(() => {
+    trackAppEvent('wall_card_viewed', { isbn13: pair.book.isbn13 });
+  }, [pair.book.isbn13]);
   const [openPanel, setOpenPanel] = useState<
     'premise' | 'comparison' | 'threads' | 'recommendation' | 'artwork' | null
   >(null);
@@ -462,7 +471,13 @@ export const WallCard = memo(function WallCard({
           moviePosterPath={pair.book.moviePosterPath}
           movieTitle={pair.book.movieTitle}
           onLongPress={() => setOpenPanel('artwork')}
-          onVisibleFaceChange={setShowBookCover}
+          onVisibleFaceChange={(visibleFace) => {
+            setShowBookCover(visibleFace);
+            trackAppEvent('wall_card_flipped', {
+              isbn13: pair.book.isbn13,
+              face: visibleFace ? 'book' : 'movie',
+            });
+          }}
           showBookCover={showBookCover}
           showAttribution={false}
           showFlipHint={false}
@@ -486,18 +501,31 @@ export const WallCard = memo(function WallCard({
       </View>
 
       <View style={styles.actionBar}>
-        <WallActionButton icon="premise" label="Premise" onPress={() => setOpenPanel('premise')} />
+        <WallActionButton
+          icon="premise"
+          label="Premise"
+          onPress={() => {
+            trackAppEvent('wall_premise_opened', { isbn13: pair.book.isbn13 });
+            setOpenPanel('premise');
+          }}
+        />
         <WallActionButton
           count={visibleComparisonCount}
           icon="comparison"
           label="Comparison"
-          onPress={() => setOpenPanel('comparison')}
+          onPress={() => {
+            trackAppEvent('wall_comparison_opened', { isbn13: pair.book.isbn13 });
+            setOpenPanel('comparison');
+          }}
         />
         <WallActionButton
           count={threads.length}
           icon="threads"
           label="Threads"
-          onPress={() => setOpenPanel('threads')}
+          onPress={() => {
+            trackAppEvent('wall_thread_opened', { isbn13: pair.book.isbn13 });
+            setOpenPanel('threads');
+          }}
         />
         <WallActionButton
           alwaysCount

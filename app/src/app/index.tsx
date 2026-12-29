@@ -46,6 +46,7 @@ import {
   useScores,
 } from '@/providers/app-data-provider';
 import { CompletionAction } from '@/components/completion-action';
+import { trackAppEvent } from '@/lib/analytics';
 
 export default function PlayScreen() {
   const today = useCurrentPuzzleDate();
@@ -58,6 +59,18 @@ export default function PlayScreen() {
   const [forceReturning, setForceReturning] = useState(false);
   const completedScore = scores.find((score) => score.puzzleDate === today);
   const practiceMode = selectedDate !== null && selectedDate !== today;
+  const puzzleStartKey = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (!selectedDate || !puzzleQuery.data) return;
+    const key = `${practiceMode ? 'practice' : 'daily'}:${selectedDate}`;
+    if (puzzleStartKey.current === key) return;
+    puzzleStartKey.current = key;
+    trackAppEvent('puzzle_started', {
+      mode: practiceMode ? 'practice' : 'daily',
+      ...(practiceMode ? { puzzleDate: selectedDate } : { puzzleDate: today }),
+    });
+  }, [practiceMode, puzzleQuery.data, selectedDate, today]);
 
   useEffect(() => {
     if (Platform.OS !== 'web') return;

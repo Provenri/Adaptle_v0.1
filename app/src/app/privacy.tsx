@@ -13,7 +13,7 @@ import { LEGAL_CONFIG } from '@/lib/legal';
 import { useStandaloneBack } from '@/hooks/use-standalone-back';
 
 const CONTACT_EMAIL = LEGAL_CONFIG.contactEmail;
-const EFFECTIVE_DATE = '26 December 2026';
+const EFFECTIVE_DATE = '29 December 2026';
 
 export default function PrivacyPolicyScreen() {
   return <PrivacyPolicyContent onBack={useStandaloneBack()} />;
@@ -102,6 +102,16 @@ export function PrivacyPolicyContent({ onBack }: { onBack: () => void }) {
               SDK.
             </PolicyText>
             <PolicyText>
+              <PolicyStrong>Anonymous app usage events.</PolicyStrong> Adaptle records limited
+              first-party usage events to understand and improve the app, including viewed screens,
+              puzzle starts and completions, saved or removed books, recommendation choices,
+              catalogue searches, and Wall card, flip, comparison, and thread interactions. Events
+              include the anonymous Supabase user ID, a temporary session ID, app version, platform,
+              event time, and necessary non-sensitive identifiers such as a catalogue ISBN or puzzle
+              mode. Event properties do not include guest aliases, search text, names, email addresses,
+              or advertising identifiers.
+            </PolicyText>
+            <PolicyText>
               <PolicyStrong>Contact submissions.</PolicyStrong> If you use the contact form, Adaptle
               stores the category, subject, message, reply email, optional name, anonymous account
               ID, and submission time so the request can be answered or investigated. Do not include
@@ -147,6 +157,12 @@ export function PrivacyPolicyContent({ onBack }: { onBack: () => void }) {
               Popular on Adaptle uses counts of distinct users who saved a book to their libraries.
               A reader count is shown only when at least five users saved that book in the selected
               period. The ranking does not display individual users or their libraries.
+            </PolicyText>
+            <PolicyText>
+              Anonymous app usage events are used only for product measurement and reliability,
+              such as understanding active use, puzzle completion rates, library engagement, and
+              which Wall features are used. They are not sold or used for behavioral advertising,
+              and individual activity is not publicly displayed.
             </PolicyText>
             <PolicyText>
               Adaptle does not sell personal information and does not use your data for behavioral
@@ -233,6 +249,12 @@ export function PrivacyPolicyContent({ onBack }: { onBack: () => void }) {
               catalogue-only backend migration. Local cached data remains until you clear the
               app&apos;s or browser&apos;s storage or uninstall the app, except for old reactions
               removed by the updated app.
+            </PolicyText>
+            <PolicyText>
+              Raw anonymous usage events are retained for up to 180 days. Monthly aggregated
+              product measurements may be retained separately for up to 24 months and do not
+              identify individual users. The local analytics session and event queue remain on the
+              device until it is reset, up to the queue limit, or synchronized and removed.
             </PolicyText>
           </PolicySection>
 

@@ -53,6 +53,7 @@ import {
 } from '@/lib/scores';
 import { mergePracticeScores, type PracticeScore } from '@/lib/practice-scores';
 import { getGuestIdentity } from '@/lib/guest-identity';
+import { trackAppEvent } from '@/lib/analytics';
 
 const SCORES_KEY = 'daily-scores-v1';
 const PRACTICE_SCORES_KEY = 'practice-scores-v1';
@@ -363,6 +364,7 @@ function LibraryProvider({ children }: { children: ReactNode }) {
         return;
       }
       commitBooks((current) => current.filter((book) => book.isbn13 !== isbn13));
+      trackAppEvent('library_book_removed', { action: 'remove', isbn13 });
       enqueueOfflineMutation({
         type: 'library-delete',
         payload: { isbn13 },
@@ -509,6 +511,17 @@ function LibraryProvider({ children }: { children: ReactNode }) {
         const nextRecommendation =
           recommendation === undefined && wasRemoved ? null : recommendation;
         commitBooks((current) => upsertBookAtFront(current, candidate, nextRecommendation));
+        trackAppEvent('library_book_saved', {
+          action: 'save',
+          isbn13: candidate.isbn13,
+          ...(nextRecommendation ? { recommendation: nextRecommendation } : {}),
+        });
+        if (nextRecommendation) {
+          trackAppEvent('recommendation_set', {
+            isbn13: candidate.isbn13,
+            recommendation: nextRecommendation,
+          });
+        }
         enqueueOfflineMutation({
           type: 'library-upsert',
           payload: { ...candidate },
@@ -534,6 +547,13 @@ function LibraryProvider({ children }: { children: ReactNode }) {
         if (!book) return;
         commitBooks((current) =>
           current.map((item) => (item.isbn13 === isbn13 ? { ...item, recommendation } : item))
+        );
+        trackAppEvent(
+          recommendation === null ? 'recommendation_cleared' : 'recommendation_set',
+          {
+            isbn13,
+            ...(recommendation ? { recommendation } : {}),
+          }
         );
         if (recommendation === null) {
           enqueueOfflineMutation({
@@ -599,6 +619,12 @@ function LibraryProvider({ children }: { children: ReactNode }) {
       currentStreak: calculateStreak(scores),
       saveScore: (score) => {
         setScores((current) => mergeDailyScores(current, [score]));
+        trackAppEvent('puzzle_completed', {
+          mode: 'daily',
+          puzzleDate: score.puzzleDate,
+          totalPoints: score.totalPoints,
+          roundCount: score.roundBreakdown.length,
+        });
         enqueueOfflineMutation({
           type: 'daily-score-upsert',
           payload: {
@@ -611,6 +637,11 @@ function LibraryProvider({ children }: { children: ReactNode }) {
       },
       savePracticeScore: (score) => {
         setPracticeScores((current) => mergePracticeScores(current, [score]));
+        trackAppEvent('puzzle_completed', {
+          mode: 'practice',
+          isbn13: score.isbn13,
+          points: score.points,
+        });
         enqueueOfflineMutation({
           id: score.id,
           type: 'practice-score-upsert',

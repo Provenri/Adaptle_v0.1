@@ -6,6 +6,8 @@ import { AnimatedSplashOverlay } from '@/components/animated-icon';
 import AppTabs from '@/components/app-tabs';
 import { FloatingUserGuide } from '@/components/floating-user-guide';
 import { AppDataProvider } from '@/providers/app-data-provider';
+import { trackAppEvent } from '@/lib/analytics';
+import { useEffect } from 'react';
 
 SplashScreen.preventAutoHideAsync();
 
@@ -20,6 +22,16 @@ export default function TabLayout() {
     '/impressum',
     '/practice',
   ].includes(pathname);
+
+  useEffect(() => {
+    const screen =
+      pathname === '/' ? 'Play' :
+      pathname === '/wall' ? 'Wall' :
+      pathname === '/library' ? 'Library' :
+      pathname === '/profile' ? 'Profile' :
+      pathname.replace(/^\/|\/$/g, '') || 'Unknown';
+    trackAppEvent('screen_viewed', { screen });
+  }, [pathname]);
 
   return (
     <AppDataProvider>
