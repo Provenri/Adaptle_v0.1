@@ -122,6 +122,62 @@ begin
 end;
 $wall_order_test$;
 
+do $wall_bundle_guard_test$
+declare
+  guard_raised boolean := false;
+begin
+  begin
+    insert into public.wall_snippets (
+      slot_start,
+      publication_kind,
+      publication_cycle,
+      publication_event,
+      isbn13,
+      snippet_type,
+      snippet_body,
+      connection_category,
+      connection_mode,
+      pair_snapshot,
+      partner_snapshot,
+      published_at
+    )
+    select
+      timestamptz '2099-02-01 00:00:00+00'
+        + position * interval '1 microsecond',
+      'SCHEDULED',
+      99,
+      'INTRODUCTION',
+      '9799870000002',
+      snippet_type,
+      'Incomplete bundle section ' || snippet_type,
+      null,
+      null,
+      jsonb_build_object('isbn13', '9799870000002'),
+      null,
+      timestamptz '2099-02-01 00:00:00+00'
+    from (
+      values (0, 'WHY_READ'), (1, 'WHY_WATCH'), (2, 'MAIN_DIFFERENCE')
+    ) as incomplete(position, snippet_type);
+  exception
+    when raise_exception then
+      guard_raised := sqlerrm like 'Wall introduction for %';
+  end;
+
+  if not guard_raised then
+    raise exception 'An incomplete Wall introduction must be rejected';
+  end if;
+  if exists (
+    select 1
+    from public.wall_snippets
+    where isbn13 = '9799870000002'
+      and publication_cycle = 99
+      and published_at = timestamptz '2099-02-01 00:00:00+00'
+  ) then
+    raise exception 'The rejected partial introduction must roll back';
+  end if;
+end;
+$wall_bundle_guard_test$;
+
 update public.adaptation_comparisons
 set editorial_status = 'APPROVED', reviewed_at = now()
 where isbn13 = '9799870000001';
