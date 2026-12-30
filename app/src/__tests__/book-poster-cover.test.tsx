@@ -129,6 +129,27 @@ describe('BookPosterCover', () => {
     ]);
   });
 
+  it('preloads both Wall banner faces before the first flip', async () => {
+    const screen = await render(
+      <BookPosterCover
+        banner
+        aspectRatio={5 / 2}
+        bookCoverUrl="https://books.google.com/cover.jpg"
+        moviePosterPath="/poster.jpg"
+        movieTitle="Film"
+        title="Book"
+        width="100%"
+      />
+    );
+
+    expect(
+      screen.getByLabelText('Film poster', { includeHiddenElements: true })
+    ).toBeTruthy();
+    expect(
+      screen.getByLabelText('Book book cover', { includeHiddenElements: true })
+    ).toBeTruthy();
+  });
+
   it('uses a smaller book image for the blurred Wall backdrop', async () => {
     const screen = await render(
       <BookPosterCover

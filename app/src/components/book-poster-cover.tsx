@@ -92,6 +92,7 @@ export function BookPosterCover({
   const [rotation] = useState(() => new Animated.Value(showBookCover ? 1 : 0));
   const [rotating, setRotating] = useState(false);
   const previousFace = useRef(showBookCover);
+  const notifiedFace = useRef(controlledBookCover ?? false);
 
   useEffect(() => {
     if (previousFace.current !== showBookCover) {
@@ -110,6 +111,8 @@ export function BookPosterCover({
   }, [rotation, showBookCover]);
 
   useEffect(() => {
+    if (notifiedFace.current === showBookCover) return;
+    notifiedFace.current = showBookCover;
     onVisibleFaceChange?.(showBookCover);
   }, [onVisibleFaceChange, showBookCover]);
 
@@ -119,6 +122,7 @@ export function BookPosterCover({
       console.warn('Unable to provide cover rotation haptic feedback', error)
     );
     const nextFace = !showBookCover;
+    notifiedFace.current = nextFace;
     if (controlledBookCover === undefined) setInternalBookCover(nextFace);
     onVisibleFaceChange?.(nextFace);
   };
@@ -126,15 +130,10 @@ export function BookPosterCover({
   const unavailableText = movieTitle
     ? 'Screen poster unavailable'
     : 'No screen adaptation available';
-  const bannerUri = showBookCover
-    ? refreshedCoverUrl(bookCoverUrl!)
-    : `https://image.tmdb.org/t/p/w342${moviePosterPath}`;
-  const backdropUri =
-    !showBookCover && moviePosterPath
-      ? `https://image.tmdb.org/t/p/w92${moviePosterPath}`
-      : showBookCover && bookCoverUrl
-        ? lowResolutionCoverUrl(bookCoverUrl)
-        : bannerUri;
+  const movieBannerUri = `https://image.tmdb.org/t/p/w342${moviePosterPath}`;
+  const movieBackdropUri = `https://image.tmdb.org/t/p/w92${moviePosterPath}`;
+  const bookBannerUri = bookCoverUrl ? refreshedCoverUrl(bookCoverUrl) : '';
+  const bookBackdropUri = bookCoverUrl ? lowResolutionCoverUrl(bookCoverUrl) : '';
   if (hasPoster || hasBookCover) {
     const content = (
       <View style={[styles.coverColumn, { width }]}>
@@ -149,30 +148,101 @@ export function BookPosterCover({
           ]}>
           {banner ? (
             <View style={styles.bannerStage}>
-              <Image
-                accessibilityElementsHidden
-                blurRadius={3}
-                cachePolicy="memory-disk"
-                contentFit="cover"
-                importantForAccessibility="no-hide-descendants"
-                source={{ uri: backdropUri }}
-                style={StyleSheet.absoluteFill}
-                testID="banner-backdrop"
-              />
-              <View pointerEvents="none" style={styles.bannerMist} testID="banner-mist" />
-              <Image
-                accessibilityLabel={
-                  showBookCover ? `${title} book cover` : `${movieTitle ?? title} poster`
-                }
-                cachePolicy="memory-disk"
-                contentFit="cover"
-                onError={() => {
-                  if (showBookCover) setBookCoverFailed(true);
-                  else setPosterFailed(true);
-                }}
-                source={{ uri: bannerUri }}
-                style={styles.bannerForeground}
-              />
+              {hasPoster ? (
+                <Animated.View
+                  accessibilityElementsHidden={showBookCover}
+                  importantForAccessibility={showBookCover ? 'no-hide-descendants' : 'auto'}
+                  style={[
+                    styles.bannerFace,
+                    {
+                      opacity: rotation.interpolate({
+                        inputRange: [0, 0.5, 1],
+                        outputRange: [1, 0, 0],
+                      }),
+                      transform: [
+                        {
+                          rotateY: rotation.interpolate({
+                            inputRange: [0, 1],
+                            outputRange: ['0deg', '180deg'],
+                          }),
+                        },
+                      ],
+                    },
+                  ]}>
+                  <Image
+                    accessibilityElementsHidden
+                    blurRadius={3}
+                    cachePolicy="memory-disk"
+                    contentFit="cover"
+                    importantForAccessibility="no-hide-descendants"
+                    source={{ uri: movieBackdropUri }}
+                    style={StyleSheet.absoluteFill}
+                    testID={showBookCover ? undefined : 'banner-backdrop'}
+                  />
+                  <View
+                    pointerEvents="none"
+                    style={styles.bannerMist}
+                    testID={showBookCover ? undefined : 'banner-mist'}
+                  />
+                  <Image
+                    accessibilityLabel={`${movieTitle ?? title} poster`}
+                    cachePolicy="memory-disk"
+                    contentFit="cover"
+                    onError={() => setPosterFailed(true)}
+                    source={{ uri: movieBannerUri }}
+                    style={styles.bannerForeground}
+                  />
+                </Animated.View>
+              ) : null}
+              {hasBookCover ? (
+                <Animated.View
+                  accessibilityElementsHidden={!showBookCover}
+                  importantForAccessibility={showBookCover ? 'auto' : 'no-hide-descendants'}
+                  style={[
+                    styles.bannerFace,
+                    {
+                      opacity: rotation.interpolate({
+                        inputRange: [0, 0.5, 1],
+                        outputRange: [0, 0, 1],
+                      }),
+                      transform: [
+                        {
+                          rotateY: rotation.interpolate({
+                            inputRange: [0, 1],
+                            outputRange: ['180deg', '360deg'],
+                          }),
+                        },
+                      ],
+                    },
+                  ]}>
+                  <Image
+                    accessibilityElementsHidden
+                    blurRadius={3}
+                    cachePolicy="memory-disk"
+                    contentFit="cover"
+                    importantForAccessibility="no-hide-descendants"
+                    source={{ uri: bookBackdropUri }}
+                    style={StyleSheet.absoluteFill}
+                    testID={showBookCover ? 'banner-backdrop' : undefined}
+                  />
+                  <View
+                    pointerEvents="none"
+                    style={styles.bannerMist}
+                    testID={showBookCover ? 'banner-mist' : undefined}
+                  />
+                  <Image
+                    accessibilityLabel={`${title} book cover`}
+                    cachePolicy="memory-disk"
+                    contentFit="cover"
+                    onError={() => {
+                      setBookCoverFailed(true);
+                      setInternalBookCover(false);
+                    }}
+                    source={{ uri: bookBannerUri }}
+                    style={styles.bannerForeground}
+                  />
+                </Animated.View>
+              ) : null}
               {canFlip && showFlipHint ? (
                 <View pointerEvents="none" style={styles.bannerFlipHint}>
                   <Svg
@@ -413,6 +483,16 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     overflow: 'hidden',
     width: '100%',
+  },
+  bannerFace: {
+    alignItems: 'center',
+    backfaceVisibility: 'hidden',
+    bottom: 0,
+    justifyContent: 'center',
+    left: 0,
+    position: 'absolute',
+    right: 0,
+    top: 0,
   },
   bannerMist: {
     ...StyleSheet.absoluteFill,
