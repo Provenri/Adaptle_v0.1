@@ -231,6 +231,16 @@ it('shows recommendation loading state until the alias request completes', async
   expect(screen.queryByText('Loading recommendations…')).toBeNull();
 });
 
+it('keeps the recommendation loading state visible for a fast alias request', async () => {
+  const screen = await render(<WallCard pair={pair} />);
+
+  await fireEvent.press(screen.getByRole('button', { name: 'Recommendations, 0' }));
+
+  expect(screen.getByText('Loading recommendations…')).toBeTruthy();
+  expect(screen.queryByText('Jane 123')).toBeNull();
+  expect(await screen.findByText('Jane 123')).toBeTruthy();
+});
+
 it('clears and reapplies a saved Wall recommendation without stale count or heart state', async () => {
   const library = {
     books: [{ ...book, recommendation: 'BOOK' as const }],

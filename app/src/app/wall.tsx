@@ -56,6 +56,8 @@ import {
 } from '@/lib/supabase';
 import { trackAppEvent } from '@/lib/analytics';
 
+const RECOMMENDATION_LOADING_MINIMUM_MS = 250;
+
 export default function WallScreen() {
   const feedQuery = useWallFeed();
   const { refetch, refreshNow } = feedQuery;
@@ -429,9 +431,13 @@ export const WallCard = memo(function WallCard({
   useEffect(() => {
     if (openPanel !== 'recommendation') return;
     let active = true;
+    const minimumLoadingTime = new Promise<void>((resolve) => {
+      setTimeout(resolve, RECOMMENDATION_LOADING_MINIMUM_MS);
+    });
     void Promise.all([
       fetchWallRecommendationDetails(pair.book.isbn13),
       getGuestIdentity(),
+      minimumLoadingTime,
     ])
       .then(([details, identity]) => {
         if (!active) return;
