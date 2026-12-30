@@ -1639,13 +1639,13 @@ describe('tab screens', () => {
     expect(shouldRemoveLibraryCardOnSwipe(-80, -0.2)).toBe(false);
   });
 
-  it('explains artwork gestures below the Library filters in both views', async () => {
+  it('removes the artwork subtitle below the Library filters in both views', async () => {
     const screen = await renderScreen(<LibraryScreen />);
     const helper = 'Tap a card to flip the artwork. Long-press to enlarge.';
 
-    expect(screen.getByText(helper)).toBeTruthy();
+    expect(screen.queryByText(helper)).toBeNull();
     await showLibraryList(screen);
-    expect(screen.getByText(helper)).toBeTruthy();
+    expect(screen.queryByText(helper)).toBeNull();
   });
 
   it('long-presses Library list and grid artwork to show the TMDB attribution', async () => {

@@ -148,14 +148,6 @@ export default function WallScreen() {
                 </View>
               </View>
 
-              <ThemedText
-                type="small"
-                themeColor="textSecondary"
-                style={[libraryStyles.libraryArtworkHelper, styles.wallArtworkHelper]}>
-                A new book-movie pair, comparison or thread snippet is added every hour to
-                the Wall. Tap a card to flip the artwork. Long-press to enlarge. Search the
-                catalogue for book-movie pairs.
-              </ThemedText>
               {Platform.OS === 'web' ? (
                 <Pressable
                   accessibilityLabel="Refresh Wall"
@@ -1007,7 +999,6 @@ const styles = StyleSheet.create({
     minHeight: 56,
     width: '100%',
   },
-  wallArtworkHelper: { marginBottom: Spacing.three, marginTop: 0 },
   webRefreshButton: {
     alignItems: 'center',
     alignSelf: 'center',

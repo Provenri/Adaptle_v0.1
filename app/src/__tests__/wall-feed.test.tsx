@@ -595,13 +595,9 @@ it('refetches the Wall when pulled to refresh', async () => {
   });
   const screen = await render(<WallScreen />);
   expect(screen.queryByText('New updates every hour')).toBeNull();
-  const helper = screen.getByText(
-    'A new book-movie pair, comparison or thread snippet is added every hour to the Wall. Tap a card to flip the artwork. Long-press to enlarge. Search the catalogue for book-movie pairs.'
-  );
-  expect(StyleSheet.flatten(helper.props.style)).toMatchObject({
-    marginBottom: 16,
-    marginTop: 0,
-  });
+  expect(
+    screen.queryByText(/A new book-movie pair, comparison or thread snippet/)
+  ).toBeNull();
 
   await act(async () => {
     screen.getByTestId('wall-scroll-view').props.refreshControl.props.onRefresh();

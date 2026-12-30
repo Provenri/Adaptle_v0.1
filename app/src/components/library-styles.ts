@@ -100,12 +100,6 @@ export const styles = StyleSheet.create({
     marginBottom: Spacing.two,
     marginTop: Spacing.one,
   },
-  libraryArtworkHelper: {
-    fontSize: 12,
-    lineHeight: 16,
-    marginBottom: Spacing.two,
-    textAlign: 'center',
-  },
   popularSection: { gap: Spacing.two },
   popularHeadingRow: {
     alignItems: 'center',
