@@ -73,20 +73,26 @@ const GUIDE_BY_PATH: Record<string, GuideSection> = {
   },
   '/wall': {
     title: 'Wall help',
-    description: 'Explore book-and-movie pairs and their published differences.',
+    description:
+      'Discover the hourly book–movie feed, compare each adaptation, and follow connected works.',
     tips: [
-      'Tap artwork to switch between the poster and book cover.',
-      'Long-press artwork to enlarge it.',
-      'Open Premise, Comparison, or Threads from the card action bar.',
+      'Every UTC hour adds a new pair or another Difference/Thread. New pairs include Premise, three comparison sections, and one Thread.',
+      'Tap artwork to flip between poster and cover; long-press to enlarge it.',
+      'Search the entire book–movie catalogue, not only pairs on the Wall. Use + to save a result to Library.',
+      'From Library, Share to Wall publishes a complete saved pair under your guest alias.',
+      'Open a Wall heart to recommend Book, Movie, or Both. Recommending an unsaved pair also saves it to Library. On web, use Refresh Wall for the latest feed.',
     ],
   },
   '/library': {
     title: 'Library help',
-    description: 'Keep and revisit books discovered while playing or browsing the Wall.',
+    description:
+      'Organize saved books and revisit their adaptation, recommendation, and discovery actions.',
     tips: [
-      'Search or filter the shelf to find a saved work.',
-      'Use a card menu for Premise, Play, Which first?, and Common Thread.',
-      'Tap artwork to flip it; long-press to enlarge it.',
+      'Search your shelf, switch grid/list view, and filter by All, Unrated, Book, or Movie.',
+      'Tap artwork to flip; long-press to enlarge it.',
+      'Open More for Premise, Play, Which first?, Threads, and Share to Wall when the pair is complete.',
+      'Use the heart to recommend Book, Movie, or Both. Sharing uses your guest alias.',
+      'In list view, swipe left and confirm to remove a book.',
     ],
   },
   '/profile': {

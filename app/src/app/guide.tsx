@@ -23,14 +23,14 @@ const GUIDE_SECTIONS = [
   {
     number: '02',
     title: 'Wall',
-    body: 'Discover book-and-movie pairs shared by the Adaptle community. Tap artwork to switch between the movie poster and book cover.',
-    tip: 'Use Comparison for read/watch guidance and Threads to discover connected works. Long-press artwork to enlarge it.',
+    body: 'Discover hourly editorial book–movie pairs and pairs shared by users. New pairs include Premise, Read first, Watch first, Adaptation takeaway, and one approved Thread; later updates add a specific difference or another Common Thread.',
+    tip: 'Search the entire catalogue, save pairs with +, share complete saved Library pairs under your alias, or recommend Book, Movie, or Both. Recommending an unsaved pair also adds it to Library. On web, use Refresh Wall for the latest feed.',
   },
   {
     number: '03',
     title: 'Library',
-    body: 'Save books from Play or Wall to build your personal shelf. Open a saved book to replay its premise, compare book and film, explore Common Threads, or share the pair publicly to the Wall.',
-    tip: 'Search, filter, and flip artwork to find what you want to read or watch next. You can share each saved pair to the Wall once.',
+    body: 'Keep pairs saved from Play or Wall in your personal shelf. Search, switch grid/list view, filter recommendations, flip artwork, and open More for Premise, Play, Which first?, Threads, or Share to Wall.',
+    tip: 'Use the heart to recommend Book, Movie, or Both. Complete pairs can be shared once under your guest alias. In list view, swipe left and confirm to remove a book.',
   },
   {
     number: '04',

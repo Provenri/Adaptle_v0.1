@@ -54,7 +54,9 @@ describe('FloatingUserGuide', () => {
     await fireEvent.press(screen.getByRole('button', { name: 'Open help for Wall' }));
 
     expect(screen.getByText('Wall help')).toBeTruthy();
-    expect(screen.getByText(/Tap artwork to switch/)).toBeTruthy();
+    expect(screen.getByText(/Every UTC hour adds a new pair/)).toBeTruthy();
+    expect(screen.getByText(/entire book–movie catalogue/)).toBeTruthy();
+    expect(screen.getByText(/Recommending an unsaved pair also saves it/)).toBeTruthy();
     await fireEvent.press(screen.getByRole('button', { name: 'More…' }));
     expect(mockPush).toHaveBeenCalledWith('/guide');
   });

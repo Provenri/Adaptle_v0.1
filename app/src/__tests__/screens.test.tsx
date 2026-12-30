@@ -1057,6 +1057,9 @@ describe('tab screens', () => {
     expect(screen.getByLabelText('Library guide section')).toBeTruthy();
     expect(screen.getByLabelText('Profile and progress guide section')).toBeTruthy();
     expect(screen.getByText(/five rounds and the Common Thread bonus/)).toBeTruthy();
+    expect(screen.getByText(/Search the entire catalogue/)).toBeTruthy();
+    expect(screen.getByText(/switch grid\/list view/)).toBeTruthy();
+    expect(screen.getByText(/Complete pairs can be shared once/)).toBeTruthy();
     expect(screen.getByText('The draggable ? helper is currently hidden.')).toBeTruthy();
     await fireEvent.press(screen.getByRole('button', { name: 'Show helper' }));
     expect(
