@@ -17,7 +17,7 @@ import Svg, { Path, Rect } from 'react-native-svg';
 
 import {
   CompactBookCard,
-  confirmLibraryBookRemoval,
+  LibraryRemovalDialog,
   LibrarySyncNotice,
   RecommendationDialog,
 } from '@/components/library-card';
@@ -588,7 +588,7 @@ const LibraryShelfItem = memo(function LibraryShelfItem({
       listMenuOpen={listMenuOpen}
       onListMenuOpenChange={(open) => onListMenuOpenChange(book.isbn13, open)}
       onRecommend={() => onRecommend(book.isbn13)}
-      onRemove={() => confirmLibraryBookRemoval(book, () => onRemove(book.isbn13))}
+      onRemove={() => onRemove(book.isbn13)}
       onPractice={practice}
       onCommonThread={(initialMode) => onCommonThread(book, initialMode)}
       onShare={canShareBookToWall(book) ? () => onShare(book) : undefined}
@@ -616,6 +616,7 @@ function LibraryBookCard({
   onShare?: () => void;
 }) {
   const [translateX] = useState(() => new Animated.Value(0));
+  const [removeConfirmationOpen, setRemoveConfirmationOpen] = useState(false);
   const panResponder = useMemo(
     () =>
       PanResponder.create({
@@ -633,7 +634,7 @@ function LibraryBookCard({
           }).start();
           if (shouldRemoveLibraryCardOnSwipe(gesture.dx, gesture.vx)) {
             void Haptics.selectionAsync().catch(() => undefined);
-            onRemove();
+            setRemoveConfirmationOpen(true);
           }
         },
         onPanResponderTerminate: () => {
@@ -648,39 +649,50 @@ function LibraryBookCard({
     [onRemove, translateX]
   );
   return (
-    <View testID={`library-book-${book.isbn13}`}>
-      <View style={styles.librarySwipeContainer}>
-        <View
-          pointerEvents="none"
-          style={styles.libraryRemoveTarget}
-          testID={`library-remove-target-${book.isbn13}`}>
-          <ThemedText type="smallBold" style={styles.libraryRemoveText}>
-            Remove
-          </ThemedText>
+    <>
+      <View testID={`library-book-${book.isbn13}`}>
+        <View style={styles.librarySwipeContainer}>
+          <View
+            pointerEvents="none"
+            style={styles.libraryRemoveTarget}
+            testID={`library-remove-target-${book.isbn13}`}>
+            <ThemedText type="smallBold" style={styles.libraryRemoveText}>
+              Remove
+            </ThemedText>
+          </View>
+          <Animated.View
+            {...panResponder.panHandlers}
+            testID={`library-swipe-${book.isbn13}`}
+            style={[styles.librarySwipeCard, { transform: [{ translateX }] }]}>
+            <CompactBookCard
+              book={book}
+              enableArtworkPreview
+              premiseAvailable={Boolean(book.storyPremise?.trim() || hasPlayableAdaptation(book))}
+              commonThread
+              onCommonThread={onCommonThread}
+              onShare={onShare}
+              onRecommend={onRecommend}
+              onPractice={onPractice}
+              listOverflow
+              listMenuOpen={listMenuOpen}
+              onListMenuOpenChange={onListMenuOpenChange}
+              onSummaryPress={() => {
+                onListMenuOpenChange(false);
+              }}
+            />
+          </Animated.View>
         </View>
-        <Animated.View
-          {...panResponder.panHandlers}
-          testID={`library-swipe-${book.isbn13}`}
-          style={[styles.librarySwipeCard, { transform: [{ translateX }] }]}>
-          <CompactBookCard
-            book={book}
-            enableArtworkPreview
-            premiseAvailable={Boolean(book.storyPremise?.trim() || hasPlayableAdaptation(book))}
-            commonThread
-            onCommonThread={onCommonThread}
-            onShare={onShare}
-            onRecommend={onRecommend}
-            onPractice={onPractice}
-            listOverflow
-            listMenuOpen={listMenuOpen}
-            onListMenuOpenChange={onListMenuOpenChange}
-            onSummaryPress={() => {
-              onListMenuOpenChange(false);
-            }}
-          />
-        </Animated.View>
       </View>
-    </View>
+      <LibraryRemovalDialog
+        book={book}
+        onCancel={() => setRemoveConfirmationOpen(false)}
+        onConfirm={() => {
+          onRemove();
+          setRemoveConfirmationOpen(false);
+        }}
+        visible={removeConfirmationOpen}
+      />
+    </>
   );
 }
 

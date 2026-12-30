@@ -5,7 +5,6 @@ import { Image } from 'expo-image';
 import {
   AccessibilityInfo,
   Animated,
-  Alert,
   Linking,
   PanResponder,
   Pressable,
@@ -1633,9 +1632,6 @@ describe('tab screens', () => {
 
   it('removes a saved book after confirmation', async () => {
     const original = createLibraryStorage().read();
-    const alert = jest.spyOn(Alert, 'alert').mockImplementation((_title, _message, buttons) => {
-      buttons?.find((button) => button.text === 'Remove')?.onPress?.();
-    });
     const screen = await renderScreen(<LibraryScreen />);
 
     await fireEvent.press(
@@ -1649,11 +1645,11 @@ describe('tab screens', () => {
       })
     );
 
-    expect(alert).toHaveBeenCalled();
+    expect(screen.getByText('Remove from library?')).toBeTruthy();
+    await fireEvent.press(screen.getByRole('button', { name: 'Confirm Library removal' }));
     expect(screen.queryByText('Do Androids Dream of Electric Sheep?')).toBeNull();
     await screen.unmount();
     if (original) createLibraryStorage().write(original);
-    alert.mockRestore();
   });
 
   it('requires a deliberate left swipe before requesting Library removal', () => {

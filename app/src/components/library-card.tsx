@@ -1,6 +1,6 @@
 import * as Haptics from 'expo-haptics';
 import { useRef, useState } from 'react';
-import { Alert, Dimensions, Modal, Pressable, View } from 'react-native';
+import { Dimensions, Modal, Pressable, View } from 'react-native';
 import Svg, { Circle, Path, Polygon } from 'react-native-svg';
 import { CompactWorkSummary } from '@/components/compact-work-summary';
 import { BookPosterCover } from '@/components/book-poster-cover';
@@ -73,155 +73,203 @@ export function RecommendationDialog({
 }) {
   const { removeBook, saveBook, updateRecommendation, pendingUpdateIsbns } = useLibraryData();
   const pendingUpdate = Boolean(book && pendingUpdateIsbns.includes(book.isbn13));
+  const [removeConfirmationOpen, setRemoveConfirmationOpen] = useState(false);
   return (
-    <Modal animationType="fade" transparent onRequestClose={onClose} visible={Boolean(book)}>
-      {book ? (
-        <View style={styles.recommendationBackdrop}>
-          <View accessibilityViewIsModal style={styles.recommendationDialog}>
-            <ThemedText style={styles.recommendationTitle}>Which would you recommend?</ThemedText>
-            {wallMode ? (
-              <View style={styles.recommendationSummary}>
-                {recommendationDetailsLoading ? (
-                  <ThemedText type="small" style={styles.centered}>
-                    Loading recommendations…
-                  </ThemedText>
-                ) : recommendationDetailsError ? (
-                  <ThemedText accessibilityRole="alert" type="small" style={styles.centered}>
-                    {recommendationDetailsError}
-                  </ThemedText>
-                ) : recommendationDetails.length === 0 ? (
-                  <ThemedText type="small" style={styles.centered}>
-                    No recommendations yet.
-                  </ThemedText>
-                ) : (
-                  (['BOOK', 'MOVIE', 'BOTH'] as const).map((option) => {
-                    const entries = recommendationDetails.filter(
-                      (detail) => detail.recommendation === option
-                    );
-                    if (!entries.length) return null;
-                    return (
-                      <View key={option} style={styles.recommendationGroup}>
-                        <ThemedText type="smallBold" style={styles.recommendationGroupTitle}>
-                          {{ BOOK: 'Book', MOVIE: 'Movie', BOTH: 'Both' }[option]} ·{' '}
-                          {entries.length}
-                        </ThemedText>
-                        {entries.map((entry, index) => (
-                          <ThemedText
-                            key={`${option}-${entry.alias ?? 'guest'}-${index}`}
-                            type="small"
-                            style={styles.recommendationAlias}>
-                            {entry.isCurrentUser
-                              ? 'You'
-                              : entry.alias?.trim() || 'Anonymous reader'}
-                          </ThemedText>
-                        ))}
-                      </View>
-                    );
-                  })
-                )}
-              </View>
-            ) : null}
-            {pendingUpdate ? (
-              <ThemedText type="small" style={styles.centered}>
-                Changes are unavailable until this update is synced or cancelled.
-              </ThemedText>
-            ) : null}
-            <View style={styles.recommendationOptions}>
-              {(['BOOK', 'MOVIE', 'BOTH'] as const).map((option) => {
-                const disabled =
-                  pendingUpdate || (option !== 'BOOK' && !book.movieTitle && !book.tmdbId);
-                return (
-                  <Pressable
-                    key={option}
-                    accessibilityRole="button"
-                    accessibilityLabel={`Recommend ${option === 'BOTH' ? 'both book and movie' : option.toLowerCase()}`}
-                    accessibilityState={{ disabled, selected: book.recommendation === option }}
-                    disabled={disabled}
-                    onPress={() => {
-                      if (wallMode) {
-                        if (book.recommendation && candidate) {
-                          updateRecommendation(book.isbn13, option, guestAlias ?? undefined);
-                        } else if (candidate) {
-                          saveBook(candidate, option, guestAlias ?? undefined);
-                        }
-                      } else if (showRemove) {
-                        updateRecommendation(book.isbn13, option);
-                      } else if (candidate) {
-                        saveBook(candidate, option);
-                      }
-                      onRecommendationChange?.(option);
-                      onClose();
-                    }}
-                    style={({ pressed }) => [
-                      styles.recommendationOption,
-                      recommendationColor(option),
-                      book.recommendation === option && styles.recommendationOptionSelected,
-                      disabled && styles.disabledControl,
-                      pressed && styles.pressed,
-                    ]}>
-                    <LibraryIcon name="heart" color="#FFFFFF" />
-                    <ThemedText style={styles.recommendationOptionText}>
-                      {{ BOOK: 'Book', MOVIE: 'Movie', BOTH: 'Both' }[option]}
+    <>
+      <Modal animationType="fade" transparent onRequestClose={onClose} visible={Boolean(book)}>
+        {book ? (
+          <View style={styles.recommendationBackdrop}>
+            <View accessibilityViewIsModal style={styles.recommendationDialog}>
+              <ThemedText style={styles.recommendationTitle}>Which would you recommend?</ThemedText>
+              {wallMode ? (
+                <View style={styles.recommendationSummary}>
+                  {recommendationDetailsLoading ? (
+                    <ThemedText type="small" style={styles.centered}>
+                      Loading recommendations…
                     </ThemedText>
-                  </Pressable>
-                );
-              })}
-            </View>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Clear recommendation"
-              accessibilityState={{ disabled: pendingUpdate }}
-              disabled={pendingUpdate}
-              onPress={() => {
-                if (wallMode) {
-                  if (book.recommendation) updateRecommendation(book.isbn13, null);
-                } else if (showRemove) {
-                  updateRecommendation(book.isbn13, null);
-                }
-                onRecommendationChange?.(null);
-                onClose();
-              }}
-              style={[styles.dialogTextButton, pendingUpdate && styles.disabledControl]}>
-              <ThemedText style={styles.dialogSecondaryText}>Clear recommendation</ThemedText>
-            </Pressable>
-            {showRemove ? (
+                  ) : recommendationDetailsError ? (
+                    <ThemedText accessibilityRole="alert" type="small" style={styles.centered}>
+                      {recommendationDetailsError}
+                    </ThemedText>
+                  ) : recommendationDetails.length === 0 ? (
+                    <ThemedText type="small" style={styles.centered}>
+                      No recommendations yet.
+                    </ThemedText>
+                  ) : (
+                    (['BOOK', 'MOVIE', 'BOTH'] as const).map((option) => {
+                      const entries = recommendationDetails.filter(
+                        (detail) => detail.recommendation === option
+                      );
+                      if (!entries.length) return null;
+                      return (
+                        <View key={option} style={styles.recommendationGroup}>
+                          <ThemedText type="smallBold" style={styles.recommendationGroupTitle}>
+                            {{ BOOK: 'Book', MOVIE: 'Movie', BOTH: 'Both' }[option]} ·{' '}
+                            {entries.length}
+                          </ThemedText>
+                          {entries.map((entry, index) => (
+                            <ThemedText
+                              key={`${option}-${entry.alias ?? 'guest'}-${index}`}
+                              type="small"
+                              style={styles.recommendationAlias}>
+                              {entry.isCurrentUser
+                                ? 'You'
+                                : entry.alias?.trim() || 'Anonymous reader'}
+                            </ThemedText>
+                          ))}
+                        </View>
+                      );
+                    })
+                  )}
+                </View>
+              ) : null}
+              {pendingUpdate ? (
+                <ThemedText type="small" style={styles.centered}>
+                  Changes are unavailable until this update is synced or cancelled.
+                </ThemedText>
+              ) : null}
+              <View style={styles.recommendationOptions}>
+                {(['BOOK', 'MOVIE', 'BOTH'] as const).map((option) => {
+                  const disabled =
+                    pendingUpdate || (option !== 'BOOK' && !book.movieTitle && !book.tmdbId);
+                  return (
+                    <Pressable
+                      key={option}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Recommend ${option === 'BOTH' ? 'both book and movie' : option.toLowerCase()}`}
+                      accessibilityState={{
+                        disabled,
+                        selected: book.recommendation === option,
+                      }}
+                      disabled={disabled}
+                      onPress={() => {
+                        if (wallMode) {
+                          if (book.recommendation && candidate) {
+                            updateRecommendation(book.isbn13, option, guestAlias ?? undefined);
+                          } else if (candidate) {
+                            saveBook(candidate, option, guestAlias ?? undefined);
+                          }
+                        } else if (showRemove) {
+                          updateRecommendation(book.isbn13, option);
+                        } else if (candidate) {
+                          saveBook(candidate, option);
+                        }
+                        onRecommendationChange?.(option);
+                        onClose();
+                      }}
+                      style={({ pressed }) => [
+                        styles.recommendationOption,
+                        recommendationColor(option),
+                        book.recommendation === option && styles.recommendationOptionSelected,
+                        disabled && styles.disabledControl,
+                        pressed && styles.pressed,
+                      ]}>
+                      <LibraryIcon name="heart" color="#FFFFFF" />
+                      <ThemedText style={styles.recommendationOptionText}>
+                        {{ BOOK: 'Book', MOVIE: 'Movie', BOTH: 'Both' }[option]}
+                      </ThemedText>
+                    </Pressable>
+                  );
+                })}
+              </View>
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel={`Remove ${book.title} from library`}
+                accessibilityLabel="Clear recommendation"
                 accessibilityState={{ disabled: pendingUpdate }}
                 disabled={pendingUpdate}
-                onPress={() =>
-                  confirmLibraryBookRemoval(book, () => {
-                    removeBook(book.isbn13);
-                    onClose();
-                  })
-                }
+                onPress={() => {
+                  if (wallMode) {
+                    if (book.recommendation) updateRecommendation(book.isbn13, null);
+                  } else if (showRemove) {
+                    updateRecommendation(book.isbn13, null);
+                  }
+                  onRecommendationChange?.(null);
+                  onClose();
+                }}
                 style={[styles.dialogTextButton, pendingUpdate && styles.disabledControl]}>
-                <ThemedText style={styles.removeText}>Remove from library</ThemedText>
+                <ThemedText style={styles.dialogSecondaryText}>Clear recommendation</ThemedText>
               </Pressable>
-            ) : null}
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Close recommendation dialog"
-              onPress={onClose}
-              style={styles.dialogClose}>
-              <ThemedText style={styles.dialogSecondaryText}>×</ThemedText>
-            </Pressable>
+              {showRemove ? (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={`Remove ${book.title} from library`}
+                  accessibilityState={{ disabled: pendingUpdate }}
+                  disabled={pendingUpdate}
+                  onPress={() => setRemoveConfirmationOpen(true)}
+                  style={[styles.dialogTextButton, pendingUpdate && styles.disabledControl]}>
+                  <ThemedText style={styles.removeText}>Remove from library</ThemedText>
+                </Pressable>
+              ) : null}
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Close recommendation dialog"
+                onPress={onClose}
+                style={styles.dialogClose}>
+                <ThemedText style={styles.dialogSecondaryText}>×</ThemedText>
+              </Pressable>
+            </View>
+          </View>
+        ) : null}
+      </Modal>
+      <LibraryRemovalDialog
+        book={book}
+        onCancel={() => setRemoveConfirmationOpen(false)}
+        onConfirm={() => {
+          if (!book) return;
+          removeBook(book.isbn13);
+          setRemoveConfirmationOpen(false);
+          onClose();
+        }}
+        visible={Boolean(book && removeConfirmationOpen)}
+      />
+    </>
+  );
+}
+
+export function LibraryRemovalDialog({
+  book,
+  onCancel,
+  onConfirm,
+  visible,
+}: {
+  book?: Pick<LibraryBook, 'title'>;
+  onCancel: () => void;
+  onConfirm: () => void;
+  visible: boolean;
+}) {
+  return (
+    <Modal animationType="fade" onRequestClose={onCancel} transparent visible={visible}>
+      {book ? (
+        <View style={styles.recommendationBackdrop}>
+          <View accessibilityViewIsModal style={styles.wallShareDialog}>
+            <ThemedText type="subtitle" style={styles.recommendationTitle}>
+              Remove from library?
+            </ThemedText>
+            <ThemedText type="small" style={styles.wallShareText}>
+              Remove “{book.title}” from your shelf? You can add it again later.
+            </ThemedText>
+            <View style={styles.wallShareActions}>
+              <Pressable
+                accessibilityLabel="Cancel Library removal"
+                accessibilityRole="button"
+                onPress={onCancel}
+                style={({ pressed }) => [styles.wallShareCancel, pressed && styles.pressed]}>
+                <ThemedText type="smallBold">Cancel</ThemedText>
+              </Pressable>
+              <Pressable
+                accessibilityLabel="Confirm Library removal"
+                accessibilityRole="button"
+                onPress={onConfirm}
+                style={({ pressed }) => [styles.libraryRemoveConfirm, pressed && styles.pressed]}>
+                <ThemedText type="smallBold" style={styles.wallShareConfirmText}>
+                  Remove
+                </ThemedText>
+              </Pressable>
+            </View>
           </View>
         </View>
       ) : null}
     </Modal>
-  );
-}
-
-export function confirmLibraryBookRemoval(book: Pick<LibraryBook, 'title'>, onRemove: () => void) {
-  Alert.alert(
-    'Remove from library?',
-    `Remove “${book.title}” from your shelf? You can add it again later.`,
-    [
-      { text: 'Cancel', style: 'cancel' },
-      { text: 'Remove', style: 'destructive', onPress: onRemove },
-    ]
   );
 }
 

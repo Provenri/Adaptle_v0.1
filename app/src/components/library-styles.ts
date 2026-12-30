@@ -370,6 +370,14 @@ export const styles = StyleSheet.create({
     justifyContent: 'center',
     minHeight: 48,
   },
+  libraryRemoveConfirm: {
+    alignItems: 'center',
+    backgroundColor: '#A84732',
+    borderRadius: 999,
+    flex: 1,
+    justifyContent: 'center',
+    minHeight: 48,
+  },
   wallShareConfirmText: { color: '#FFFFFF' },
   recommendationTitle: {
     color: '#17221D',
