@@ -372,27 +372,46 @@ function DailyGame({
               <View style={styles.headerLogoSlot}>
                 <OpenBookArchAppIcon size={48} />
               </View>
-              <ThemedText
-                accessibilityLabel={
-                  state.phase === 'bonus' || state.phase === 'bonus-reveal'
-                    ? 'Common Thread bonus round'
-                    : `Round ${state.roundIndex + 1} of 5, ${getRoundPotential(
-                        state.hintsUsed
-                      )} points available`
-                }
-                numberOfLines={1}
-                style={styles.headerTitle}
-                type="subtitle">
-                {practiceMode
-                  ? state.phase === 'bonus' || state.phase === 'bonus-reveal'
-                    ? 'Practice · Common Thread'
-                    : `Practice · Round ${state.roundIndex + 1} of 5`
-                  : state.phase === 'bonus' || state.phase === 'bonus-reveal'
+              {practiceMode ? (
+                <View
+                  accessibilityLabel={
+                    state.phase === 'bonus' || state.phase === 'bonus-reveal'
+                      ? 'Practice, Common Thread bonus round'
+                      : `Practice, Round ${state.roundIndex + 1} of 5, ${getRoundPotential(
+                          state.hintsUsed
+                        )} points available`
+                  }
+                  style={styles.headerCopy}>
+                  <ThemedText numberOfLines={1} style={styles.headerTitle} type="subtitle">
+                    Practice
+                  </ThemedText>
+                  <ThemedText numberOfLines={1} style={styles.headerSubtitle}>
+                    {state.phase === 'bonus' || state.phase === 'bonus-reveal'
+                      ? 'Common Thread'
+                      : state.phase === 'complete'
+                        ? 'Complete'
+                        : `Round ${state.roundIndex + 1} of 5`}
+                  </ThemedText>
+                </View>
+              ) : (
+                <ThemedText
+                  accessibilityLabel={
+                    state.phase === 'bonus' || state.phase === 'bonus-reveal'
+                      ? 'Common Thread bonus round'
+                      : `Round ${state.roundIndex + 1} of 5, ${getRoundPotential(
+                          state.hintsUsed
+                        )} points available`
+                  }
+                  numberOfLines={1}
+                  style={styles.headerTitle}
+                  type="subtitle">
+                  {state.phase === 'bonus' || state.phase === 'bonus-reveal'
                     ? 'Common Thread'
                     : state.phase === 'complete'
                       ? 'Daily complete'
                       : `Round ${state.roundIndex + 1} of 5`}
-              </ThemedText>
+                </ThemedText>
+              )}
             </View>
             <View style={styles.headingAction}>
               {practiceMode ? (
@@ -1018,13 +1037,25 @@ const styles = StyleSheet.create({
   brandRow: {
     alignItems: 'center',
     flexDirection: 'row',
+    flexShrink: 1,
     gap: Spacing.two,
+    minWidth: 0,
+  },
+  headerCopy: {
+    flexShrink: 1,
+    minWidth: 0,
   },
   headerTitle: {
     color: '#143326',
     fontSize: 24,
     fontWeight: 800,
     lineHeight: 32,
+  },
+  headerSubtitle: {
+    color: '#60646C',
+    fontSize: 14,
+    fontWeight: '700',
+    lineHeight: 18,
   },
   headerLogoSlot: {
     alignItems: 'center',

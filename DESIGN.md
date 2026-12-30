@@ -140,6 +140,7 @@ components:
 - Default tile colors are `#143326` for the background and `#F5F2EB` for the glyph.
 - Align Play and Library headers to the same three-part geometry: logo at the content's left edge, title after the 56px logo and 8px gap, and action centered in a 56px slot at the right edge.
 - Use compact 24px/32px semibold, single-line titles for `Round <n> of 5`, `Common Thread`, `Library`, `Profile`, and `Daily complete`.
+- Practice game headers use `Practice` as the 24px title with `Round <n> of 5`, `Common Thread`, or `Complete` as a 14px secondary line. The title block shrinks while the 56px Close action remains fixed.
 - Keep Play's streak control and the Library and Wall header actions horizontally aligned with the title.
 - Wall and Library end their header action row with the same 44px `?` page-help button. Profile uses that button as its sole right-side header action.
 - The Play welcome card places the same 44px `?` page-help button in its top-right corner. Page help is stationary; it must not float or obstruct header controls.

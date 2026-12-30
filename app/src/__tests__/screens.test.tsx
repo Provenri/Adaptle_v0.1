@@ -422,7 +422,8 @@ describe('tab screens', () => {
     const scoresBefore = localStorage.get('daily-scores-v1');
 
     await fireEvent.press(screen.getAllByRole('button', { name: /Play .* as practice/ })[0]);
-    expect(screen.getByText('Practice · Round 1 of 5')).toBeTruthy();
+    expect(screen.getByText('Practice')).toBeTruthy();
+    expect(screen.getByText('Round 1 of 5')).toBeTruthy();
     for (let round = 0; round < 5; round += 1) {
       await fireEvent.press(screen.getAllByLabelText(/Answer A:/)[0]);
       if (round < 4) {
