@@ -197,6 +197,12 @@ jest.mock('@/lib/supabase', () => ({
   cancelLibraryReplacement: jest.fn(async () => false),
   cancelLibraryAdaptationUpdate: jest.fn(async () => false),
   fetchUserLibrary: jest.fn(async () => []),
+  shareWallPair: jest.fn(async () => ({
+    shareId: 'share-1',
+    sharedAt: '2026-12-30T11:00:00.000Z',
+    sharedAlias: 'Atticus 550',
+    alreadyShared: false,
+  })),
   restoreLibraryBookForPractice: jest.fn(async () => undefined),
   resolvePracticeAdaptation: jest.fn(async () => null),
   fetchTmdbProviders: async () => ({
@@ -632,6 +638,47 @@ describe('tab screens', () => {
       })
     );
     await fireEvent.press(screen.getByRole('button', { name: 'Clear recommendation' }));
+  });
+
+  it('uses an explicit confirmation dialog before sharing a Library pair to the Wall', async () => {
+    const original = createLibraryStorage().read();
+    createLibraryStorage().write([
+      {
+        ...removeLegacyBookStatus(original[0]),
+        publicationYear: 1968,
+        bookCoverUrl: 'https://example.invalid/androids.webp',
+        director: 'Ridley Scott',
+        storyPremise: 'A weary hunter pursues engineered fugitives.',
+      },
+    ]);
+    try {
+      const screen = await renderScreen(<LibraryScreen />);
+
+      await fireEvent.press(
+        screen.getByRole('button', {
+          name: /More actions for Do Androids Dream of Electric Sheep/,
+        })
+      );
+      await fireEvent.press(
+        screen.getByRole('button', {
+          name: 'Share Do Androids Dream of Electric Sheep? to Wall',
+        })
+      );
+
+      expect(await screen.findByText('Share to the Wall?')).toBeTruthy();
+      expect(supabaseModule.shareWallPair).not.toHaveBeenCalled();
+
+      await fireEvent.press(screen.getByRole('button', { name: 'Confirm share to Wall' }));
+
+      await waitFor(() =>
+        expect(supabaseModule.shareWallPair).toHaveBeenCalledWith(
+          '9780345404473',
+          'Atticus 550'
+        )
+      );
+    } finally {
+      createLibraryStorage().write(original);
+    }
   });
 
   it.each(['grid', 'list'])(

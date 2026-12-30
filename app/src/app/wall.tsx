@@ -4,6 +4,7 @@ import {
   ActivityIndicator,
   FlatList,
   Modal,
+  Platform,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -56,16 +57,28 @@ import { trackAppEvent } from '@/lib/analytics';
 
 export default function WallScreen() {
   const feedQuery = useWallFeed();
+  const { refetch, refreshNow } = feedQuery;
   const feed = feedQuery.data;
   const [pullRefreshing, setPullRefreshing] = useState(false);
   const [pullRefreshError, setPullRefreshError] = useState<string | null>(null);
   const { books, pendingUpdateIsbns } = useLibraryData();
   const { addBook, confirmation } = useLibraryAdd();
+  const refreshWall = useCallback(async () => {
+    setPullRefreshing(true);
+    setPullRefreshError(null);
+    try {
+      await refreshNow();
+    } catch (error) {
+      setPullRefreshError(error instanceof Error ? error.message : 'The Wall could not refresh.');
+    } finally {
+      setPullRefreshing(false);
+    }
+  }, [refreshNow]);
   const refreshRecommendations = useCallback(() => {
-    void feedQuery.refetch();
-    setTimeout(() => void feedQuery.refetch(), 800);
-    setTimeout(() => void feedQuery.refetch(), 2500);
-  }, [feedQuery.refetch]);
+    void refetch();
+    setTimeout(() => void refetch(), 800);
+    setTimeout(() => void refetch(), 2500);
+  }, [refetch]);
   const library = useMemo<WallLibrary>(
     () => ({
       books,
@@ -98,18 +111,7 @@ export default function WallScreen() {
           refreshControl={
             <RefreshControl
               colors={['#163C32']}
-              onRefresh={() => {
-                setPullRefreshing(true);
-                setPullRefreshError(null);
-                void feedQuery
-                  .refreshNow()
-                  .catch((error) =>
-                    setPullRefreshError(
-                      error instanceof Error ? error.message : 'The Wall could not refresh.'
-                    )
-                  )
-                  .finally(() => setPullRefreshing(false));
-              }}
+              onRefresh={() => void refreshWall()}
               refreshing={pullRefreshing}
               tintColor="#163C32"
             />
@@ -152,6 +154,23 @@ export default function WallScreen() {
                 the Wall. Tap a card to flip the artwork. Long-press to enlarge. Search the
                 catalogue for book-movie pairs.
               </ThemedText>
+              {Platform.OS === 'web' ? (
+                <Pressable
+                  accessibilityLabel="Refresh Wall"
+                  accessibilityRole="button"
+                  disabled={pullRefreshing}
+                  onPress={() => void refreshWall()}
+                  style={({ pressed }) => [
+                    styles.webRefreshButton,
+                    pullRefreshing && styles.disabledControl,
+                    pressed && styles.pressed,
+                  ]}>
+                  {pullRefreshing ? <ActivityIndicator color="#163C32" size="small" /> : null}
+                  <ThemedText type="smallBold" style={styles.webRefreshText}>
+                    {pullRefreshing ? 'Refreshing…' : 'Refresh Wall'}
+                  </ThemedText>
+                </Pressable>
+              ) : null}
               {searchOpen ? (
                 <View style={libraryStyles.shelfSearchRow}>
                   <TextInput
@@ -382,6 +401,10 @@ export const WallCard = memo(function WallCard({
   const [recommendationDetails, setRecommendationDetails] = useState<
     WallRecommendationDetail[]
   >([]);
+  const [recommendationDetailsLoading, setRecommendationDetailsLoading] = useState(false);
+  const [recommendationDetailsError, setRecommendationDetailsError] = useState<string | null>(
+    null
+  );
   const [guestAlias, setGuestAlias] = useState<string | null>(null);
   useEffect(() => {
     if (optimisticRecommendationCount.current !== null) {
@@ -425,6 +448,10 @@ export const WallCard = memo(function WallCard({
         if (!active) return;
         setRecommendationDetails([]);
         setGuestAlias(null);
+        setRecommendationDetailsError('Recommendations could not be loaded. Please try again.');
+      })
+      .finally(() => {
+        if (active) setRecommendationDetailsLoading(false);
       });
     return () => {
       active = false;
@@ -534,6 +561,9 @@ export const WallCard = memo(function WallCard({
           label="Recommendations"
           recommendation={recommendation}
           onPress={() => {
+            setRecommendationDetails([]);
+            setRecommendationDetailsError(null);
+            setRecommendationDetailsLoading(true);
             setOpenPanel('recommendation');
           }}
         />
@@ -588,6 +618,8 @@ export const WallCard = memo(function WallCard({
           book={{ ...pair.book, recommendation }}
           candidate={wallWorkToCandidate(pair.book)}
           recommendationDetails={recommendationDetails}
+          recommendationDetailsError={recommendationDetailsError}
+          recommendationDetailsLoading={recommendationDetailsLoading}
           guestAlias={guestAlias}
           showRemove={false}
           wallMode
@@ -974,6 +1006,21 @@ const styles = StyleSheet.create({
     width: '100%',
   },
   wallArtworkHelper: { marginBottom: Spacing.three, marginTop: 0 },
+  webRefreshButton: {
+    alignItems: 'center',
+    alignSelf: 'center',
+    borderColor: '#D9DFDB',
+    borderRadius: 999,
+    borderWidth: 1,
+    flexDirection: 'row',
+    gap: Spacing.two,
+    justifyContent: 'center',
+    marginBottom: Spacing.three,
+    minHeight: 44,
+    minWidth: 132,
+    paddingHorizontal: Spacing.three,
+  },
+  webRefreshText: { color: '#163C32' },
   brandRow: { alignItems: 'center', flexDirection: 'row', gap: Spacing.two },
   headerLogoSlot: {
     alignItems: 'center',
@@ -1137,5 +1184,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: Spacing.four,
   },
   lightText: { color: '#FFFFFF' },
+  disabledControl: { opacity: 0.4 },
   pressed: { opacity: 0.68 },
 });

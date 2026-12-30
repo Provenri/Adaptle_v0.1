@@ -25,6 +25,7 @@ import {
 import type { ContactSubmission } from './contact';
 
 let client: SupabaseClient | null = null;
+let verifiedSessionToken: string | null = null;
 const PAGE_SIZE = 500;
 
 export async function collectPages<T>(
@@ -58,11 +59,22 @@ export function getSupabaseClient(): SupabaseClient | null {
   return client;
 }
 
-export async function initializeAnonymousSession(): Promise<void> {
+function isDeletedAnonymousSessionError(error: unknown): boolean {
+  return (
+    typeof error === 'object' &&
+    error !== null &&
+    'status' in error &&
+    error.status === 403 &&
+    'code' in error &&
+    error.code === 'user_not_found'
+  );
+}
+
+export async function initializeAnonymousSession(): Promise<boolean> {
   const supabase = getSupabaseClient();
   if (!supabase) {
     console.warn('Supabase is not configured; the app will continue using local data.');
-    return;
+    return false;
   }
 
   const {
@@ -70,10 +82,29 @@ export async function initializeAnonymousSession(): Promise<void> {
     error: sessionError,
   } = await supabase.auth.getSession();
   if (sessionError) throw sessionError;
-  if (session) return;
+  if (session) {
+    if (verifiedSessionToken === session.access_token) return false;
+    const { data, error: userError } = await supabase.auth.getUser();
+    if (!userError && data.user) {
+      verifiedSessionToken = session.access_token;
+      return false;
+    }
+    if (!isDeletedAnonymousSessionError(userError)) {
+      throw userError ?? new Error('The anonymous session has no authenticated user.');
+    }
+    const { error: signOutError } = await supabase.auth.signOut({ scope: 'local' });
+    if (signOutError) throw signOutError;
+    verifiedSessionToken = null;
+    const { data: signInData, error: signInError } = await supabase.auth.signInAnonymously();
+    if (signInError) throw signInError;
+    verifiedSessionToken = signInData.session?.access_token ?? null;
+    return true;
+  }
 
-  const { error: signInError } = await supabase.auth.signInAnonymously();
+  const { data, error: signInError } = await supabase.auth.signInAnonymously();
   if (signInError) throw signInError;
+  verifiedSessionToken = data.session?.access_token ?? null;
+  return false;
 }
 
 export async function syncOfflineMutation(

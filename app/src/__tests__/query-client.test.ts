@@ -1,7 +1,13 @@
 import { QueryObserver } from '@tanstack/react-query';
 
 import { localStorage } from '@/lib/local-storage';
-import { persistQueryCacheOnChange, queryClient } from '@/lib/query-client';
+import {
+  persistQueryCacheOnChange,
+  queryClient,
+  updateCachedWallRecommendationCount,
+  wallFeedKey,
+} from '@/lib/query-client';
+import type { WallFeed } from '@/data/wall-data';
 
 jest.mock('react-native-mmkv', () => ({
   createMMKV: () => {
@@ -45,7 +51,7 @@ it('persists changed query data without rewriting the cache for observer or fetc
     resolveFetch(['updated partner']);
     await fetching;
     expect(write).toHaveBeenCalledTimes(1);
-    expect(localStorage.get<{ queries: { state: { data: unknown } }[] }>('query-cache-v2')).toEqual(
+    expect(localStorage.get<{ queries: { state: { data: unknown } }[] }>('query-cache-v3')).toEqual(
       expect.objectContaining({
         queries: [
           expect.objectContaining({
@@ -60,7 +66,7 @@ it('persists changed query data without rewriting the cache for observer or fetc
     expect(write).not.toHaveBeenCalled();
     queryClient.removeQueries({ queryKey: key });
     expect(write).toHaveBeenCalledTimes(1);
-    expect(localStorage.get<{ queries: unknown[] }>('query-cache-v2')?.queries).toEqual([]);
+    expect(localStorage.get<{ queries: unknown[] }>('query-cache-v3')?.queries).toEqual([]);
   } finally {
     stopObserving?.();
     observer.destroy();
@@ -68,4 +74,40 @@ it('persists changed query data without rewriting the cache for observer or fetc
     queryClient.clear();
     write.mockRestore();
   }
+});
+
+it('updates a matching Wall recommendation count immediately without changing its type', () => {
+  const feed: WallFeed = {
+    slotStart: '2026-12-30T11:00:00.000Z',
+    serverTime: '2026-12-30T11:00:00.000Z',
+    pairs: [
+      {
+        id: 'wall:9780000000001',
+        source: 'ADAPTLE',
+        sharedByAliases: [],
+        book: {
+          isbn13: '9780000000001',
+          title: 'The Book',
+          author: 'The Author',
+          genre: null,
+          coverTheme: 'literary_terracotta',
+        },
+        latestSnippetAt: '2026-12-30T11:00:00.000Z',
+        snippets: [],
+        hasMoreSnippets: false,
+        recommendationCount: 2,
+      },
+    ],
+  };
+  queryClient.setQueryData(wallFeedKey, feed);
+
+  updateCachedWallRecommendationCount(queryClient, '9780000000001', null, 'BOOK');
+  expect(queryClient.getQueryData<WallFeed>(wallFeedKey)?.pairs[0]?.recommendationCount).toBe(3);
+
+  updateCachedWallRecommendationCount(queryClient, '9780000000001', 'BOOK', 'MOVIE');
+  expect(queryClient.getQueryData<WallFeed>(wallFeedKey)?.pairs[0]?.recommendationCount).toBe(3);
+
+  updateCachedWallRecommendationCount(queryClient, '9780000000001', 'MOVIE', null);
+  expect(queryClient.getQueryData<WallFeed>(wallFeedKey)?.pairs[0]?.recommendationCount).toBe(2);
+  queryClient.clear();
 });

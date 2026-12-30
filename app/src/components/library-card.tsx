@@ -55,6 +55,8 @@ export function RecommendationDialog({
   showRemove = true,
   wallMode = false,
   recommendationDetails = [],
+  recommendationDetailsLoading = false,
+  recommendationDetailsError,
   guestAlias,
   onRecommendationChange,
 }: {
@@ -64,6 +66,8 @@ export function RecommendationDialog({
   showRemove?: boolean;
   wallMode?: boolean;
   recommendationDetails?: WallRecommendationDetail[];
+  recommendationDetailsLoading?: boolean;
+  recommendationDetailsError?: string | null;
   guestAlias?: string | null;
   onRecommendationChange?: (recommendation: Recommendation | null) => void;
 }) {
@@ -77,29 +81,44 @@ export function RecommendationDialog({
             <ThemedText style={styles.recommendationTitle}>Which would you recommend?</ThemedText>
             {wallMode ? (
               <View style={styles.recommendationSummary}>
-                {(['BOOK', 'MOVIE', 'BOTH'] as const).map((option) => {
-                  const entries = recommendationDetails.filter(
-                    (detail) => detail.recommendation === option
-                  );
-                  if (!entries.length) return null;
-                  return (
-                    <View key={option} style={styles.recommendationGroup}>
-                      <ThemedText type="smallBold" style={styles.recommendationGroupTitle}>
-                        {{ BOOK: 'Book', MOVIE: 'Movie', BOTH: 'Both' }[option]} · {entries.length}
-                      </ThemedText>
-                      {entries.map((entry, index) => (
-                        <ThemedText
-                          key={`${option}-${entry.alias ?? 'guest'}-${index}`}
-                          type="small"
-                          style={styles.recommendationAlias}>
-                          {entry.isCurrentUser
-                            ? 'You'
-                            : entry.alias?.trim() || 'Anonymous reader'}
+                {recommendationDetailsLoading ? (
+                  <ThemedText type="small" style={styles.centered}>
+                    Loading recommendations…
+                  </ThemedText>
+                ) : recommendationDetailsError ? (
+                  <ThemedText accessibilityRole="alert" type="small" style={styles.centered}>
+                    {recommendationDetailsError}
+                  </ThemedText>
+                ) : recommendationDetails.length === 0 ? (
+                  <ThemedText type="small" style={styles.centered}>
+                    No recommendations yet.
+                  </ThemedText>
+                ) : (
+                  (['BOOK', 'MOVIE', 'BOTH'] as const).map((option) => {
+                    const entries = recommendationDetails.filter(
+                      (detail) => detail.recommendation === option
+                    );
+                    if (!entries.length) return null;
+                    return (
+                      <View key={option} style={styles.recommendationGroup}>
+                        <ThemedText type="smallBold" style={styles.recommendationGroupTitle}>
+                          {{ BOOK: 'Book', MOVIE: 'Movie', BOTH: 'Both' }[option]} ·{' '}
+                          {entries.length}
                         </ThemedText>
-                      ))}
-                    </View>
-                  );
-                })}
+                        {entries.map((entry, index) => (
+                          <ThemedText
+                            key={`${option}-${entry.alias ?? 'guest'}-${index}`}
+                            type="small"
+                            style={styles.recommendationAlias}>
+                            {entry.isCurrentUser
+                              ? 'You'
+                              : entry.alias?.trim() || 'Anonymous reader'}
+                          </ThemedText>
+                        ))}
+                      </View>
+                    );
+                  })
+                )}
               </View>
             ) : null}
             {pendingUpdate ? (

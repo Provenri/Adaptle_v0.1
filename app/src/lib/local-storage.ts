@@ -55,6 +55,27 @@ export function removeLegacyReactions(): void {
   }
 }
 
+export function resetLocalUserState(): void {
+  for (const key of storage.getAllKeys()) {
+    if (
+      key === 'library-v1' ||
+      key === 'library-index-v2' ||
+      key.startsWith('library-book-v2:') ||
+      key === 'daily-scores-v1' ||
+      key === 'practice-scores-v1' ||
+      key === 'offline-mutations' ||
+      key.startsWith('query-cache-') ||
+      key === 'guest-alias-v1' ||
+      key === 'analytics-session-v1' ||
+      key === 'analytics-event-queue-v1' ||
+      key.startsWith('daily-reaction-') ||
+      key.startsWith('practice-reaction-')
+    ) {
+      storage.remove(key);
+    }
+  }
+}
+
 export const mmkvSupabaseStorage = {
   getItem(key: string) {
     return Promise.resolve(storage.getString(key) ?? null);

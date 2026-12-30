@@ -2,6 +2,7 @@ import {
   fetchPopularBooks,
   fetchWallFeed,
   fetchUserLibrary,
+  initializeAnonymousSession,
   restoreLibraryBookForPractice,
   searchBookCatalog,
   syncOfflineMutation,
@@ -23,6 +24,8 @@ const mockSelect = jest.fn();
 const mockFrom = jest.fn();
 const mockGetSession = jest.fn();
 const mockGetUser = jest.fn();
+const mockSignOut = jest.fn();
+const mockSignInAnonymously = jest.fn();
 const mockRpc = jest.fn();
 const mockInvoke = jest.fn();
 
@@ -32,7 +35,12 @@ jest.mock('@supabase/supabase-js', () => ({
     from: mockFrom,
     rpc: mockRpc,
     functions: { invoke: mockInvoke },
-    auth: { getSession: mockGetSession, getUser: mockGetUser },
+    auth: {
+      getSession: mockGetSession,
+      getUser: mockGetUser,
+      signOut: mockSignOut,
+      signInAnonymously: mockSignInAnonymously,
+    },
   }),
 }));
 
@@ -54,6 +62,11 @@ beforeEach(() => {
   mockRpc.mockReset();
   mockGetSession.mockResolvedValue({ data: { session: {} }, error: null });
   mockGetUser.mockResolvedValue({ data: { user: { id: 'user-1' } }, error: null });
+  mockSignOut.mockResolvedValue({ error: null });
+  mockSignInAnonymously.mockResolvedValue({
+    data: { session: { access_token: 'fresh-token' } },
+    error: null,
+  });
   mockUpsert.mockResolvedValue({ error: null });
   mockDelete.mockReturnValue({ eq: mockDeleteEq });
   mockDeleteEq.mockReturnValue({ eq: mockDeleteEqSecond });
@@ -67,6 +80,21 @@ beforeEach(() => {
       ? { upsert: mockUpsert, delete: mockDelete }
       : { select: mockSelect }
   );
+});
+
+it('recovers a cached session after its production anonymous user was deleted', async () => {
+  mockGetSession.mockResolvedValueOnce({
+    data: { session: { access_token: 'deleted-user-token' } },
+    error: null,
+  });
+  mockGetUser.mockResolvedValueOnce({
+    data: { user: null },
+    error: { status: 403, code: 'user_not_found' },
+  });
+
+  await expect(initializeAnonymousSession()).resolves.toBe(true);
+  expect(mockSignOut).toHaveBeenCalledWith({ scope: 'local' });
+  expect(mockSignInAnonymously).toHaveBeenCalledTimes(1);
 });
 
 it('restores a locally saved book without overwriting an existing shelf entry', async () => {

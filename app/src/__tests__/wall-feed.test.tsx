@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render as baseRender, within } from '@testing-library/react-native';
 import type { ReactElement } from 'react';
-import { StyleSheet } from 'react-native';
+import { Platform, StyleSheet } from 'react-native';
 import * as Haptics from 'expo-haptics';
 import * as supabaseModule from '@/lib/supabase';
 
@@ -199,6 +199,31 @@ it('shows recommendation alias groups in the Wall heart modal', async () => {
 
   expect(await screen.findByText('Book · 1')).toBeTruthy();
   expect(screen.getByText('Jane 123')).toBeTruthy();
+});
+
+it('shows recommendation loading state until the alias request completes', async () => {
+  let resolveDetails!: (
+    value: { recommendation: 'BOOK'; alias: string; isCurrentUser: boolean }[]
+  ) => void;
+  jest
+    .mocked(supabaseModule.fetchWallRecommendationDetails)
+    .mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveDetails = resolve;
+        })
+    );
+  const screen = await render(<WallCard pair={pair} />);
+
+  await fireEvent.press(screen.getByRole('button', { name: 'Recommendations, 0' }));
+  expect(screen.getByText('Loading recommendations…')).toBeTruthy();
+
+  await act(async () => {
+    resolveDetails([{ recommendation: 'BOOK', alias: 'Bennett 664', isCurrentUser: false }]);
+  });
+
+  expect(await screen.findByText('Bennett 664')).toBeTruthy();
+  expect(screen.queryByText('Loading recommendations…')).toBeNull();
 });
 
 it('clears and reapplies a saved Wall recommendation without stale count or heart state', async () => {
@@ -577,6 +602,26 @@ it('refetches the Wall when pulled to refresh', async () => {
     screen.getByTestId('wall-scroll-view').props.refreshControl.props.onRefresh();
   });
   expect(refreshNow).toHaveBeenCalledTimes(1);
+});
+
+it('offers an explicit Wall refresh control on web', async () => {
+  const originalPlatform = Platform.OS;
+  Object.defineProperty(Platform, 'OS', { configurable: true, value: 'web' });
+  const refreshNow = jest.fn().mockResolvedValue(undefined);
+  mockUseWallFeed.mockReturnValue({
+    data: { slotStart: pair.latestSnippetAt, serverTime: pair.latestSnippetAt, pairs: [pair] },
+    error: null,
+    isPending: false,
+    refetch: jest.fn(),
+    refreshNow,
+  });
+  try {
+    const screen = await render(<WallScreen />);
+    await fireEvent.press(screen.getByRole('button', { name: 'Refresh Wall' }));
+    expect(refreshNow).toHaveBeenCalledTimes(1);
+  } finally {
+    Object.defineProperty(Platform, 'OS', { configurable: true, value: originalPlatform });
+  }
 });
 
 it('shows only Search in the Wall header', async () => {

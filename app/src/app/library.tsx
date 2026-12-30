@@ -63,6 +63,12 @@ const LibraryContent = memo(
     const [searchOpen, setSearchOpen] = useState(false);
     const [viewMode, setViewMode] = useState<'list' | 'grid'>('grid');
     const [listActionsIsbn, setListActionsIsbn] = useState<string | null>(null);
+    const [wallShareRequest, setWallShareRequest] = useState<{
+      book: LibraryBook;
+      alias: string;
+    } | null>(null);
+    const [wallSharePending, setWallSharePending] = useState(false);
+    const [wallShareError, setWallShareError] = useState<string | null>(null);
     const [commonThread, setCommonThread] = useState<{
       book: LibraryBook;
       initialMode: CommonThreadMode;
@@ -76,35 +82,8 @@ const LibraryContent = memo(
           try {
             const identity = await getGuestIdentity();
             if (!identity) throw new Error('Guest profile is unavailable.');
-            Alert.alert(
-              'Share to the Wall?',
-              `Publish this book-and-movie pair to the public Wall as ${identity.alias}?`,
-              [
-                { text: 'Cancel', style: 'cancel' },
-                {
-                  text: 'Share',
-                  onPress: () => {
-                    void (async () => {
-                      try {
-                        const result = await shareWallPair(book.isbn13, identity.alias);
-                        await queryClient.invalidateQueries({ queryKey: wallFeedKey });
-                        Alert.alert(
-                          result.alreadyShared ? 'Already on the Wall' : 'Shared to the Wall',
-                          result.alreadyShared
-                            ? `You already shared this pair as ${result.sharedAlias}.`
-                            : `Your pair is now visible as ${result.sharedAlias}.`
-                        );
-                      } catch (error) {
-                        Alert.alert(
-                          'Unable to share',
-                          error instanceof Error ? error.message : 'Please try again.'
-                        );
-                      }
-                    })();
-                  },
-                },
-              ]
-            );
+            setWallShareError(null);
+            setWallShareRequest({ book, alias: identity.alias });
           } catch (error) {
             Alert.alert(
               'Unable to share',
@@ -113,8 +92,33 @@ const LibraryContent = memo(
           }
         })();
       },
-      [queryClient]
+      []
     );
+    const confirmWallShare = useCallback(async () => {
+      if (!wallShareRequest || wallSharePending) return;
+      setWallSharePending(true);
+      setWallShareError(null);
+      try {
+        const result = await shareWallPair(
+          wallShareRequest.book.isbn13,
+          wallShareRequest.alias
+        );
+        await queryClient.invalidateQueries({ queryKey: wallFeedKey });
+        setWallShareRequest(null);
+        Alert.alert(
+          result.alreadyShared ? 'Already on the Wall' : 'Shared to the Wall',
+          result.alreadyShared
+            ? `You already shared this pair as ${result.sharedAlias}.`
+            : `Your pair is now visible as ${result.sharedAlias}.`
+        );
+      } catch (error) {
+        setWallShareError(
+          error instanceof Error ? error.message : 'The pair could not be shared.'
+        );
+      } finally {
+        setWallSharePending(false);
+      }
+    }, [queryClient, wallSharePending, wallShareRequest]);
     const [practiceBook, setPracticeBook] = useState<{
       isbn13: string;
       title: string;
@@ -376,6 +380,20 @@ const LibraryContent = memo(
             onClose={() => setRecommendationIsbn(null)}
           />
 
+          <WallShareDialog
+            alias={wallShareRequest?.alias ?? null}
+            error={wallShareError}
+            onClose={() => {
+              if (wallSharePending) return;
+              setWallShareRequest(null);
+              setWallShareError(null);
+            }}
+            onConfirm={() => void confirmWallShare()}
+            pending={wallSharePending}
+            title={wallShareRequest?.book.title ?? null}
+            visible={wallShareRequest !== null}
+          />
+
           {commonThread ? (
             <CommonThreadDialog
               key={commonThread.book.isbn13}
@@ -416,6 +434,78 @@ const LibraryContent = memo(
   },
   (previous, next) => !next.active || previous.library === next.library
 );
+
+export function WallShareDialog({
+  alias,
+  error,
+  onClose,
+  onConfirm,
+  pending,
+  title,
+  visible,
+}: {
+  alias: string | null;
+  error: string | null;
+  onClose: () => void;
+  onConfirm: () => void;
+  pending: boolean;
+  title: string | null;
+  visible: boolean;
+}) {
+  return (
+    <Modal
+      animationType="fade"
+      onRequestClose={onClose}
+      transparent
+      visible={visible}>
+      <View style={styles.recommendationBackdrop}>
+        <View style={styles.wallShareDialog}>
+          <ThemedText style={styles.recommendationTitle} type="subtitle">
+            Share to the Wall?
+          </ThemedText>
+          <ThemedText style={styles.wallShareText} type="default">
+            Publish {title} to the public Wall as {alias}?
+          </ThemedText>
+          {error ? (
+            <ThemedText accessibilityLiveRegion="polite" style={styles.wallShareError}>
+              {error}
+            </ThemedText>
+          ) : null}
+          <View style={styles.wallShareActions}>
+            <Pressable
+              accessibilityLabel="Cancel Wall share"
+              accessibilityRole="button"
+              disabled={pending}
+              onPress={onClose}
+              style={({ pressed }) => [
+                styles.wallShareCancel,
+                pending && styles.disabledControl,
+                pressed && styles.pressed,
+              ]}>
+              <ThemedText style={styles.dialogSecondaryText} type="smallBold">
+                Cancel
+              </ThemedText>
+            </Pressable>
+            <Pressable
+              accessibilityLabel="Confirm share to Wall"
+              accessibilityRole="button"
+              disabled={pending}
+              onPress={onConfirm}
+              style={({ pressed }) => [
+                styles.wallShareConfirm,
+                pending && styles.disabledControl,
+                pressed && styles.pressed,
+              ]}>
+              <ThemedText style={styles.wallShareConfirmText} type="smallBold">
+                {pending ? 'Sharing…' : 'Share'}
+              </ThemedText>
+            </Pressable>
+          </View>
+        </View>
+      </View>
+    </Modal>
+  );
+}
 
 function ShelfFilterButton({
   count,

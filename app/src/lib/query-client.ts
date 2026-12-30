@@ -2,21 +2,47 @@ import { QueryClient, dehydrate, hydrate, type QueryCacheNotifyEvent } from '@ta
 
 import { localStorage } from './local-storage';
 import type { WallFeed } from '@/data/wall-data';
+import type { Recommendation } from '@/data/library-data';
 
-const QUERY_CACHE_KEY = 'query-cache-v2';
+const QUERY_CACHE_KEY = 'query-cache-v3';
 let persistTimer: ReturnType<typeof setTimeout> | null = null;
 const CACHEABLE_PREFIXES = [
   'daily-puzzle',
   'adaptation-practice',
-  'catalogue-search-v47',
+  'catalogue-search-v48',
   'book-common-threads',
-  'wall-feed-v1',
+  'wall-feed-v2',
 ] as const;
 
-export const wallFeedKey = ['wall-feed-v1'] as const;
+export const wallFeedKey = ['wall-feed-v2'] as const;
 
 export function cachedWallFeed(client: QueryClient): WallFeed | undefined {
   return client.getQueryData<WallFeed>(wallFeedKey);
+}
+
+export function updateCachedWallRecommendationCount(
+  client: QueryClient,
+  isbn13: string,
+  previousRecommendation: Recommendation | null | undefined,
+  nextRecommendation: Recommendation | null | undefined
+): void {
+  const hadRecommendation = Boolean(previousRecommendation);
+  const hasRecommendation = Boolean(nextRecommendation);
+  if (hadRecommendation === hasRecommendation) return;
+  const change = hasRecommendation ? 1 : -1;
+  client.setQueryData<WallFeed>(wallFeedKey, (feed) => {
+    if (!feed) return feed;
+    let changed = false;
+    const pairs = feed.pairs.map((pair) => {
+      if (pair.book.isbn13 !== isbn13) return pair;
+      changed = true;
+      return {
+        ...pair,
+        recommendationCount: Math.max(0, pair.recommendationCount + change),
+      };
+    });
+    return changed ? { ...feed, pairs } : feed;
+  });
 }
 
 function isCacheableKey(queryKey: readonly unknown[]): boolean {

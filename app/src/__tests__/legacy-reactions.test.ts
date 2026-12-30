@@ -42,6 +42,30 @@ it.each(['MMKV', 'SSR fallback'])('cleans only obsolete reactions in %s', (backe
   }
 });
 
+it('resets user content without removing app preferences or the Supabase session', () => {
+  jest.isolateModules(() => {
+    const { localStorage, resetLocalUserState } =
+      jest.requireActual<typeof import('@/lib/local-storage')>('@/lib/local-storage');
+    localStorage.set('library-index-v2', []);
+    localStorage.set('library-book-v2:9780000000001:0', { title: 'Old book' });
+    localStorage.set('daily-scores-v1', [1]);
+    localStorage.set('guest-alias-v1', 'Marple 495');
+    localStorage.set('query-cache-v2', { queries: [] });
+    localStorage.set('sb-test-auth-token', 'session');
+    localStorage.set('floating-user-guide-enabled-v1', false);
+
+    resetLocalUserState();
+
+    expect(localStorage.get('library-index-v2')).toBeNull();
+    expect(localStorage.get('library-book-v2:9780000000001:0')).toBeNull();
+    expect(localStorage.get('daily-scores-v1')).toBeNull();
+    expect(localStorage.get('guest-alias-v1')).toBeNull();
+    expect(localStorage.get('query-cache-v2')).toBeNull();
+    expect(localStorage.get('sb-test-auth-token')).toBe('session');
+    expect(localStorage.get('floating-user-guide-enabled-v1')).toBe(false);
+  });
+});
+
 it('surfaces storage enumeration failures without deleting other data', () => {
   const originalWindow = Object.getOwnPropertyDescriptor(globalThis, 'window');
   Object.defineProperty(globalThis, 'window', { configurable: true, value: {} });

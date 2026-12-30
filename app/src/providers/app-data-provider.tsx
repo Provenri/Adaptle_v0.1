@@ -30,8 +30,13 @@ import {
   removeOfflineMutation,
   type OfflineMutation,
 } from '@/lib/offline-queue';
-import { persistQueryCacheOnChange, queryClient, wallFeedKey } from '@/lib/query-client';
-import { localStorage, removeLegacyReactions } from '@/lib/local-storage';
+import {
+  persistQueryCacheOnChange,
+  queryClient,
+  updateCachedWallRecommendationCount,
+  wallFeedKey,
+} from '@/lib/query-client';
+import { localStorage, removeLegacyReactions, resetLocalUserState } from '@/lib/local-storage';
 import { createLibraryStorage } from '@/lib/library-storage';
 import {
   fetchDailyScores,
@@ -216,7 +221,16 @@ function LibraryProvider({ children }: { children: ReactNode }) {
       const refresh = refreshRequested;
       refreshRequested = false;
       try {
-        await initializeAnonymousSession();
+        const recoveredDeletedSession = await initializeAnonymousSession();
+        if (recoveredDeletedSession) {
+          resetLocalUserState();
+          queryClient.clear();
+          localDataHydratedRef.current = true;
+          commitBooks(() => []);
+          setScores([]);
+          setPracticeScores([]);
+          refreshPendingUpdates();
+        }
         const pending = getOfflineMutations();
         const attempted: OfflineMutation[] = [];
         let snapshot: { books: LibraryBook[]; revision: number } | undefined;
@@ -511,6 +525,12 @@ function LibraryProvider({ children }: { children: ReactNode }) {
         const nextRecommendation =
           recommendation === undefined && wasRemoved ? null : recommendation;
         commitBooks((current) => upsertBookAtFront(current, candidate, nextRecommendation));
+        updateCachedWallRecommendationCount(
+          queryClient,
+          candidate.isbn13,
+          books.find((item) => item.isbn13 === candidate.isbn13)?.recommendation,
+          nextRecommendation
+        );
         trackAppEvent('library_book_saved', {
           action: 'save',
           isbn13: candidate.isbn13,
@@ -547,6 +567,12 @@ function LibraryProvider({ children }: { children: ReactNode }) {
         if (!book) return;
         commitBooks((current) =>
           current.map((item) => (item.isbn13 === isbn13 ? { ...item, recommendation } : item))
+        );
+        updateCachedWallRecommendationCount(
+          queryClient,
+          isbn13,
+          book.recommendation,
+          recommendation
         );
         trackAppEvent(
           recommendation === null ? 'recommendation_cleared' : 'recommendation_set',

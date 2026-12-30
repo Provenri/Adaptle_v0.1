@@ -4,6 +4,7 @@ import { useEffect } from 'react';
 import { AppState, Text } from 'react-native';
 
 import type { BookCandidate, LibraryBook } from '@/data/library-data';
+import type { WallFeed } from '@/data/wall-data';
 import { createLibraryStorage } from '@/lib/library-storage';
 import { localStorage } from '@/lib/local-storage';
 import {
@@ -12,7 +13,7 @@ import {
   getOfflineMutations,
   PermanentMutationError,
 } from '@/lib/offline-queue';
-import { queryClient } from '@/lib/query-client';
+import { queryClient, wallFeedKey } from '@/lib/query-client';
 import * as supabase from '@/lib/supabase';
 import { AppDataProvider, useLibraryData } from '@/providers/app-data-provider';
 
@@ -150,7 +151,7 @@ beforeEach(() => {
   jest.spyOn(queryClient, 'prefetchQuery').mockResolvedValue(undefined);
   jest.spyOn(client.auth, 'getUser').mockResolvedValue(authenticated);
   jest.mocked(supabase.getSupabaseClient).mockReturnValue(client);
-  jest.mocked(supabase.initializeAnonymousSession).mockResolvedValue(undefined);
+  jest.mocked(supabase.initializeAnonymousSession).mockResolvedValue(false);
   jest.mocked(supabase.syncOfflineMutation).mockResolvedValue(undefined);
   jest.mocked(supabase.fetchDailyScores).mockResolvedValue([]);
   jest.mocked(supabase.fetchPracticeScores).mockResolvedValue([]);
@@ -171,6 +172,31 @@ afterEach(async () => {
 });
 
 describe('canonical Library sync snapshots', () => {
+  it('updates a matching Wall count immediately when a Library recommendation is cleared', async () => {
+    await mount();
+    queryClient.setQueryData<WallFeed>(wallFeedKey, {
+      slotStart: '2026-12-30T11:00:00.000Z',
+      serverTime: '2026-12-30T11:00:00.000Z',
+      pairs: [
+        {
+          id: 'wall:9780000000001',
+          source: 'ADAPTLE',
+          sharedByAliases: [],
+          book: first,
+          latestSnippetAt: '2026-12-30T11:00:00.000Z',
+          snippets: [],
+          hasMoreSnippets: false,
+          recommendationCount: 3,
+        },
+      ],
+    });
+
+    await act(() => library.updateRecommendation(first.isbn13, null));
+
+    expect(queryClient.getQueryData<WallFeed>(wallFeedKey)?.pairs[0]?.recommendationCount).toBe(2);
+    expect(library.books.find((book) => book.isbn13 === first.isbn13)?.recommendation).toBeNull();
+  });
+
   it.each(['replacement', 'adaptation'])(
     'reuses the validated %s snapshot instead of downloading it again',
     async (kind) => {

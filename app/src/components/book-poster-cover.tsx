@@ -7,9 +7,24 @@ import Svg, { Path } from 'react-native-svg';
 
 import { ThemedText } from './themed-text';
 
+function refreshedCoverUrl(url: string): string {
+  try {
+    const parsed = new URL(url);
+    if (parsed.hostname.endsWith('.supabase.co')) {
+      parsed.searchParams.set('adaptle-cover-cache', 'v2');
+    }
+    return parsed.toString();
+  } catch {
+    return url;
+  }
+}
+
 function lowResolutionCoverUrl(url: string): string {
   try {
     const parsed = new URL(url);
+    if (parsed.hostname.endsWith('.supabase.co')) {
+      parsed.searchParams.set('adaptle-cover-cache', 'v2');
+    }
     if (parsed.hostname === 'books.google.com' || parsed.hostname.endsWith('.googleusercontent.com')) {
       parsed.searchParams.set('zoom', '0');
       return parsed.toString();
@@ -112,7 +127,7 @@ export function BookPosterCover({
     ? 'Screen poster unavailable'
     : 'No screen adaptation available';
   const bannerUri = showBookCover
-    ? bookCoverUrl!
+    ? refreshedCoverUrl(bookCoverUrl!)
     : `https://image.tmdb.org/t/p/w342${moviePosterPath}`;
   const backdropUri =
     !showBookCover && moviePosterPath
@@ -242,7 +257,7 @@ export function BookPosterCover({
                   setBookCoverFailed(true);
                   setInternalBookCover(false);
                 }}
-                source={{ uri: bookCoverUrl! }}
+                source={{ uri: refreshedCoverUrl(bookCoverUrl!) }}
                 style={[styles.image, actionBandAttached && styles.imageActionBandAttached]}
               />
             </Animated.View>
