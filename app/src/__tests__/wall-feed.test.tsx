@@ -628,7 +628,21 @@ it('offers an explicit Wall refresh control on web', async () => {
   });
   try {
     const screen = await render(<WallScreen />);
-    await fireEvent.press(screen.getByRole('button', { name: 'Refresh Wall' }));
+    const header = screen.getByTestId('wall-header-actions');
+    const headerButtons = within(header).getAllByRole('button');
+    expect(headerButtons.map((button) => button.props.accessibilityLabel)).toEqual([
+      'Refresh Wall',
+      'Search adaptations',
+      'Open help for Wall',
+    ]);
+    expect(StyleSheet.flatten(screen.getByTestId('wall-refresh-circle').props.style)).toMatchObject(
+      {
+        height: 30,
+        width: 30,
+      }
+    );
+
+    await fireEvent.press(headerButtons[0]);
     expect(refreshNow).toHaveBeenCalledTimes(1);
   } finally {
     Object.defineProperty(Platform, 'OS', { configurable: true, value: originalPlatform });

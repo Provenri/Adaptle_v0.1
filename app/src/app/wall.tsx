@@ -135,7 +135,31 @@ export default function WallScreen() {
                     Wall
                   </ThemedText>
                 </View>
-                <View style={styles.headerActions}>
+                <View style={styles.headerActions} testID="wall-header-actions">
+                  {Platform.OS === 'web' ? (
+                    <Pressable
+                      accessibilityLabel="Refresh Wall"
+                      accessibilityRole="button"
+                      accessibilityState={{
+                        busy: pullRefreshing,
+                        disabled: pullRefreshing,
+                      }}
+                      disabled={pullRefreshing}
+                      onPress={() => void refreshWall()}
+                      style={({ pressed }) => [
+                        styles.headerAction,
+                        pullRefreshing && styles.disabledControl,
+                        pressed && styles.pressed,
+                      ]}>
+                      <View style={styles.webRefreshCircle} testID="wall-refresh-circle">
+                        {pullRefreshing ? (
+                          <ActivityIndicator color="#163C32" size="small" />
+                        ) : (
+                          <RefreshIcon color="#163C32" size={20} />
+                        )}
+                      </View>
+                    </Pressable>
+                  ) : null}
                   <Pressable
                     accessibilityLabel={
                       searchOpen ? 'Close search adaptations' : 'Search adaptations'
@@ -150,23 +174,6 @@ export default function WallScreen() {
                 </View>
               </View>
 
-              {Platform.OS === 'web' ? (
-                <Pressable
-                  accessibilityLabel="Refresh Wall"
-                  accessibilityRole="button"
-                  disabled={pullRefreshing}
-                  onPress={() => void refreshWall()}
-                  style={({ pressed }) => [
-                    styles.webRefreshButton,
-                    pullRefreshing && styles.disabledControl,
-                    pressed && styles.pressed,
-                  ]}>
-                  {pullRefreshing ? <ActivityIndicator color="#163C32" size="small" /> : null}
-                  <ThemedText type="smallBold" style={styles.webRefreshText}>
-                    {pullRefreshing ? 'Refreshing…' : 'Refresh Wall'}
-                  </ThemedText>
-                </Pressable>
-              ) : null}
               {searchOpen ? (
                 <View style={libraryStyles.shelfSearchRow}>
                   <TextInput
@@ -726,6 +733,20 @@ function WallActionIcon({
   );
 }
 
+function RefreshIcon({ color, size }: { color: string; size: number }) {
+  return (
+    <Svg aria-hidden fill="none" height={size} viewBox="0 0 24 24" width={size}>
+      <Path
+        d="M20 7v5h-5M4 17v-5h5M18.5 11a6.5 6.5 0 0 0-11-4.6L4 9m2 4a6.5 6.5 0 0 0 11 4.6L20 15"
+        stroke={color}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        strokeWidth={1.8}
+      />
+    </Svg>
+  );
+}
+
 function WallSnippetsModal({
   children,
   heading,
@@ -1005,21 +1026,15 @@ const styles = StyleSheet.create({
     minHeight: 56,
     width: '100%',
   },
-  webRefreshButton: {
+  webRefreshCircle: {
     alignItems: 'center',
-    alignSelf: 'center',
-    borderColor: '#D9DFDB',
-    borderRadius: 999,
-    borderWidth: 1,
-    flexDirection: 'row',
-    gap: Spacing.two,
+    borderColor: '#173E32',
+    borderRadius: 15,
+    borderWidth: 1.5,
+    height: 30,
     justifyContent: 'center',
-    marginBottom: Spacing.three,
-    minHeight: 44,
-    minWidth: 132,
-    paddingHorizontal: Spacing.three,
+    width: 30,
   },
-  webRefreshText: { color: '#163C32' },
   brandRow: { alignItems: 'center', flexDirection: 'row', gap: Spacing.two },
   headerLogoSlot: {
     alignItems: 'center',
