@@ -21,6 +21,7 @@ import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { OpenBookArchAppIcon } from '@/components/OpenBookArchAppIcon';
 import { OpenBookArchLogo } from '@/components/OpenBookArchLogo';
+import { PageHelpButton } from '@/components/floating-user-guide';
 import { BottomTabInset, Colors, Depth, MaxContentWidth, Spacing } from '@/constants/theme';
 import type { BonusItem, DailyRoundDetails, ProductionDailyPuzzle } from '@/lib/daily-puzzle';
 import {
@@ -157,6 +158,7 @@ function PlayLandingScreen({
           contentContainerStyle={styles.welcomeScroll}
           showsVerticalScrollIndicator={false}>
           <View style={styles.welcomeCard}>
+            <PageHelpButton path="/" style={styles.welcomeHelpButton} />
             <OpenBookArchLogo size={88} />
             <ThemedText type="subtitle" style={styles.welcomeWordmark}>
               ADAPTLE
@@ -927,7 +929,9 @@ const styles = StyleSheet.create({
     borderRadius: 24,
     gap: Spacing.three,
     padding: Spacing.five,
+    position: 'relative',
   },
+  welcomeHelpButton: { position: 'absolute', right: Spacing.three, top: Spacing.three },
   welcomeWordmark: {
     color: '#173E32',
     fontSize: 36,

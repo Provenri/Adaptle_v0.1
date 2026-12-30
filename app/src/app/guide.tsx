@@ -1,4 +1,3 @@
-import { useEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -7,11 +6,6 @@ import { PageTransition } from '@/components/page-transition';
 import { ThemedText } from '@/components/themed-text';
 import { BottomTabInset, Depth, MaxContentWidth, Spacing } from '@/constants/theme';
 import { useStandaloneBack } from '@/hooks/use-standalone-back';
-import {
-  isFloatingGuideEnabled,
-  setFloatingGuideEnabled,
-  subscribeFloatingGuideEnabled,
-} from '@/lib/user-guide-preference';
 
 const GUIDE_SECTIONS = [
   {
@@ -45,14 +39,6 @@ export default function GuideScreen() {
 }
 
 export function GuideContent({ onBack }: { onBack: () => void }) {
-  const [floatingGuideEnabled, setFloatingGuideEnabledState] = useState(isFloatingGuideEnabled);
-
-  useEffect(
-    () =>
-      subscribeFloatingGuideEnabled(() => setFloatingGuideEnabledState(isFloatingGuideEnabled())),
-    []
-  );
-
   return (
     <PageTransition style={styles.root}>
       <SafeAreaView style={styles.safeArea}>
@@ -77,22 +63,12 @@ export function GuideContent({ onBack }: { onBack: () => void }) {
           <View style={styles.helperSetting}>
             <View style={styles.helperSettingCopy}>
               <ThemedText type="smallBold" style={styles.sectionTitle}>
-                Floating page help
+                Page help
               </ThemedText>
               <ThemedText type="small" themeColor="textSecondary">
-                {floatingGuideEnabled
-                  ? 'The draggable ? helper is currently shown on app pages.'
-                  : 'The draggable ? helper is currently hidden.'}
+                Look for the ? button in Wall, Library, Profile, or the Play welcome card.
               </ThemedText>
             </View>
-            <Pressable
-              accessibilityRole="button"
-              onPress={() => setFloatingGuideEnabled(!floatingGuideEnabled)}
-              style={({ pressed }) => [styles.helperButton, pressed && styles.pressed]}>
-              <ThemedText type="smallBold" style={styles.helperButtonText}>
-                {floatingGuideEnabled ? 'Hide helper' : 'Show helper'}
-              </ThemedText>
-            </Pressable>
           </View>
 
           <View style={styles.sections}>
@@ -154,16 +130,6 @@ const styles = StyleSheet.create({
     padding: Spacing.three,
   },
   helperSettingCopy: { flex: 1, gap: Spacing.half },
-  helperButton: {
-    alignItems: 'center',
-    borderColor: '#173E32',
-    borderRadius: 999,
-    borderWidth: 1,
-    justifyContent: 'center',
-    minHeight: 44,
-    paddingHorizontal: Spacing.three,
-  },
-  helperButtonText: { color: '#173E32' },
   sections: { gap: Spacing.three },
   section: {
     ...Depth.surface,

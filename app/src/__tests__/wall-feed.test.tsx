@@ -9,6 +9,11 @@ import WallScreen, { WallCard } from '@/app/wall';
 import type { LibraryBook } from '@/data/library-data';
 import { parseWallFeed, type WallPair } from '@/data/wall-data';
 
+jest.mock('expo-router', () => ({
+  usePathname: () => '/wall',
+  useRouter: () => ({ push: jest.fn() }),
+}));
+
 jest.mock('react-native-mmkv', () => ({
   createMMKV: () => ({
     getString: () => undefined,
@@ -624,7 +629,7 @@ it('offers an explicit Wall refresh control on web', async () => {
   }
 });
 
-it('shows only Search in the Wall header', async () => {
+it('shows Search and page help in the Wall header', async () => {
   mockUseWallFeed.mockReturnValue({
     data: { slotStart: pair.latestSnippetAt, serverTime: pair.latestSnippetAt, pairs: [pair] },
     error: null,
@@ -634,6 +639,7 @@ it('shows only Search in the Wall header', async () => {
   const screen = await render(<WallScreen />);
 
   expect(screen.getByRole('button', { name: 'Search adaptations' })).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Open help for Wall' })).toBeTruthy();
   expect(screen.queryByRole('button', { name: 'Surprise me' })).toBeNull();
   expect(screen.getByTestId('wall-card-wall:9780000000001')).toBeTruthy();
 });

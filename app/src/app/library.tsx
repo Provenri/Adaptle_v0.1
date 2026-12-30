@@ -35,6 +35,7 @@ import {
 import { useLibraryData } from '@/providers/app-data-provider';
 import { AdaptationPractice } from '@/components/adaptation-practice';
 import { CommonThreadDialog } from '@/components/common-thread-dialog';
+import { PageHelpButton } from '@/components/floating-user-guide';
 import { getGuestIdentity } from '@/lib/guest-identity';
 import { wallFeedKey } from '@/lib/query-client';
 import { shareWallPair, type CommonThreadMode } from '@/lib/supabase';
@@ -286,6 +287,7 @@ const LibraryContent = memo(
                       ]}>
                       <TabFindIcon color="#163C32" size={28} />
                     </Pressable>
+                    <PageHelpButton path="/library" />
                   </View>
                 </View>
 

@@ -6,6 +6,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { OpenBookArchAppIcon } from '@/components/OpenBookArchAppIcon';
 import { ThemedText } from '@/components/themed-text';
 import { PageTransition } from '@/components/page-transition';
+import { PageHelpButton } from '@/components/floating-user-guide';
 import { BottomTabInset, Colors, Depth, MaxContentWidth, Spacing } from '@/constants/theme';
 import {
   createGuestAlias,
@@ -57,6 +58,7 @@ export default function ProfileScreen() {
                 Profile
               </ThemedText>
             </View>
+            <PageHelpButton path="/profile" />
           </View>
 
           <View style={styles.identityCard}>
@@ -238,7 +240,12 @@ const styles = StyleSheet.create({
     paddingHorizontal: Spacing.three,
     paddingBottom: BottomTabInset + Spacing.six,
   },
-  headingRow: { minHeight: 56, justifyContent: 'center' },
+  headingRow: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    minHeight: 56,
+  },
   brandRow: { alignItems: 'center', flexDirection: 'row', gap: Spacing.two },
   headerLogoSlot: {
     alignItems: 'center',

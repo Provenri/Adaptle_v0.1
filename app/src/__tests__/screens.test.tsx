@@ -49,7 +49,6 @@ import { createLibraryStorage } from '@/lib/library-storage';
 import { currentPuzzleDate, type DailyScore } from '@/lib/scores';
 import type { PracticeScore } from '@/lib/practice-scores';
 import { filterFindCandidate } from '@/data/catalogue-discovery';
-import { setFloatingGuideEnabled } from '@/lib/user-guide-preference';
 
 describe('Find filters', () => {
   const candidate: BookCandidate = {
@@ -386,6 +385,7 @@ describe('tab screens', () => {
     localStorage.remove('play-landing-seen');
     try {
       const screen = await renderScreen(<PlayScreen />);
+      expect(screen.getByRole('button', { name: 'Open help for Play' })).toBeTruthy();
       expect(
         screen.getByText(
           /Save interesting books and their screen adaptations to your shelf as you play\./
@@ -851,9 +851,14 @@ describe('tab screens', () => {
     try {
       const toggle = screen.getByRole('button', { name: 'Show list view' });
       const search = screen.getByRole('button', { name: 'Search my library' });
+      const help = screen.getByRole('button', { name: 'Open help for Library' });
       expect(toggle.parent).toBe(search.parent);
+      expect(help.parent).toBe(search.parent);
       expect(toggle.parent?.children.indexOf(toggle)).toBeLessThan(
         search.parent?.children.indexOf(search) ?? -1
+      );
+      expect(search.parent?.children.indexOf(search)).toBeLessThan(
+        help.parent?.children.indexOf(help) ?? -1
       );
       expect(
         StyleSheet.flatten(screen.getByTestId('library-list').props.contentContainerStyle)
@@ -1027,6 +1032,7 @@ describe('tab screens', () => {
     expect(screen.getByText('Day streak')).toBeTruthy();
     expect(screen.getByText('Practice total points')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Contact' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Open help for Profile' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'User guide' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Privacy Policy' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Attributions' })).toBeTruthy();
@@ -1047,7 +1053,6 @@ describe('tab screens', () => {
   });
 
   it('shows a concise user guide with Play, Wall, Library, and Profile guidance', async () => {
-    setFloatingGuideEnabled(false);
     const onBack = jest.fn();
     const screen = await render(<GuideContent onBack={onBack} />);
 
@@ -1060,10 +1065,10 @@ describe('tab screens', () => {
     expect(screen.getByText(/Search the entire catalogue/)).toBeTruthy();
     expect(screen.getByText(/switch grid\/list view/)).toBeTruthy();
     expect(screen.getByText(/Complete pairs can be shared once/)).toBeTruthy();
-    expect(screen.getByText('The draggable ? helper is currently hidden.')).toBeTruthy();
-    await fireEvent.press(screen.getByRole('button', { name: 'Show helper' }));
     expect(
-      screen.getByText('The draggable ? helper is currently shown on app pages.')
+      screen.getByText(
+        'Look for the ? button in Wall, Library, Profile, or the Play welcome card.'
+      )
     ).toBeTruthy();
     await fireEvent.press(screen.getByRole('button', { name: '← Back' }));
     expect(onBack).toHaveBeenCalledTimes(1);

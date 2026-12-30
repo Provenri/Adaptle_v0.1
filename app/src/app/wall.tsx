@@ -28,6 +28,7 @@ import {
 } from '@/components/library-styles';
 import { OpenBookArchAppIcon } from '@/components/OpenBookArchAppIcon';
 import { PageTransition } from '@/components/page-transition';
+import { PageHelpButton } from '@/components/floating-user-guide';
 import { RecommendationDialog, LibraryIcon } from '@/components/library-card';
 import { AdaptationComparisonDialog, PremiseDialog } from '@/components/premise-dialog';
 import { ThemedText } from '@/components/themed-text';
@@ -143,6 +144,7 @@ export default function WallScreen() {
                     style={({ pressed }) => [styles.headerAction, pressed && styles.pressed]}>
                     <TabFindIcon color="#163C32" size={28} />
                   </Pressable>
+                  <PageHelpButton path="/wall" />
                 </View>
               </View>
 

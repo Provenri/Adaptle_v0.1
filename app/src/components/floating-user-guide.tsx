@@ -1,59 +1,19 @@
-import { useRouter, usePathname } from 'expo-router';
-import { useEffect, useMemo, useState } from 'react';
+import { usePathname, useRouter } from 'expo-router';
+import { useMemo, useState } from 'react';
 import {
-  Animated,
   Modal,
-  PanResponder,
   Pressable,
+  ScrollView,
   StyleSheet,
-  useWindowDimensions,
   View,
+  type StyleProp,
+  type ViewStyle,
 } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Depth, Spacing } from '@/constants/theme';
-import {
-  isFloatingGuideEnabled,
-  setFloatingGuideEnabled,
-  subscribeFloatingGuideEnabled,
-} from '@/lib/user-guide-preference';
 import { ThemedText } from './themed-text';
 
-const BUTTON_SIZE = 48;
-const EDGE_MARGIN = Spacing.three;
-const HEADER_ACTION_OFFSET = 60;
-
-export function defaultFloatingGuidePosition(
-  pathname: string,
-  width: number,
-  topInset: number
-): { x: number; y: number } {
-  const rightOffset =
-    pathname === '/wall' || pathname === '/library'
-      ? EDGE_MARGIN + BUTTON_SIZE + HEADER_ACTION_OFFSET
-      : EDGE_MARGIN;
-  return {
-    x: width - BUTTON_SIZE - rightOffset,
-    y: Math.max(topInset, EDGE_MARGIN) + EDGE_MARGIN,
-  };
-}
-
-function clampPosition(
-  x: number,
-  y: number,
-  width: number,
-  height: number,
-  topInset: number,
-  bottomInset: number
-) {
-  return {
-    x: Math.min(Math.max(x, EDGE_MARGIN), width - BUTTON_SIZE - EDGE_MARGIN),
-    y: Math.min(
-      Math.max(y, Math.max(topInset, EDGE_MARGIN) + EDGE_MARGIN),
-      height - BUTTON_SIZE - Math.max(bottomInset, EDGE_MARGIN) - EDGE_MARGIN
-    ),
-  };
-}
+const BUTTON_SIZE = 44;
 
 type GuideSection = {
   title: string;
@@ -141,17 +101,17 @@ const GUIDE_BY_PATH: Record<string, GuideSection> = {
   },
 };
 
-export function FloatingUserGuide() {
-  const pathname = usePathname();
+export function PageHelpButton({
+  path,
+  style,
+}: {
+  path?: string;
+  style?: StyleProp<ViewStyle>;
+}) {
+  const currentPathname = usePathname();
+  const pathname = path ?? currentPathname;
   const router = useRouter();
-  const insets = useSafeAreaInsets();
   const [open, setOpen] = useState(false);
-  const [enabled, setEnabled] = useState(isFloatingGuideEnabled);
-  const { width, height } = useWindowDimensions();
-  const [position] = useState(
-    () => new Animated.ValueXY(defaultFloatingGuidePosition(pathname, width, insets.top))
-  );
-
   const guide = useMemo(
     () =>
       GUIDE_BY_PATH[pathname] ?? {
@@ -162,76 +122,16 @@ export function FloatingUserGuide() {
     [pathname]
   );
 
-  useEffect(() => subscribeFloatingGuideEnabled(() => setEnabled(isFloatingGuideEnabled())), []);
-
-  useEffect(() => {
-    position.stopAnimation((value) => {
-      const shouldResetDefault =
-        pathname === '/wall' || pathname === '/library';
-      const next = shouldResetDefault
-        ? defaultFloatingGuidePosition(pathname, width, insets.top)
-        : { x: value.x, y: value.y };
-      position.setValue(
-        clampPosition(next.x, next.y, width, height, insets.top, insets.bottom)
-      );
-    });
-  }, [height, insets.bottom, insets.top, pathname, position, width]);
-
-  const dragControls = useMemo(() => {
-    let startX = 0;
-    let startY = 0;
-    const panResponder = PanResponder.create({
-        onMoveShouldSetPanResponder: (_event, gesture) =>
-          Math.abs(gesture.dx) > 4 || Math.abs(gesture.dy) > 4,
-        onPanResponderGrant: () => {
-          position.stopAnimation((value) => {
-            startX = value.x;
-            startY = value.y;
-          });
-        },
-        onPanResponderMove: (_event, gesture) => {
-          position.setValue(
-            clampPosition(
-              startX + gesture.dx,
-              startY + gesture.dy,
-              width,
-              height,
-              insets.top,
-              insets.bottom
-            )
-          );
-        },
-        onPanResponderRelease: () => {
-          position.stopAnimation((value) => {
-            position.setValue(
-              clampPosition(value.x, value.y, width, height, insets.top, insets.bottom)
-            );
-          });
-        },
-        onPanResponderTerminate: () => undefined,
-      });
-    return panResponder.panHandlers;
-  }, [height, insets.bottom, insets.top, position, width]);
-
-  if (!enabled || pathname === '/guide') return null;
-
   return (
     <>
-      <Animated.View
-        {...dragControls}
-        accessibilityLabel={`Drag ${guide.title} button`}
-        style={[styles.buttonPosition, position.getLayout()]}>
-        <Pressable
-          accessibilityHint="Drag to move. Tap for page help."
-          accessibilityLabel={`Open help for ${guide.title.replace(/ help$/, '')}`}
-          accessibilityRole="button"
-          onPress={() => {
-            setOpen(true);
-          }}
-          style={({ pressed }) => [styles.button, pressed && styles.buttonPressed]}>
-          <ThemedText style={styles.buttonText}>?</ThemedText>
-        </Pressable>
-      </Animated.View>
+      <Pressable
+        accessibilityHint="Open page help."
+        accessibilityLabel={`Open help for ${guide.title.replace(/ help$/, '')}`}
+        accessibilityRole="button"
+        onPress={() => setOpen(true)}
+        style={({ pressed }) => [styles.button, style, pressed && styles.pressed]}>
+        <ThemedText style={styles.buttonText}>?</ThemedText>
+      </Pressable>
 
       <Modal animationType="fade" transparent visible={open} onRequestClose={() => setOpen(false)}>
         <Pressable
@@ -253,17 +153,22 @@ export function FloatingUserGuide() {
                 </ThemedText>
               </View>
             </View>
-            <ThemedText>{guide.description}</ThemedText>
-            <View style={styles.tips}>
-              {guide.tips.map((tip) => (
-                <View key={tip} style={styles.tipRow}>
-                  <ThemedText style={styles.tipBullet}>•</ThemedText>
-                  <ThemedText type="small" style={styles.tipText}>
-                    {tip}
-                  </ThemedText>
-                </View>
-              ))}
-            </View>
+            <ScrollView
+              contentContainerStyle={styles.dialogScrollContent}
+              showsVerticalScrollIndicator={false}
+              style={styles.dialogScroll}>
+              <ThemedText>{guide.description}</ThemedText>
+              <View style={styles.tips}>
+                {guide.tips.map((tip) => (
+                  <View key={tip} style={styles.tipRow}>
+                    <ThemedText style={styles.tipBullet}>•</ThemedText>
+                    <ThemedText type="small" style={styles.tipText}>
+                      {tip}
+                    </ThemedText>
+                  </View>
+                ))}
+              </View>
+            </ScrollView>
             <Pressable
               accessibilityRole="button"
               onPress={() => {
@@ -273,18 +178,6 @@ export function FloatingUserGuide() {
               style={({ pressed }) => [styles.moreButton, pressed && styles.pressed]}>
               <ThemedText type="smallBold" style={styles.moreText}>
                 More…
-              </ThemedText>
-            </Pressable>
-            <Pressable
-              accessibilityLabel="Hide floating helper"
-              accessibilityRole="button"
-              onPress={() => {
-                setOpen(false);
-                setFloatingGuideEnabled(false);
-              }}
-              style={({ pressed }) => [styles.hideButton, pressed && styles.pressed]}>
-              <ThemedText type="smallBold" style={styles.hideText}>
-                Hide helper
               </ThemedText>
             </Pressable>
             <Pressable
@@ -304,13 +197,6 @@ export function FloatingUserGuide() {
 }
 
 const styles = StyleSheet.create({
-  buttonPosition: {
-    elevation: 12,
-    height: BUTTON_SIZE,
-    position: 'absolute',
-    width: BUTTON_SIZE,
-    zIndex: 50,
-  },
   button: {
     ...Depth.floating,
     alignItems: 'center',
@@ -322,8 +208,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     width: BUTTON_SIZE,
   },
-  buttonPressed: { opacity: 0.72 },
-  buttonText: { color: '#173E32', fontSize: 25, fontWeight: '800', lineHeight: 28 },
+  buttonText: { color: '#173E32', fontSize: 22, fontWeight: '800', lineHeight: 25 },
   backdrop: {
     alignItems: 'center',
     backgroundColor: 'rgba(0,0,0,0.42)',
@@ -336,6 +221,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#F5F0E8',
     borderRadius: 18,
     gap: Spacing.three,
+    maxHeight: '90%',
     maxWidth: 420,
     padding: Spacing.three,
     width: '100%',
@@ -351,6 +237,8 @@ const styles = StyleSheet.create({
   },
   dialogQuestionText: { color: '#FFFFFF', fontSize: 21, fontWeight: '800', lineHeight: 24 },
   dialogHeading: { flex: 1 },
+  dialogScroll: { flexShrink: 1 },
+  dialogScrollContent: { gap: Spacing.three },
   eyebrow: { color: '#117579' },
   title: { color: '#173E32', fontSize: 24, lineHeight: 32 },
   tips: { gap: Spacing.two },
@@ -365,15 +253,6 @@ const styles = StyleSheet.create({
     minHeight: 44,
   },
   moreText: { color: '#FFFFFF' },
-  hideButton: {
-    alignItems: 'center',
-    borderColor: '#173E32',
-    borderRadius: 999,
-    borderWidth: 1,
-    justifyContent: 'center',
-    minHeight: 44,
-  },
-  hideText: { color: '#173E32' },
   closeButton: { alignItems: 'center', justifyContent: 'center', minHeight: 44 },
   closeText: { color: '#173E32' },
   pressed: { opacity: 0.72 },
