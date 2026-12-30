@@ -51,5 +51,9 @@ describe('PageHelpButton', () => {
     const button = screen.getByRole('button', { name: `Open help for ${page}` });
     expect(button).toBeTruthy();
     expect(StyleSheet.flatten(button.props.style)).toMatchObject({ height: 44, width: 44 });
+    expect(StyleSheet.flatten(screen.getByText('?').parent?.props.style)).toMatchObject({
+      height: 30,
+      width: 30,
+    });
   });
 });

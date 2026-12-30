@@ -130,7 +130,9 @@ export function PageHelpButton({
         accessibilityRole="button"
         onPress={() => setOpen(true)}
         style={({ pressed }) => [styles.button, style, pressed && styles.pressed]}>
-        <ThemedText style={styles.buttonText}>?</ThemedText>
+        <View style={styles.buttonCircle}>
+          <ThemedText style={styles.buttonText}>?</ThemedText>
+        </View>
       </Pressable>
 
       <Modal animationType="fade" transparent visible={open} onRequestClose={() => setOpen(false)}>
@@ -198,17 +200,21 @@ export function PageHelpButton({
 
 const styles = StyleSheet.create({
   button: {
-    ...Depth.floating,
     alignItems: 'center',
-    backgroundColor: '#FFFFFF',
-    borderColor: '#BFD5CC',
-    borderRadius: BUTTON_SIZE / 2,
-    borderWidth: 1,
     height: BUTTON_SIZE,
     justifyContent: 'center',
     width: BUTTON_SIZE,
   },
-  buttonText: { color: '#173E32', fontSize: 22, fontWeight: '800', lineHeight: 25 },
+  buttonCircle: {
+    alignItems: 'center',
+    borderColor: '#173E32',
+    borderRadius: 15,
+    borderWidth: 1.5,
+    height: 30,
+    justifyContent: 'center',
+    width: 30,
+  },
+  buttonText: { color: '#173E32', fontSize: 20, fontWeight: '800', lineHeight: 23 },
   backdrop: {
     alignItems: 'center',
     backgroundColor: 'rgba(0,0,0,0.42)',

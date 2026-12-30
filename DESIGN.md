@@ -142,8 +142,8 @@ components:
 - Use compact 24px/32px semibold, single-line titles for `Round <n> of 5`, `Common Thread`, `Library`, `Profile`, and `Daily complete`.
 - Practice game headers use `Practice` as the 24px title with `Round <n> of 5`, `Common Thread`, or `Complete` as a 14px secondary line. The title block shrinks while the 56px Close action remains fixed.
 - Keep Play's streak control and the Library and Wall header actions horizontally aligned with the title.
-- Wall and Library end their header action row with the same 44px `?` page-help button. Profile uses that button as its sole right-side header action.
-- The Play welcome card places the same 44px `?` page-help button in its top-right corner. Page help is stationary; it must not float or obstruct header controls.
+- Wall and Library end their header action row with a 44px `?` page-help touch target whose visible circle is 30px, matching the visual scale of the 28px magnifier glyph. Profile uses that button as its sole right-side header action.
+- The Play welcome card places the same 44px `?` page-help target in its top-right corner. Page help is stationary; it must not float or obstruct header controls.
 - Keep header additions aligned to the existing component rather than introducing a top navigation bar.
 
 ### Welcome mark
