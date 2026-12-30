@@ -44,6 +44,7 @@ import {
   useCurrentPuzzleDate,
   useDailyPuzzle,
   useLibraryData,
+  usePlayablePuzzleDates,
   useScores,
 } from '@/providers/app-data-provider';
 import { CompletionAction } from '@/components/completion-action';
@@ -53,6 +54,7 @@ export default function PlayScreen() {
   const today = useCurrentPuzzleDate();
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
   const puzzleQuery = useDailyPuzzle(selectedDate ?? today);
+  const playableDatesQuery = usePlayablePuzzleDates(today, 7);
   const { currentStreak, scores } = useScores();
   const [previousLandingDate, setPreviousLandingDate] = useState<string | null>(() =>
     Platform.OS === 'web' ? null : localStorage.get<string>('play-landing-seen')
@@ -88,7 +90,8 @@ export default function PlayScreen() {
           setSelectedDate(today);
         }}
         onSelectPrevious={setSelectedDate}
-        previousDates={previousPuzzleDates(today, 7)}
+        previousDates={playableDatesQuery.data ?? []}
+        previousDatesLoading={playableDatesQuery.isPending}
         streak={currentStreak}
       />
     );
@@ -140,6 +143,7 @@ function PlayLandingScreen({
   onContinue,
   onSelectPrevious,
   previousDates,
+  previousDatesLoading,
   streak,
 }: {
   completedScore?: { totalPoints: number };
@@ -147,6 +151,7 @@ function PlayLandingScreen({
   onContinue: () => void;
   onSelectPrevious: (date: string) => void;
   previousDates: string[];
+  previousDatesLoading: boolean;
   streak: number;
 }) {
   const [instructionsOpen, setInstructionsOpen] = useState(firstVisit);
@@ -202,12 +207,20 @@ function PlayLandingScreen({
 
           <View style={styles.historySection} testID="play-history">
             <ThemedText type="smallBold" style={styles.historyEyebrow}>
-              PREVIOUS 7 DAYS · PRACTICE
+              PREVIOUS PUZZLES · PRACTICE
             </ThemedText>
             <ThemedText type="small" themeColor="textSecondary" style={styles.centered}>
               Replay a full past puzzle. Practice does not change scores or your streak.
             </ThemedText>
-            {previousDates.map((date) => (
+            {previousDatesLoading ? (
+              <ThemedText type="small" themeColor="textSecondary" style={styles.centered}>
+                Loading playable dates…
+              </ThemedText>
+            ) : previousDates.length === 0 ? (
+              <ThemedText type="small" themeColor="textSecondary" style={styles.centered}>
+                No previous playable puzzles yet.
+              </ThemedText>
+            ) : previousDates.map((date) => (
               <Pressable
                 accessibilityLabel={`Play ${formatPuzzleDate(date)} as practice`}
                 accessibilityRole="button"
@@ -230,14 +243,6 @@ function PlayLandingScreen({
       </SafeAreaView>
     </ThemedView>
   );
-}
-
-function previousPuzzleDates(today: string, count: number): string[] {
-  return Array.from({ length: count }, (_, index) => {
-    const date = new Date(`${today}T12:00:00Z`);
-    date.setUTCDate(date.getUTCDate() - index - 1);
-    return date.toISOString().slice(0, 10);
-  });
 }
 
 function DailyGame({

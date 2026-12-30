@@ -20,7 +20,11 @@ import {
   type LibraryBook,
   type Recommendation,
 } from '@/data/library-data';
-import { fetchDailyPuzzle, type ProductionDailyPuzzle } from '@/lib/daily-puzzle';
+import {
+  fetchDailyPuzzle,
+  fetchPlayablePuzzleDates,
+  type ProductionDailyPuzzle,
+} from '@/lib/daily-puzzle';
 import {
   clearOfflineMutations,
   createSyncRunner,
@@ -1042,6 +1046,14 @@ export function useDailyPuzzle(puzzleDate = currentPuzzleDate()) {
   return useQuery<ProductionDailyPuzzle>({
     queryKey: ['daily-puzzle', puzzleDate],
     queryFn: ({ signal }) => fetchDailyPuzzle(signal, puzzleDate),
+    staleTime: 10 * 60 * 1000,
+  });
+}
+
+export function usePlayablePuzzleDates(beforeDate = currentPuzzleDate(), limit = 7) {
+  return useQuery({
+    queryKey: ['playable-puzzle-dates', beforeDate, limit],
+    queryFn: ({ signal }) => fetchPlayablePuzzleDates(beforeDate, limit, signal),
     staleTime: 10 * 60 * 1000,
   });
 }

@@ -12,7 +12,7 @@ const GUIDE_SECTIONS = [
     number: '01',
     title: 'Play',
     body: 'Open the daily puzzle and use each story clue to choose the matching premise. Unlock extra hints if needed, then finish the five rounds and the Common Thread bonus.',
-    tip: 'You can replay the previous seven puzzles in Practice. Practice scores do not change your streak.',
+    tip: 'Replay previous available puzzles in Practice. Practice scores do not change your streak.',
   },
   {
     number: '02',

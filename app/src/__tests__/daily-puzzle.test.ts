@@ -2,6 +2,7 @@ import {
   PuzzleUnavailableError,
   buildDailyPuzzle,
   fetchAdaptationPractice,
+  fetchPlayablePuzzleDates,
   shouldResolvePracticeAdaptation,
   type CatalogRow,
   type ThreadRow,
@@ -58,6 +59,25 @@ const thread: ThreadRow = {
   decoy_2_category: 'The Plot',
   decoy_2_detail: 'Time-loop mystery',
 };
+
+describe('playable puzzle dates', () => {
+  it('returns only server-validated historical puzzle dates', async () => {
+    const request = {
+      abortSignal: jest.fn().mockReturnThis(),
+      then: (resolve: (value: unknown) => void) =>
+        resolve({ data: ['2026-12-29', '2026-12-28'], error: null }),
+    };
+    mockGetSupabaseClient.mockReturnValue({
+      rpc: jest.fn().mockReturnValue(request),
+    });
+    const signal = new AbortController().signal;
+
+    await expect(fetchPlayablePuzzleDates('2026-12-30', 7, signal)).resolves.toEqual([
+      '2026-12-29',
+      '2026-12-28',
+    ]);
+  });
+});
 
 describe('practice premise choices', () => {
   function mockCatalog(

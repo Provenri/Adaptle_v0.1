@@ -316,6 +316,12 @@ jest.mock('@/lib/guest-identity', () => ({
 
 async function renderScreen(element: ReactElement) {
   const puzzleDate = currentPuzzleDate();
+  const playableDates = Array.from({ length: 7 }, (_, index) => {
+    const date = new Date(`${puzzleDate}T12:00:00Z`);
+    date.setUTCDate(date.getUTCDate() - index - 1);
+    return date.toISOString().slice(0, 10);
+  });
+  queryClient.setQueryData(['playable-puzzle-dates', puzzleDate, 7], playableDates);
   const roundDetails = Object.fromEntries(
     Object.entries(demoRoundDetails).map(([id, details]) => [id, { ...details, tmdbId: 78 }])
   );
@@ -402,6 +408,22 @@ describe('tab screens', () => {
     expect(screen.getByRole('button', { name: 'Play today’s puzzle' })).toBeTruthy();
     expect(screen.getByTestId('play-history')).toBeTruthy();
     expect(screen.getAllByRole('button', { name: /Play .* as practice/ })).toHaveLength(7);
+    await screen.unmount();
+  });
+
+  it('only shows previous dates returned as playable by the server', async () => {
+    const screen = await renderScreen(<PlayScreen />);
+    await act(() =>
+      queryClient.setQueryData(['playable-puzzle-dates', currentPuzzleDate(), 7], [
+        '2026-12-29',
+        '2026-12-28',
+      ])
+    );
+
+    await waitFor(() =>
+      expect(screen.getAllByRole('button', { name: /Play .* as practice/ })).toHaveLength(2)
+    );
+    expect(screen.queryByRole('button', { name: /Dec 27, 2026 as practice/ })).toBeNull();
     await screen.unmount();
   });
 

@@ -259,6 +259,35 @@ export async function fetchDailyPuzzle(
   return buildDailyPuzzle(puzzleDate, books, threadRow, bonusRows as CatalogRow[]);
 }
 
+export async function fetchPlayablePuzzleDates(
+  beforeDate = currentPuzzleDate(),
+  limit = 7,
+  signal?: AbortSignal
+): Promise<string[]> {
+  const supabase = getSupabaseClient();
+  if (!supabase) throw new PuzzleUnavailableError('Adaptle is not connected to Supabase yet.');
+  await initializeAnonymousSession();
+  const request = supabase.rpc('get_playable_puzzle_dates', {
+    p_before: beforeDate,
+    p_limit: limit,
+  });
+  if (signal) request.abortSignal(signal);
+  const { data, error } = await request;
+  if (error) throw error;
+  return (Array.isArray(data) ? data : [])
+    .map((row) =>
+      typeof row === 'string'
+        ? row
+        : row &&
+            typeof row === 'object' &&
+            'get_playable_puzzle_dates' in row &&
+            typeof row.get_playable_puzzle_dates === 'string'
+          ? row.get_playable_puzzle_dates
+          : null
+    )
+    .filter((date): date is string => Boolean(date && /^\d{4}-\d{2}-\d{2}$/.test(date)));
+}
+
 export function buildDailyPuzzle(
   puzzleDate: string,
   books: CatalogRow[],
